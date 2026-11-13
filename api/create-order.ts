@@ -1,0 +1,651 @@
+import type { IncomingMessage, ServerResponse } from 'http';
+import crypto from 'crypto';
+import {
+  getAdminServices,
+  verifyBearerToken,
+  verifyAppCheckToken,
+  checkRateLimit,
+  generateSecurePin,
+  hashDeliveryPin,
+  generatePinSalt,
+  verifyOriginAndCors,
+  getClientIp,
+  getRequestId,
+  writeAuditLog,
+  logStructured,
+} from './_admin';
+import { createOrderBodySchema, validatePostRequestAndBody } from './_schemas';
+import { SERVER_MESSAGES } from './_messages';
+import {
+  COLLECTIONS,
+  IDEMPOTENCY_KEY_REGEX,
+  OPEN_ORDER_STATUSES,
+  ORDER_LIMITS,
+  OrderStatus,
+  sanitizeUserText,
+} from '../shared';
+
+export interface OrderItemRequest {
+  productId: string;
+  quantity: number;
+}
+
+export interface CreateOrderRequestBody {
+  storeId: string;
+  items: OrderItemRequest[];
+  couponCode?: string;
+  deliveryAddress: string;
+  customerName: string;
+  customerPhone: string;
+  paymentMethod?: 'cash_on_delivery';
+  notes?: string;
+  idempotencyKey?: string;
+}
+
+export interface PricingStoreInput {
+  id: string;
+  name?: string;
+  deliveryFee?: unknown;
+  minOrder?: unknown;
+}
+
+export interface PricingProductInput {
+  id: string;
+  storeId: string;
+  name?: string;
+  price?: number;
+  isAvailable?: boolean;
+}
+
+export interface PricingCouponInput {
+  code: string;
+  discountType?: 'percentage' | 'fixed' | 'free_delivery';
+  discountPercent?: number;
+  value?: number;
+  maxDiscount?: number;
+  minOrder?: number;
+  isActive?: boolean;
+  expiresAt?: string;
+}
+
+export interface VerifiedOrderItem {
+  productId: string;
+  productName: string;
+  unitPrice: number;
+  totalPrice: number;
+  quantity: number;
+  storeId: string;
+  storeName: string;
+}
+
+export interface CalculateOrderTotalsResult {
+  verifiedItems: VerifiedOrderItem[];
+  subtotal: number;
+  baseDeliveryFee: number;
+  deliveryFee: number;
+  discount: number;
+  total: number;
+  appliedCouponCode?: string;
+}
+
+export const FALLBACK_COUPONS: Record<string, PricingCouponInput> = {
+  FAQOUS25: {
+    code: 'FAQOUS25',
+    discountType: 'percentage',
+    value: 25,
+    discountPercent: 25,
+    maxDiscount: 40,
+    minOrder: 100,
+    isActive: true,
+  },
+  FAQOUS20: {
+    code: 'FAQOUS20',
+    discountType: 'percentage',
+    value: 20,
+    discountPercent: 20,
+    maxDiscount: 40,
+    minOrder: 100,
+    isActive: true,
+  },
+  FIRST50: {
+    code: 'FIRST50',
+    discountType: 'fixed',
+    value: 50,
+    minOrder: 200,
+    isActive: true,
+  },
+  FREE_DELIVERY: {
+    code: 'FREE_DELIVERY',
+    discountType: 'free_delivery',
+    value: 0,
+    minOrder: 150,
+    isActive: true,
+  },
+  FREEDEL: {
+    code: 'FREEDEL',
+    discountType: 'free_delivery',
+    value: 0,
+    minOrder: 120,
+    isActive: true,
+  },
+};
+
+/**
+ * Pure server-side order pricing and item verification function.
+ * Enforces single-store ownership, store minOrder, safe deliveryFee parsing, and coupon discounts.
+ */
+export function calculateOrderTotals(params: {
+  store: PricingStoreInput;
+  items: OrderItemRequest[];
+  products: Map<string, PricingProductInput> | Record<string, PricingProductInput>;
+  coupon?: PricingCouponInput | null;
+  nowMs?: number;
+}): CalculateOrderTotalsResult {
+  const { store, items, products, coupon, nowMs = Date.now() } = params;
+  const storeId = store.id.trim();
+  const storeName = sanitizeUserText(store.name || 'متجر أوردرك', 120);
+
+  if (
+    !Array.isArray(items) ||
+    items.length === 0 ||
+    items.length > ORDER_LIMITS.MAX_ITEMS_PER_ORDER
+  ) {
+    throw new Error('بيانات سلة الطلب غير صالحة');
+  }
+
+  const getProduct = (id: string): PricingProductInput | undefined => {
+    if (products instanceof Map) {
+      return products.get(id);
+    }
+    return products[id];
+  };
+
+  let subtotal = 0;
+  const verifiedItems: VerifiedOrderItem[] = [];
+
+  for (const item of items) {
+    if (
+      !item ||
+      typeof item.productId !== 'string' ||
+      !item.productId.trim() ||
+      item.productId.length > 80
+    ) {
+      throw new Error('معرف المنتج غير صالح');
+    }
+    const cleanProdId = item.productId.trim();
+    const prod = getProduct(cleanProdId);
+    if (!prod) {
+      throw new Error('أحد المنتجات المختارة غير متاح');
+    }
+    if (prod.storeId !== storeId) {
+      throw new Error('لا يمكن إضافة منتجات من متجر آخر في نفس الطلب');
+    }
+    if (prod.isAvailable === false) {
+      throw new Error(`المنتج "${String(prod.name || '')}" نفد حالياً`);
+    }
+
+    const qty = Math.max(
+      1,
+      Math.min(ORDER_LIMITS.MAX_QUANTITY_PER_ITEM, Math.floor(Number(item.quantity) || 1))
+    );
+    const unitPrice = Math.max(0, Number(prod.price) || 0);
+    const lineTotal = unitPrice * qty;
+    subtotal += lineTotal;
+
+    verifiedItems.push({
+      productId: prod.id || cleanProdId,
+      productName: sanitizeUserText(prod.name || 'منتج', 120),
+      unitPrice,
+      totalPrice: lineTotal,
+      quantity: qty,
+      storeId,
+      storeName,
+    });
+  }
+
+  const minOrderNum = Number(store.minOrder);
+  if (Number.isFinite(minOrderNum) && minOrderNum > 0 && subtotal < minOrderNum) {
+    throw new Error(SERVER_MESSAGES.ORDER_BELOW_STORE_MIN(minOrderNum));
+  }
+
+  const fee = Number(store.deliveryFee);
+  const baseDeliveryFee =
+    Number.isFinite(fee) && fee >= 0 ? fee : ORDER_LIMITS.DEFAULT_DELIVERY_FEE_EGP;
+  let deliveryFee = baseDeliveryFee;
+  let discount = 0;
+  let productDiscount = 0;
+  let appliedCouponCode: string | undefined;
+
+  if (coupon) {
+    const isActive = coupon.isActive !== false;
+    const notExpired = !coupon.expiresAt || new Date(coupon.expiresAt).getTime() > nowMs;
+    const minOrder = Number(coupon.minOrder) || 0;
+
+    if (isActive && notExpired && subtotal >= minOrder) {
+      const discountType: 'percentage' | 'fixed' | 'free_delivery' =
+        coupon.discountType || 'percentage';
+
+      if (discountType === 'free_delivery') {
+        deliveryFee = 0;
+        discount = baseDeliveryFee;
+        appliedCouponCode = coupon.code;
+      } else if (discountType === 'fixed') {
+        const rawFixed = Math.max(0, Number(coupon.value ?? coupon.discountPercent) || 0);
+        const maxCap = Number(coupon.maxDiscount) > 0 ? Number(coupon.maxDiscount) : rawFixed;
+        productDiscount = Math.min(subtotal, Math.min(rawFixed, maxCap));
+        discount = productDiscount;
+        appliedCouponCode = coupon.code;
+      } else {
+        const pct = Math.max(0, Math.min(100, Number(coupon.discountPercent ?? coupon.value) || 0));
+        const rawDisc = Math.round((subtotal * pct) / 100);
+        const maxCap = Number(coupon.maxDiscount) > 0 ? Number(coupon.maxDiscount) : rawDisc;
+        productDiscount = Math.min(subtotal, Math.min(rawDisc, maxCap));
+        discount = productDiscount;
+        appliedCouponCode = coupon.code;
+      }
+    }
+  }
+
+  const total = Math.max(0, subtotal - productDiscount) + deliveryFee;
+
+  return {
+    verifiedItems,
+    subtotal,
+    baseDeliveryFee,
+    deliveryFee,
+    discount,
+    total,
+    appliedCouponCode,
+  };
+}
+
+export default async function handler(
+  req: IncomingMessage & { body?: unknown },
+  res: ServerResponse & { status: (code: number) => typeof res; json: (body: unknown) => void }
+) {
+  const requestId = getRequestId(req, res);
+
+  if (!verifyOriginAndCors(req, res)) {
+    return res.status(403).json({ error: SERVER_MESSAGES.CSRF_ORIGIN_BLOCKED });
+  }
+
+  const validation = validatePostRequestAndBody(req, res, createOrderBodySchema);
+  if (!validation.ok) {
+    return;
+  }
+  const body = validation.data;
+
+  const clientIp = getClientIp(req);
+  if (!(await verifyAppCheckToken(req, clientIp, requestId))) {
+    return res.status(403).json({ error: SERVER_MESSAGES.APP_CHECK_INVALID });
+  }
+
+  if (!(await checkRateLimit(`create-order-ip:${clientIp}`, 15, 60_000))) {
+    return res.status(429).json({ error: SERVER_MESSAGES.RATE_LIMITED });
+  }
+
+  try {
+    const decoded = await verifyBearerToken(req.headers?.authorization, clientIp, requestId);
+    if (!(await checkRateLimit(`create-order-uid:${decoded.uid}`, 10, 60_000))) {
+      return res.status(429).json({ error: SERVER_MESSAGES.RATE_LIMITED });
+    }
+
+    const { adminDb } = getAdminServices();
+    const storeId = body.storeId;
+    const cleanName = body.customerName;
+    const cleanPhone = body.customerPhone;
+    const cleanAddress = body.deliveryAddress;
+    const cleanNotes = body.notes || '';
+    const cleanCode = body.couponCode || '';
+
+    const headerIdemKey = req.headers?.['idempotency-key'];
+    const rawIdemKey =
+      (typeof headerIdemKey === 'string' ? headerIdemKey.trim() : '') ||
+      body.idempotencyKey ||
+      '';
+    const idempotencyKey = IDEMPOTENCY_KEY_REGEX.test(rawIdemKey) ? rawIdemKey : '';
+
+    // 1. Fetch store, platform settings, and user private profile in parallel
+    const [storeSnap, settingsSnap, userPrivateSnap] = await Promise.all([
+      adminDb.collection(COLLECTIONS.STORES).doc(storeId).get(),
+      adminDb.collection(COLLECTIONS.SETTINGS).doc('general').get(),
+      adminDb.collection(COLLECTIONS.USERS_PRIVATE).doc(decoded.uid).get(),
+    ]);
+
+    if (!storeSnap.exists) {
+      return res.status(404).json({ error: SERVER_MESSAGES.STORE_NOT_FOUND });
+    }
+    const storeData = storeSnap.data()!;
+    if (
+      storeData.status === 'closed' ||
+      storeData.status === 'suspended' ||
+      storeData.isOpen === false
+    ) {
+      return res.status(400).json({ error: SERVER_MESSAGES.STORE_CLOSED });
+    }
+
+    const userPrivateData = userPrivateSnap.data() || {};
+
+    // 2. Verify phone/account verification before first order (7.2.4)
+    const isPhoneOrEmailVerified =
+      Boolean(decoded.phone_number) ||
+      decoded.email_verified === true ||
+      userPrivateData.phoneVerifiedByAdmin === true;
+
+    if (!isPhoneOrEmailVerified) {
+      return res.status(403).json({ error: SERVER_MESSAGES.PHONE_VERIFICATION_REQUIRED });
+    }
+
+    // 3. Enforce max open orders per user and per phone number (7.2.1)
+    const [userOrdersSnap, phoneOrdersSnap] = await Promise.all([
+      adminDb
+        .collection(COLLECTIONS.ORDERS)
+        .where('customerId', '==', decoded.uid)
+        .limit(25)
+        .get(),
+      adminDb
+        .collection(COLLECTIONS.ORDERS)
+        .where('customerPhone', '==', cleanPhone)
+        .limit(25)
+        .get(),
+    ]);
+
+    const openStatusSet = new Set<string>(OPEN_ORDER_STATUSES);
+    const activeUserOrders = userOrdersSnap.docs.filter((d) =>
+      openStatusSet.has(String(d.data().status || ''))
+    );
+    const activePhoneOrders = phoneOrdersSnap.docs.filter((d) =>
+      openStatusSet.has(String(d.data().status || ''))
+    );
+
+    if (
+      activeUserOrders.length >= ORDER_LIMITS.MAX_OPEN_ORDERS_PER_USER ||
+      activePhoneOrders.length >= ORDER_LIMITS.MAX_OPEN_ORDERS_PER_PHONE
+    ) {
+      return res.status(400).json({ error: SERVER_MESSAGES.MAX_OPEN_ORDERS_REACHED });
+    }
+
+    // 4. Batch-fetch all requested products using adminDb.getAll(...)
+    const uniqueProductIds = Array.from(new Set(body.items.map((i) => i.productId)));
+    const productRefs = uniqueProductIds.map((pid) =>
+      adminDb.collection(COLLECTIONS.PRODUCTS).doc(pid)
+    );
+    const productSnaps = await adminDb.getAll(...productRefs);
+
+    const productsMap = new Map<string, PricingProductInput>();
+    for (const snap of productSnaps) {
+      if (snap.exists) {
+        const d = snap.data()!;
+        productsMap.set(snap.id, {
+          id: snap.id,
+          storeId: String(d.storeId || ''),
+          name: String(d.name || 'منتج'),
+          price: Number(d.price) || 0,
+          isAvailable: d.isAvailable !== false,
+        });
+      }
+    }
+
+    // 5. Resolve coupon if provided
+    let resolvedCoupon: PricingCouponInput | null = null;
+    if (cleanCode) {
+      const offersSnap = await adminDb
+        .collection(COLLECTIONS.OFFERS)
+        .where('code', '==', cleanCode)
+        .limit(1)
+        .get();
+
+      if (!offersSnap.empty) {
+        const offerDoc = offersSnap.docs[0]!.data();
+        const rawType = offerDoc.discountType;
+        const discountType: 'percentage' | 'fixed' | 'free_delivery' =
+          rawType === 'fixed' || rawType === 'free_delivery' || rawType === 'percentage'
+            ? rawType
+            : 'percentage';
+
+        resolvedCoupon = {
+          code: cleanCode,
+          discountType,
+          discountPercent: Number(offerDoc.discountPercent) || 0,
+          value: Number(offerDoc.value ?? offerDoc.discountPercent) || 0,
+          maxDiscount: Number(offerDoc.maxDiscount) || 0,
+          minOrder: Number(offerDoc.minOrder) || 0,
+          isActive: Boolean(offerDoc.isActive),
+          expiresAt: typeof offerDoc.expiresAt === 'string' ? offerDoc.expiresAt : undefined,
+        };
+      } else if (FALLBACK_COUPONS[cleanCode]) {
+        resolvedCoupon = FALLBACK_COUPONS[cleanCode] ?? null;
+      }
+    }
+
+    // 6. Calculate totals via pure pricing function (includes store minOrder check)
+    let pricing: CalculateOrderTotalsResult;
+    try {
+      pricing = calculateOrderTotals({
+        store: {
+          id: storeId,
+          name: String(storeData.name || 'متجر أوردرك'),
+          deliveryFee: storeData.deliveryFee,
+          minOrder: storeData.minOrder,
+        },
+        items: body.items,
+        products: productsMap,
+        coupon: resolvedCoupon,
+      });
+    } catch (validationErr) {
+      const msg =
+        validationErr instanceof Error
+          ? validationErr.message
+          : SERVER_MESSAGES.UNIFIED_VALIDATION_ERROR;
+      return res.status(400).json({ error: msg });
+    }
+
+    // 7. Enforce maximum cash order total from settings (7.2.1)
+    const settingsData = settingsSnap.data() || {};
+    const maxOrderTotal =
+      Number(settingsData.maxOrderTotalEgp) > 0
+        ? Number(settingsData.maxOrderTotalEgp)
+        : ORDER_LIMITS.DEFAULT_MAX_ORDER_TOTAL_EGP;
+
+    if (pricing.total > maxOrderTotal) {
+      return res
+        .status(400)
+        .json({ error: SERVER_MESSAGES.ORDER_EXCEEDS_MAX_CASH(maxOrderTotal) });
+    }
+
+    const nowIso = new Date().toISOString();
+    const orderId = crypto.randomUUID();
+    const year = new Date().getFullYear();
+
+    // 8. Determine initial status based on user trust strikes (7.2.3)
+    const userStrikes = Number(userPrivateData.strikes) || 0;
+    const initialStatus: OrderStatus =
+      userStrikes >= ORDER_LIMITS.STRIKES_THRESHOLD_FOR_REVIEW ? 'under_review' : 'new';
+
+    const plainPin = generateSecurePin();
+    const pinSalt = generatePinSalt();
+    const deliveryPinHash = hashDeliveryPin(plainPin, pinSalt);
+
+    const counterRef = adminDb.collection(COLLECTIONS.COUNTERS).doc('orders');
+    const orderRef = adminDb.collection(COLLECTIONS.ORDERS).doc(orderId);
+    const privateOrderRef = adminDb.collection(COLLECTIONS.ORDERS_PRIVATE).doc(orderId);
+    const phoneRegistryRef = adminDb.collection(COLLECTIONS.PHONE_REGISTRY).doc(cleanPhone);
+    const redemptionRef = pricing.appliedCouponCode
+      ? adminDb
+          .collection(COLLECTIONS.COUPON_REDEMPTIONS)
+          .doc(`${decoded.uid}_${pricing.appliedCouponCode}`)
+      : null;
+    const idempotencyRef = idempotencyKey
+      ? adminDb
+          .collection(COLLECTIONS.ORDER_IDEMPOTENCY)
+          .doc(`${decoded.uid}_${idempotencyKey}`)
+      : null;
+
+    const txOutcome = await adminDb.runTransaction(async (tx) => {
+      const [counterSnap, phoneRegSnap, redemptionSnap, idemSnap] = await Promise.all([
+        tx.get(counterRef),
+        tx.get(phoneRegistryRef),
+        redemptionRef ? tx.get(redemptionRef) : Promise.resolve(null),
+        idempotencyRef ? tx.get(idempotencyRef) : Promise.resolve(null),
+      ]);
+
+      // Check idempotency key first (7.2.2)
+      if (idemSnap && idemSnap.exists) {
+        const existingData = idemSnap.data()!;
+        return {
+          idempotentReplay: true,
+          order: existingData.orderSnapshot as Record<string, unknown>,
+          deliveryPin: String(existingData.deliveryPin || ''),
+        };
+      }
+
+      // Prevent duplicate phone binding across accounts to stop coupon abuse (7.2.4)
+      if (phoneRegSnap.exists) {
+        const boundUid = phoneRegSnap.data()?.uid;
+        if (boundUid && boundUid !== decoded.uid) {
+          throw new Error('PHONE_ALREADY_BOUND');
+        }
+      }
+
+      // Enforce one-time per user redemption on FIRST50
+      if (pricing.appliedCouponCode === 'FIRST50' && redemptionSnap?.exists) {
+        throw new Error('COUPON_ALREADY_USED');
+      }
+
+      const lastSeq = Number(counterSnap.data()?.lastSeq) || 1000;
+      const nextSeq = lastSeq + 1;
+      const orderNumber = `ORDK-${year}-${nextSeq}`;
+
+      const newOrderDoc = {
+        id: orderId,
+        orderNumber,
+        customerId: decoded.uid,
+        customerName: cleanName,
+        customerPhone: cleanPhone,
+        deliveryAddress: cleanAddress,
+        storeId,
+        storeName: sanitizeUserText(storeData.name || 'متجر أوردرك', 120),
+        items: pricing.verifiedItems,
+        subtotal: pricing.subtotal,
+        deliveryFee: pricing.deliveryFee,
+        discount: pricing.discount,
+        total: pricing.total,
+        ...(pricing.appliedCouponCode ? { couponCode: pricing.appliedCouponCode } : {}),
+        paymentMethod: 'cash_on_delivery' as const,
+        paymentStatus: 'unpaid' as const,
+        status: initialStatus,
+        statusHistory: [
+          {
+            status: initialStatus,
+            timestamp: nowIso,
+            note:
+              initialStatus === 'under_review'
+                ? 'الطلب قيد المراجعة والتأكيد من الإدارة قبل الإرسال للمتجر'
+                : 'تم تسجيل الطلب بنجاح وبانتظار مراجعة الإدارة',
+            actor: 'customer',
+          },
+        ],
+        ...(cleanNotes ? { notes: cleanNotes } : {}),
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+
+      tx.set(counterRef, { lastSeq: nextSeq, updatedAt: nowIso }, { merge: true });
+      tx.set(orderRef, newOrderDoc);
+      tx.set(privateOrderRef, {
+        orderId,
+        customerId: decoded.uid,
+        salt: pinSalt,
+        deliveryPinHash,
+        customerPinView: plainPin,
+        pinAttempts: 0,
+        lockedUntil: null,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      });
+      tx.set(
+        phoneRegistryRef,
+        {
+          phone: cleanPhone,
+          uid: decoded.uid,
+          updatedAt: nowIso,
+        },
+        { merge: true }
+      );
+
+      if (redemptionRef && pricing.appliedCouponCode) {
+        tx.set(
+          redemptionRef,
+          {
+            uid: decoded.uid,
+            couponCode: pricing.appliedCouponCode,
+            orderId,
+            redeemedAt: nowIso,
+          },
+          { merge: true }
+        );
+      }
+
+      if (idempotencyRef) {
+        tx.set(idempotencyRef, {
+          uid: decoded.uid,
+          idempotencyKey,
+          orderId,
+          orderSnapshot: newOrderDoc,
+          deliveryPin: plainPin,
+          createdAt: nowIso,
+        });
+      }
+
+      return {
+        idempotentReplay: false,
+        order: newOrderDoc,
+        deliveryPin: plainPin,
+      };
+    });
+
+    if (!txOutcome.idempotentReplay) {
+      await writeAuditLog(adminDb, {
+        actorUid: decoded.uid,
+        actorRole: 'customer',
+        action: 'ORDER_CREATED',
+        targetId: String(txOutcome.order.id),
+        ip: clientIp,
+        requestId,
+        metadata: {
+          storeId,
+          total: pricing.total,
+          status: initialStatus,
+          customerPhone: cleanPhone,
+        },
+      });
+    }
+
+    return res.status(200).json({
+      ok: true,
+      order: {
+        ...txOutcome.order,
+        deliveryPin: txOutcome.deliveryPin,
+      },
+    });
+  } catch (err) {
+    const errMsg = err instanceof Error ? err.message : 'UNKNOWN_ERROR';
+    if (errMsg === 'COUPON_ALREADY_USED') {
+      return res.status(400).json({ error: SERVER_MESSAGES.COUPON_FIRST50_USED });
+    }
+    if (errMsg === 'PHONE_ALREADY_BOUND') {
+      return res.status(400).json({ error: SERVER_MESSAGES.PHONE_ALREADY_BOUND });
+    }
+    const isUnauth = errMsg.startsWith('UNAUTHORIZED');
+    logStructured('ERROR', 'CREATE_ORDER_ERROR', {
+      requestId,
+      ip: clientIp,
+      code: isUnauth ? 'UNAUTHORIZED' : errMsg.slice(0, 100),
+    });
+    return res.status(isUnauth ? 401 : 500).json({
+      error: isUnauth
+        ? SERVER_MESSAGES.UNAUTHORIZED_ORDER
+        : SERVER_MESSAGES.INTERNAL_ORDER_ERROR,
+    });
+  }
+}

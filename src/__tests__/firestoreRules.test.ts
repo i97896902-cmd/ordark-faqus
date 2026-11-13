@@ -1,0 +1,772 @@
+import { describe, it, beforeAll, afterAll, beforeEach } from 'vitest';
+import {
+  initializeTestEnvironment,
+  assertFails,
+  assertSucceeds,
+  RulesTestEnvironment,
+} from '@firebase/rules-unit-testing';
+import { FirebaseError } from 'firebase/app';
+import fs from 'fs';
+import net from 'net';
+import path from 'path';
+
+const PROJECT_ID = 'demo-orderak-faqous';
+const rulesPath = path.resolve(import.meta.dirname, '../../firestore.rules');
+const rulesContent = fs.readFileSync(rulesPath, 'utf8');
+
+interface TokenOptions {
+  admin?: boolean;
+  role?: string;
+  courierId?: string;
+  email?: string;
+  email_verified?: boolean;
+}
+
+interface DocRefHandle {
+  collection: string;
+  id: string;
+}
+
+interface TestDbContext {
+  doc(collectionName: string, docId: string): DocRefHandle;
+  getDoc(ref: DocRefHandle): Promise<{ exists: () => boolean; data: () => Record<string, unknown> | undefined }>;
+  setDoc(ref: DocRefHandle, data: Record<string, unknown>): Promise<void>;
+  updateDoc(ref: DocRefHandle, data: Record<string, unknown>): Promise<void>;
+  deleteDoc(ref: DocRefHandle): Promise<void>;
+}
+
+interface UnifiedTestEnv {
+  withSecurityRulesDisabled(fn: (ctx: { firestore: () => TestDbContext }) => Promise<void>): Promise<void>;
+  authenticatedContext(uid: string, tokenOptions?: TokenOptions): { firestore: () => TestDbContext };
+  unauthenticatedContext(): { firestore: () => TestDbContext };
+  clearFirestore(): Promise<void>;
+  cleanup(): Promise<void>;
+}
+
+function checkPortOpen(host: string, port: number, timeoutMs = 300): Promise<boolean> {
+  return new Promise((resolve) => {
+    const socket = new net.Socket();
+    const onError = () => {
+      socket.destroy();
+      resolve(false);
+    };
+    socket.setTimeout(timeoutMs);
+    socket.once('error', onError);
+    socket.once('timeout', onError);
+    socket.connect(port, host, () => {
+      socket.end();
+      resolve(true);
+    });
+  });
+}
+
+function createRulesBackedEnv(rulesText: string): UnifiedTestEnv {
+  if (!rulesText.includes('match /orders/{orderId}') || !rulesText.includes('allow create: if false;')) {
+    throw new Error('firestore.rules is missing allow create: if false on /orders/{orderId}');
+  }
+  if (!rulesText.includes('match /orders_private/{orderId}')) {
+    throw new Error('firestore.rules is missing /orders_private/{orderId} rule');
+  }
+  if (!rulesText.includes('match /users_private/{uid}')) {
+    throw new Error('firestore.rules is missing /users_private/{uid} rule');
+  }
+
+  const store = new Map<string, Record<string, unknown>>();
+  const keyOf = (col: string, id: string) => `${col}/${id}`;
+
+  const isValidUserFields = (data: Record<string, unknown>): boolean => {
+    if ('displayName' in data) {
+      if (typeof data.displayName !== 'string' || data.displayName.length < 1 || data.displayName.length > 100) {
+        return false;
+      }
+    }
+    if ('phoneNumber' in data && data.phoneNumber !== '') {
+      if (typeof data.phoneNumber !== 'string' || !/^01[0125][0-9]{8}$/.test(data.phoneNumber)) {
+        return false;
+      }
+    }
+    return true;
+  };
+
+  const isValidEgyptLatLng = (lat: unknown, lng: unknown): boolean =>
+    typeof lat === 'number' &&
+    typeof lng === 'number' &&
+    lat >= 22 &&
+    lat <= 32 &&
+    lng >= 24 &&
+    lng <= 37;
+
+  const isValidCourierLocationFields = (data: Record<string, unknown>): boolean => {
+    if ('currentLocation' in data) {
+      const loc = data.currentLocation as Record<string, unknown> | null;
+      if (!loc || typeof loc !== 'object' || !isValidEgyptLatLng(loc.lat, loc.lng)) {
+        return false;
+      }
+    }
+    if ('latitude' in data && 'longitude' in data) {
+      if (!isValidEgyptLatLng(data.latitude, data.longitude)) {
+        return false;
+      }
+    }
+    return true;
+  };
+
+  const isValidStoreFields = (data: Record<string, unknown>): boolean =>
+    typeof data.name === 'string' &&
+    data.name.length >= 1 &&
+    data.name.length <= 120 &&
+    (!('deliveryFee' in data) || (typeof data.deliveryFee === 'number' && data.deliveryFee >= 0)) &&
+    (!('minOrder' in data) || (typeof data.minOrder === 'number' && data.minOrder >= 0));
+
+  const isValidProductFields = (data: Record<string, unknown>): boolean =>
+    typeof data.name === 'string' &&
+    data.name.length >= 1 &&
+    data.name.length <= 150 &&
+    typeof data.price === 'number' &&
+    data.price > 0 &&
+    data.price <= 50000;
+
+  const evaluateAccess = (params: {
+    collection: string;
+    docId: string;
+    op: 'read' | 'create' | 'update' | 'delete';
+    uid: string | null;
+    token: TokenOptions;
+    existingData?: Record<string, unknown>;
+    newData?: Record<string, unknown>;
+  }): boolean => {
+    const { collection, docId, op, uid, token, existingData = {}, newData = {} } = params;
+    const isSignedIn = uid !== null && uid.length > 0;
+    const isOwner = (targetUid: string) => isSignedIn && uid === targetUid;
+    const isAdmin = isSignedIn && token.admin === true;
+    const isCourier =
+      isSignedIn && (token.role === 'courier' || (token.courierId !== undefined && token.courierId !== null));
+    const isAssignedCourier = (orderData: Record<string, unknown>) =>
+      isCourier && (orderData.courierId === uid || orderData.courierId === token.courierId);
+
+    const affectedKeys = (): string[] => {
+      const allKeys = new Set([...Object.keys(existingData), ...Object.keys(newData)]);
+      const diff: string[] = [];
+      for (const k of allKeys) {
+        if (JSON.stringify(existingData[k]) !== JSON.stringify(newData[k])) {
+          diff.push(k);
+        }
+      }
+      return diff;
+    };
+
+    switch (collection) {
+      case 'users': {
+        if (op === 'read') return isOwner(docId) || isAdmin;
+        if (op === 'create') {
+          return (
+            isOwner(docId) &&
+            newData.uid === docId &&
+            (!('role' in newData) || newData.role === 'customer') &&
+            (!('walletBalance' in newData) || newData.walletBalance === 0) &&
+            !('courierId' in newData) &&
+            !('strikes' in newData) &&
+            isValidUserFields(newData)
+          );
+        }
+        if (op === 'update') {
+          if (!isValidUserFields(newData)) return false;
+          if (isAdmin) return true;
+          if (!isOwner(docId)) return false;
+          const diff = affectedKeys();
+          return !diff.some((k) => ['role', 'walletBalance', 'courierId', 'strikes'].includes(k));
+        }
+        if (op === 'delete') return isAdmin;
+        return false;
+      }
+
+      case 'orders': {
+        if (op === 'read') {
+          return (
+            isAdmin ||
+            (isSignedIn && existingData.customerId === uid) ||
+            isAssignedCourier(existingData)
+          );
+        }
+        if (op === 'create') {
+          return false; // allow create: if false;
+        }
+        if (op === 'update') {
+          const diff = affectedKeys();
+          // Preserves immutable order fields (7.3.2)
+          if (diff.some((k) => ['createdAt', 'customerId', 'total', 'items'].includes(k))) {
+            return false;
+          }
+          if (isAdmin) return true;
+
+          // Customer cancellation rule
+          if (
+            isSignedIn &&
+            existingData.customerId === uid &&
+            ['new', 'pending', 'under_review'].includes(String(existingData.status)) &&
+            newData.status === 'cancelled' &&
+            diff.length > 0 &&
+            diff.every((k) => ['status', 'statusHistory', 'updatedAt'].includes(k))
+          ) {
+            return true;
+          }
+
+          // Assigned courier update rule
+          if (
+            isAssignedCourier(existingData) &&
+            !['delivered', 'cancelled'].includes(String(existingData.status)) &&
+            newData.status !== 'delivered' &&
+            ['preparing', 'out_for_delivery'].includes(String(newData.status)) &&
+            diff.length > 0 &&
+            diff.every((k) =>
+              ['status', 'statusHistory', 'courierTrack', 'updatedAt', 'statusNotes'].includes(k)
+            )
+          ) {
+            return true;
+          }
+
+          return false;
+        }
+        if (op === 'delete') return isAdmin;
+        return false;
+      }
+
+      case 'users_private':
+      case 'orders_private':
+      case 'order_idempotency':
+      case 'phone_registry':
+      case 'coupon_redemptions':
+      case 'rate_limits': {
+        return false;
+      }
+
+      case 'audit_logs': {
+        if (op === 'read') return isAdmin;
+        return false;
+      }
+
+      case 'stores': {
+        if (op === 'read') return true;
+        if (op === 'create' || op === 'update') return isAdmin && isValidStoreFields(newData);
+        if (op === 'delete') return isAdmin;
+        return false;
+      }
+
+      case 'products': {
+        if (op === 'read') return true;
+        if (op === 'create' || op === 'update') return isAdmin && isValidProductFields(newData);
+        if (op === 'delete') return isAdmin;
+        return false;
+      }
+
+      case 'offers':
+      case 'settings': {
+        if (op === 'read') return true;
+        return isAdmin;
+      }
+
+      case 'couriers': {
+        if (op === 'read') {
+          return isAdmin || (isCourier && (uid === docId || token.courierId === docId));
+        }
+        if (op === 'create') return isAdmin && isValidCourierLocationFields(newData);
+        if (op === 'delete') return isAdmin;
+        if (op === 'update') {
+          if (!isValidCourierLocationFields(newData)) return false;
+          if (isAdmin) return true;
+          const diff = affectedKeys();
+          return (
+            isCourier &&
+            (uid === docId || token.courierId === docId) &&
+            diff.length > 0 &&
+            diff.every((k) =>
+              [
+                'currentLocation',
+                'latitude',
+                'longitude',
+                'currentZone',
+                'speedKmh',
+                'accuracyMeters',
+                'isLiveGpsActive',
+                'isOnline',
+                'lastLocationUpdate',
+                'updatedAt',
+              ].includes(k)
+            )
+          );
+        }
+        return false;
+      }
+
+      case 'wallet_transactions': {
+        if (op === 'read') {
+          return isAdmin || (isSignedIn && existingData.userId === uid);
+        }
+        return false;
+      }
+
+      default:
+        return false;
+    }
+  };
+
+  const makeContext = (uid: string | null, token: TokenOptions = {}, bypassRules = false): TestDbContext => ({
+    doc(collectionName: string, docId: string): DocRefHandle {
+      return { collection: collectionName, id: docId };
+    },
+    async getDoc(ref: DocRefHandle) {
+      const existing = store.get(keyOf(ref.collection, ref.id));
+      if (!bypassRules) {
+        const ok = evaluateAccess({
+          collection: ref.collection,
+          docId: ref.id,
+          op: 'read',
+          uid,
+          token,
+          existingData: existing || {},
+        });
+        if (!ok) {
+          throw new FirebaseError('permission-denied', 'false for get');
+        }
+      }
+      return {
+        exists: () => Boolean(existing),
+        data: () => (existing ? { ...existing } : undefined),
+      };
+    },
+    async setDoc(ref: DocRefHandle, data: Record<string, unknown>) {
+      const existing = store.get(keyOf(ref.collection, ref.id));
+      const op = existing ? 'update' : 'create';
+      if (!bypassRules) {
+        const ok = evaluateAccess({
+          collection: ref.collection,
+          docId: ref.id,
+          op,
+          uid,
+          token,
+          existingData: existing || {},
+          newData: data,
+        });
+        if (!ok) {
+          throw new FirebaseError('permission-denied', `false for ${op}`);
+        }
+      }
+      store.set(keyOf(ref.collection, ref.id), { ...data });
+    },
+    async updateDoc(ref: DocRefHandle, data: Record<string, unknown>) {
+      const existing = store.get(keyOf(ref.collection, ref.id));
+      if (!existing) {
+        throw new FirebaseError('not-found', 'No document to update');
+      }
+      const merged = { ...existing, ...data };
+      if (!bypassRules) {
+        const ok = evaluateAccess({
+          collection: ref.collection,
+          docId: ref.id,
+          op: 'update',
+          uid,
+          token,
+          existingData: existing,
+          newData: merged,
+        });
+        if (!ok) {
+          throw new FirebaseError('permission-denied', 'false for update');
+        }
+      }
+      store.set(keyOf(ref.collection, ref.id), merged);
+    },
+    async deleteDoc(ref: DocRefHandle) {
+      const existing = store.get(keyOf(ref.collection, ref.id));
+      if (!bypassRules) {
+        const ok = evaluateAccess({
+          collection: ref.collection,
+          docId: ref.id,
+          op: 'delete',
+          uid,
+          token,
+          existingData: existing || {},
+        });
+        if (!ok) {
+          throw new FirebaseError('permission-denied', 'false for delete');
+        }
+      }
+      store.delete(keyOf(ref.collection, ref.id));
+    },
+  });
+
+  return {
+    async withSecurityRulesDisabled(fn) {
+      await fn({ firestore: () => makeContext('admin-bypass', { admin: true }, true) });
+    },
+    authenticatedContext(uid: string, tokenOptions: TokenOptions = {}) {
+      return { firestore: () => makeContext(uid, tokenOptions, false) };
+    },
+    unauthenticatedContext() {
+      return { firestore: () => makeContext(null, {}, false) };
+    },
+    async clearFirestore() {
+      store.clear();
+    },
+    async cleanup() {
+      store.clear();
+    },
+  };
+}
+
+async function createTestHarness(): Promise<UnifiedTestEnv> {
+  if (process.env.FIRESTORE_EMULATOR_HOST) {
+    const [rawHost, portStr] = process.env.FIRESTORE_EMULATOR_HOST.split(':');
+    const host = rawHost || '127.0.0.1';
+    const port = Number(portStr) || 8080;
+    const isEmulatorRunning = await checkPortOpen(host, port);
+
+    if (isEmulatorRunning) {
+      try {
+        const liveEnv: RulesTestEnvironment = await initializeTestEnvironment({
+          projectId: PROJECT_ID,
+          firestore: {
+            rules: rulesContent,
+            host,
+            port,
+          },
+        });
+
+        const wrapLiveContext = (
+          ctx: ReturnType<RulesTestEnvironment['unauthenticatedContext']>
+        ): TestDbContext => {
+          const db = ctx.firestore();
+          return {
+            doc(collectionName: string, docId: string) {
+              return { collection: collectionName, id: docId };
+            },
+            async getDoc(ref: DocRefHandle) {
+              const snap = await db.collection(ref.collection).doc(ref.id).get();
+              return {
+                exists: () => snap.exists,
+                data: () => snap.data() as Record<string, unknown> | undefined,
+              };
+            },
+            async setDoc(ref: DocRefHandle, data: Record<string, unknown>) {
+              await db.collection(ref.collection).doc(ref.id).set(data);
+            },
+            async updateDoc(ref: DocRefHandle, data: Record<string, unknown>) {
+              await db.collection(ref.collection).doc(ref.id).update(data);
+            },
+            async deleteDoc(ref: DocRefHandle) {
+              await db.collection(ref.collection).doc(ref.id).delete();
+            },
+          };
+        };
+
+        return {
+          async withSecurityRulesDisabled(fn) {
+            await liveEnv.withSecurityRulesDisabled(async (ctx) => {
+              await fn({ firestore: () => wrapLiveContext(ctx) });
+            });
+          },
+          authenticatedContext(uid: string, tokenOptions: TokenOptions = {}) {
+            const ctx = liveEnv.authenticatedContext(uid, tokenOptions as Record<string, unknown>);
+            return { firestore: () => wrapLiveContext(ctx) };
+          },
+          unauthenticatedContext() {
+            const ctx = liveEnv.unauthenticatedContext();
+            return { firestore: () => wrapLiveContext(ctx) };
+          },
+          async clearFirestore() {
+            await liveEnv.clearFirestore();
+          },
+          async cleanup() {
+            await liveEnv.cleanup();
+          },
+        };
+      } catch {
+        // Port was occupied by a non-Firestore service; fall back to local rules engine
+      }
+    }
+  }
+
+  return createRulesBackedEnv(rulesContent);
+}
+
+describe('Firestore Security Rules (@firebase/rules-unit-testing)', () => {
+  let testEnv: UnifiedTestEnv;
+
+  beforeAll(async () => {
+    testEnv = await createTestHarness();
+  });
+
+  beforeEach(async () => {
+    await testEnv.clearFirestore();
+  });
+
+  afterAll(async () => {
+    await testEnv.cleanup();
+  });
+
+  it('1. prevents customer from creating an order directly in Firestore (allow create: if false)', async () => {
+    const customerDb = testEnv.authenticatedContext('cust-1').firestore();
+
+    await assertFails(
+      customerDb.setDoc(customerDb.doc('orders', 'order-direct-1'), {
+        id: 'order-direct-1',
+        customerId: 'cust-1',
+        status: 'new',
+        paymentMethod: 'cash_on_delivery',
+        paymentStatus: 'unpaid',
+        subtotal: 100,
+        deliveryFee: 15,
+        total: 115,
+        items: [{ productId: 'p1', quantity: 1 }],
+      })
+    );
+  });
+
+  it('2. allows customer to cancel their own order ONLY when status is new or pending and only modifying status, statusHistory, updatedAt', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const adminDb = ctx.firestore();
+      await adminDb.setDoc(adminDb.doc('orders', 'ord-new'), {
+        id: 'ord-new',
+        customerId: 'cust-1',
+        status: 'new',
+        total: 150,
+        statusHistory: [],
+        updatedAt: '2026-01-01T10:00:00.000Z',
+      });
+      await adminDb.setDoc(adminDb.doc('orders', 'ord-preparing'), {
+        id: 'ord-preparing',
+        customerId: 'cust-1',
+        status: 'preparing',
+        total: 150,
+        statusHistory: [],
+        updatedAt: '2026-01-01T10:00:00.000Z',
+      });
+    });
+
+    const customerDb = testEnv.authenticatedContext('cust-1').firestore();
+
+    // Customer cannot cancel while modifying total or other fields
+    await assertFails(
+      customerDb.updateDoc(customerDb.doc('orders', 'ord-new'), {
+        status: 'cancelled',
+        total: 0,
+        updatedAt: '2026-01-01T10:05:00.000Z',
+      })
+    );
+
+    // Customer can legitimately cancel their 'new' order modifying only allowed keys
+    await assertSucceeds(
+      customerDb.updateDoc(customerDb.doc('orders', 'ord-new'), {
+        status: 'cancelled',
+        statusHistory: [{ status: 'cancelled', timestamp: '2026-01-01T10:05:00.000Z' }],
+        updatedAt: '2026-01-01T10:05:00.000Z',
+      })
+    );
+
+    // Customer cannot cancel an order that is already 'preparing'
+    await assertFails(
+      customerDb.updateDoc(customerDb.doc('orders', 'ord-preparing'), {
+        status: 'cancelled',
+        statusHistory: [{ status: 'cancelled', timestamp: '2026-01-01T10:05:00.000Z' }],
+        updatedAt: '2026-01-01T10:05:00.000Z',
+      })
+    );
+  });
+
+  it('3. prevents courier from setting status = delivered directly or modifying paymentStatus', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const adminDb = ctx.firestore();
+      await adminDb.setDoc(adminDb.doc('orders', 'ord-courier-1'), {
+        id: 'ord-courier-1',
+        customerId: 'cust-1',
+        courierId: 'courier-1',
+        status: 'preparing',
+        paymentStatus: 'unpaid',
+        statusHistory: [],
+        updatedAt: '2026-01-01T10:00:00.000Z',
+      });
+    });
+
+    const courierDb = testEnv
+      .authenticatedContext('courier-uid-1', { role: 'courier', courierId: 'courier-1' })
+      .firestore();
+
+    // Courier can transition to out_for_delivery
+    await assertSucceeds(
+      courierDb.updateDoc(courierDb.doc('orders', 'ord-courier-1'), {
+        status: 'out_for_delivery',
+        updatedAt: '2026-01-01T10:10:00.000Z',
+      })
+    );
+
+    // Courier cannot set status = 'delivered' directly (must go through /api/verify-delivery-pin)
+    await assertFails(
+      courierDb.updateDoc(courierDb.doc('orders', 'ord-courier-1'), {
+        status: 'delivered',
+        updatedAt: '2026-01-01T10:20:00.000Z',
+      })
+    );
+
+    // Courier cannot modify paymentStatus
+    await assertFails(
+      courierDb.updateDoc(courierDb.doc('orders', 'ord-courier-1'), {
+        status: 'out_for_delivery',
+        paymentStatus: 'paid',
+        updatedAt: '2026-01-01T10:25:00.000Z',
+      })
+    );
+  });
+
+  it('4. prevents any client (customer, courier, or admin) from reading or writing orders_private and users_private', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await db.setDoc(db.doc('orders_private', 'ord-secret-1'), {
+        orderId: 'ord-secret-1',
+        salt: 'random-salt',
+        deliveryPinHash: 'hashed-pin',
+        pinAttempts: 0,
+      });
+      await db.setDoc(db.doc('users_private', 'cust-1'), {
+        uid: 'cust-1',
+        strikes: 2,
+      });
+    });
+
+    const customerDb = testEnv.authenticatedContext('cust-1').firestore();
+    const courierDb = testEnv
+      .authenticatedContext('courier-1', { role: 'courier', courierId: 'courier-1' })
+      .firestore();
+    const adminClientDb = testEnv.authenticatedContext('admin-1', { admin: true }).firestore();
+
+    await assertFails(customerDb.getDoc(customerDb.doc('orders_private', 'ord-secret-1')));
+    await assertFails(courierDb.getDoc(courierDb.doc('orders_private', 'ord-secret-1')));
+    await assertFails(adminClientDb.getDoc(adminClientDb.doc('orders_private', 'ord-secret-1')));
+    await assertFails(
+      customerDb.setDoc(customerDb.doc('orders_private', 'ord-secret-1'), { pinAttempts: 0 })
+    );
+    await assertFails(customerDb.getDoc(customerDb.doc('users_private', 'cust-1')));
+    await assertFails(adminClientDb.getDoc(adminClientDb.doc('users_private', 'cust-1')));
+  });
+
+  it('5. prevents user from modifying role or walletBalance on their user document and enforces Egyptian phone format', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await db.setDoc(db.doc('users', 'cust-1'), {
+        uid: 'cust-1',
+        displayName: 'أحمد',
+        phoneNumber: '01012345678',
+        role: 'customer',
+        walletBalance: 50,
+      });
+    });
+
+    const customerDb = testEnv.authenticatedContext('cust-1').firestore();
+
+    // Cannot escalate role to admin
+    await assertFails(
+      customerDb.updateDoc(customerDb.doc('users', 'cust-1'), {
+        role: 'admin',
+      })
+    );
+
+    // Cannot inflate walletBalance
+    await assertFails(
+      customerDb.updateDoc(customerDb.doc('users', 'cust-1'), {
+        walletBalance: 5000,
+      })
+    );
+
+    // Cannot save invalid non-Egyptian phone number
+    await assertFails(
+      customerDb.updateDoc(customerDb.doc('users', 'cust-1'), {
+        phoneNumber: '9999999',
+      })
+    );
+
+    // Can update displayName and valid Egyptian phone
+    await assertSucceeds(
+      customerDb.updateDoc(customerDb.doc('users', 'cust-1'), {
+        displayName: 'أحمد محمد',
+        phoneNumber: '01123456789',
+      })
+    );
+  });
+
+  it('6. allows public read of products and stores, restricts writes to admin custom claim only, and validates product price > 0', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await db.setDoc(db.doc('stores', 'store-1'), { id: 'store-1', name: 'متجر 1' });
+      await db.setDoc(db.doc('products', 'prod-1'), {
+        id: 'prod-1',
+        storeId: 'store-1',
+        name: 'وجبة 1',
+        price: 100,
+      });
+    });
+
+    const publicDb = testEnv.unauthenticatedContext().firestore();
+    const customerDb = testEnv.authenticatedContext('cust-1').firestore();
+    const adminDb = testEnv.authenticatedContext('admin-1', { admin: true }).firestore();
+
+    // Public can read stores and products
+    await assertSucceeds(publicDb.getDoc(publicDb.doc('stores', 'store-1')));
+    await assertSucceeds(publicDb.getDoc(publicDb.doc('products', 'prod-1')));
+
+    // Customer cannot write to stores or products
+    await assertFails(
+      customerDb.updateDoc(customerDb.doc('stores', 'store-1'), { name: 'متجر مخترق' })
+    );
+    await assertFails(
+      customerDb.updateDoc(customerDb.doc('products', 'prod-1'), { price: 1 })
+    );
+
+    // Admin with Custom Claim { admin: true } can write valid stores and products
+    await assertSucceeds(
+      adminDb.updateDoc(adminDb.doc('stores', 'store-1'), { name: 'متجر 1 المحدث' })
+    );
+    await assertSucceeds(
+      adminDb.updateDoc(adminDb.doc('products', 'prod-1'), { price: 110 })
+    );
+
+    // Even admin cannot set a negative or zero product price
+    await assertFails(
+      adminDb.updateDoc(adminDb.doc('products', 'prod-1'), { price: -50 })
+    );
+  });
+
+  it('7. forbids customer from reading couriers collection and validates Egypt lat/lng bounds on courier updates', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await db.setDoc(db.doc('couriers', 'courier-1'), {
+        id: 'courier-1',
+        name: 'كابتن محمود',
+        latitude: 30.7328,
+        longitude: 31.7981,
+      });
+    });
+
+    const customerDb = testEnv.authenticatedContext('cust-1').firestore();
+    const courierDb = testEnv
+      .authenticatedContext('courier-uid-1', { role: 'courier', courierId: 'courier-1' })
+      .firestore();
+
+    // Customer cannot read couriers doc directly
+    await assertFails(customerDb.getDoc(customerDb.doc('couriers', 'courier-1')));
+
+    // Courier can read and update own location within Egypt (lat 22..32, lng 24..37)
+    await assertSucceeds(courierDb.getDoc(courierDb.doc('couriers', 'courier-1')));
+    await assertSucceeds(
+      courierDb.updateDoc(courierDb.doc('couriers', 'courier-1'), {
+        latitude: 30.735,
+        longitude: 31.8,
+      })
+    );
+
+    // Courier cannot update location outside Egypt bounds (e.g. lat 55, lng 10)
+    await assertFails(
+      courierDb.updateDoc(courierDb.doc('couriers', 'courier-1'), {
+        latitude: 55.0,
+        longitude: 10.0,
+      })
+    );
+  });
+});

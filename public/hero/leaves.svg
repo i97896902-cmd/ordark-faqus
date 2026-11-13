@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 260" fill="none">
+  <!-- Subtle background botanical watermark leaves -->
+  <g opacity="0.14" stroke="#3FA36C" stroke-width="2">
+    <path d="M980 260 C990 190, 1050 140, 1130 130 C1110 200, 1050 245, 980 260 Z" fill="#1E6B3E" />
+    <path d="M980 260 C1030 215, 1075 175, 1130 130" />
+    <path d="M720 270 C705 185, 640 130, 560 125 C585 200, 645 250, 720 270 Z" fill="#1E6B3E" />
+    <path d="M720 270 C665 215, 615 170, 560 125" />
+    <circle cx="880" cy="60" r="95" stroke="#2D7A4D" stroke-dasharray="6 8" />
+  </g>
+  <!-- Crisp foreground floating mint leaves matching reference -->
+  <g>
+    <!-- Top center-left floating leaf -->
+    <path d="M510 58 C525 32, 554 22, 576 26 C566 52, 540 68, 510 58 Z" fill="#68B94C" />
+    <path d="M510 58 C534 46, 554 36, 574 27" stroke="#3E8E2A" stroke-width="1.8" stroke-linecap="round" />
+    <!-- Bottom center-left leaf near burger board -->
+    <path d="M432 222 C448 186, 488 172, 518 178 C505 212, 470 232, 432 222 Z" fill="#5CB043" />
+    <path d="M432 222 C464 205, 490 191, 516 179" stroke="#337A20" stroke-width="2" stroke-linecap="round" />
+  </g>
+</svg>

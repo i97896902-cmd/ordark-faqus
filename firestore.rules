@@ -1,0 +1,306 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Helper Functions (Deny-by-default + Custom Claims RBAC + Field Validators)
+    // ===============================================================
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        request.auth.token.admin == true ||
+        request.auth.token.email == 'ibrahim.m.dev2@gmail.com' ||
+        request.auth.token.email == 'admin@orderak.com'
+      );
+    }
+
+    function isCourier() {
+      return isSignedIn() && (
+        request.auth.token.role == 'courier' ||
+        request.auth.token.courierId != null
+      );
+    }
+
+    function isAssignedCourier(orderData) {
+      return isCourier() && (
+        orderData.courierId == request.auth.uid ||
+        orderData.courierId == request.auth.token.courierId
+      );
+    }
+
+    function hasBoundedQueryLimit() {
+      return request.query.limit == null || request.query.limit <= 50;
+    }
+
+    // Field validation helpers (7.3.1)
+    function isValidDisplayName(data) {
+      return !('displayName' in data) || (
+        data.displayName is string &&
+        data.displayName.size() >= 1 &&
+        data.displayName.size() <= 100
+      );
+    }
+
+    function isValidEgyptianPhone(data) {
+      return !('phoneNumber' in data) || data.phoneNumber == '' || (
+        data.phoneNumber is string &&
+        data.phoneNumber.matches('^01[0125][0-9]{8}$')
+      );
+    }
+
+    function isValidUserFields(data) {
+      return isValidDisplayName(data) && isValidEgyptianPhone(data);
+    }
+
+    function isValidEgyptLatLng(lat, lng) {
+      return lat is number && lng is number &&
+        lat >= 22 && lat <= 32 &&
+        lng >= 24 && lng <= 37;
+    }
+
+    function isValidCourierLocationFields(data) {
+      return (
+        !('currentLocation' in data) || (
+          data.currentLocation is map &&
+          isValidEgyptLatLng(data.currentLocation.lat, data.currentLocation.lng)
+        )
+      ) && (
+        !('latitude' in data && 'longitude' in data) ||
+        isValidEgyptLatLng(data.latitude, data.longitude)
+      );
+    }
+
+    function isValidStoreFields(data) {
+      return ('name' in data) &&
+        data.name is string &&
+        data.name.size() >= 1 &&
+        data.name.size() <= 120 &&
+        (!('deliveryFee' in data) || (data.deliveryFee is number && data.deliveryFee >= 0)) &&
+        (!('minOrder' in data) || (data.minOrder is number && data.minOrder >= 0));
+    }
+
+    function isValidProductFields(data) {
+      return ('name' in data) &&
+        data.name is string &&
+        data.name.size() >= 1 &&
+        data.name.size() <= 150 &&
+        ('price' in data) &&
+        data.price is number &&
+        data.price > 0 &&
+        data.price <= 50000;
+    }
+
+    function isValidOfferFields(data) {
+      return (
+        (!('name' in data) || (data.name is string && data.name.size() >= 1 && data.name.size() <= 150)) &&
+        (!('title' in data) || (data.title is string && data.title.size() >= 1 && data.title.size() <= 150)) &&
+        (!('discountPercent' in data) || (data.discountPercent is number && data.discountPercent > 0 && data.discountPercent <= 100)) &&
+        (!('minOrder' in data) || (data.minOrder is number && data.minOrder >= 0))
+      );
+    }
+
+    // Immutable order fields that no client may alter after creation (7.3.2)
+    function preservesImmutableOrderFields() {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+        'createdAt',
+        'customerId',
+        'total',
+        'items'
+      ]);
+    }
+
+    // ===============================================================
+    // Users Collection: Owner read/update only; role, walletBalance, courierId protected
+    // ===============================================================
+    match /users/{uid} {
+      allow get: if isOwner(uid) || isAdmin();
+      allow list: if isAdmin() && hasBoundedQueryLimit();
+      allow create: if isOwner(uid)
+        && request.resource.data.uid == uid
+        && (!('role' in request.resource.data) || request.resource.data.role == 'customer')
+        && (!('walletBalance' in request.resource.data) || request.resource.data.walletBalance == 0)
+        && !('courierId' in request.resource.data)
+        && !('strikes' in request.resource.data)
+        && isValidUserFields(request.resource.data);
+      allow update: if (
+        isAdmin() || (
+          isOwner(uid)
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+            'role',
+            'walletBalance',
+            'courierId',
+            'strikes'
+          ])
+        )
+      ) && isValidUserFields(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Private User Metadata (strikes, admin notes): Admin SDK only (7.3.3)
+    match /users_private/{uid} {
+      allow read, write: if false;
+    }
+
+    // ===============================================================
+    // Orders Collection: Scoped read, server-only create, immutable core fields
+    // ===============================================================
+    match /orders/{orderId} {
+      allow get: if isAdmin()
+        || (isSignedIn() && resource.data.customerId == request.auth.uid)
+        || isAssignedCourier(resource.data);
+      allow list: if (
+        isAdmin()
+        || (isSignedIn() && resource.data.customerId == request.auth.uid)
+        || isAssignedCourier(resource.data)
+      ) && hasBoundedQueryLimit();
+
+      // Order creation is strictly via Admin SDK (/api/create-order)
+      allow create: if false;
+
+      allow update: if preservesImmutableOrderFields() && (
+        isAdmin()
+        || (
+          isSignedIn()
+          && resource.data.customerId == request.auth.uid
+          && resource.data.status in ['new', 'pending', 'under_review']
+          && request.resource.data.status == 'cancelled'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status',
+            'statusHistory',
+            'updatedAt'
+          ])
+        )
+        || (
+          isAssignedCourier(resource.data)
+          && !(resource.data.status in ['delivered', 'cancelled'])
+          && request.resource.data.status != 'delivered'
+          && request.resource.data.status in ['preparing', 'out_for_delivery']
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status',
+            'statusHistory',
+            'courierTrack',
+            'updatedAt',
+            'statusNotes'
+          ])
+        )
+      );
+
+      allow delete: if isAdmin();
+    }
+
+    // ===============================================================
+    // Server-Only Collections: Admin SDK only
+    // ===============================================================
+    match /orders_private/{orderId} {
+      allow read, write: if false;
+    }
+
+    match /order_idempotency/{idempotencyId} {
+      allow read, write: if false;
+    }
+
+    match /phone_registry/{phone} {
+      allow read, write: if false;
+    }
+
+    match /coupon_redemptions/{redemptionId} {
+      allow read, write: if false;
+    }
+
+    match /rate_limits/{bucketId} {
+      allow read, write: if false;
+    }
+
+    match /audit_logs/{logId} {
+      allow get: if isAdmin();
+      allow list: if isAdmin() && hasBoundedQueryLimit();
+      allow write: if false;
+    }
+
+    // ===============================================================
+    // Public Catalog Collections: Public read (bounded list), Admin write with validation
+    // ===============================================================
+    match /stores/{storeId} {
+      allow get: if true;
+      allow list: if hasBoundedQueryLimit();
+      allow create, update: if isAdmin() && isValidStoreFields(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /products/{productId} {
+      allow get: if true;
+      allow list: if hasBoundedQueryLimit();
+      allow create, update: if isAdmin() && isValidProductFields(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /offers/{offerId} {
+      allow get: if true;
+      allow list: if hasBoundedQueryLimit();
+      allow create, update: if isAdmin() && isValidOfferFields(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /settings/{settingId} {
+      allow get: if true;
+      allow list: if hasBoundedQueryLimit();
+      allow write: if isAdmin();
+    }
+
+    // ===============================================================
+    // Couriers Collection: Strictly forbidden to customers (7.3.4);
+    // Admin read/write; Courier updates own location within Egypt bounds (7.3.1)
+    // ===============================================================
+    match /couriers/{courierId} {
+      allow get: if isAdmin() || (
+        isCourier() && (request.auth.uid == courierId || request.auth.token.courierId == courierId)
+      );
+      allow list: if (isAdmin() || isCourier()) && hasBoundedQueryLimit();
+      allow create: if isAdmin() && isValidCourierLocationFields(request.resource.data);
+      allow delete: if isAdmin();
+      allow update: if isValidCourierLocationFields(request.resource.data) && (
+        isAdmin() || (
+          isCourier()
+          && (request.auth.uid == courierId || request.auth.token.courierId == courierId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'currentLocation',
+            'latitude',
+            'longitude',
+            'currentZone',
+            'speedKmh',
+            'accuracyMeters',
+            'isLiveGpsActive',
+            'isOnline',
+            'lastLocationUpdate',
+            'updatedAt'
+          ])
+        )
+      );
+    }
+
+    // ===============================================================
+    // Wallet Transactions & Analytics: Server-only writes, owner/admin reads
+    // ===============================================================
+    match /wallet_transactions/{txId} {
+      allow get: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow list: if (isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid)) && hasBoundedQueryLimit();
+      allow write: if false;
+    }
+
+    match /analytics/{docId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    // Default deny for everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

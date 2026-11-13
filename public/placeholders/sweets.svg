@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" width="400" height="300">
+      <rect width="400" height="300" fill="#F5F7F3"/>
+      <rect x="16" y="16" width="368" height="268" rx="14" fill="#FFFFFF" stroke="#DDE3DC" stroke-width="2"/>
+      <circle cx="200" cy="135" r="46" fill="#FCE8EE" stroke="#B0123F" stroke-width="2.5"/>
+      <path d="M176 145c0-14 10-26 24-26s24 12 24 26H176zm8 0v12h32v-12" stroke="#B0123F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+      <text x="200" y="215" text-anchor="middle" fill="#17231E" font-family="sans-serif" font-size="16" font-weight="700">حلويات ومخبوزات طازجة</text>
+    </svg>

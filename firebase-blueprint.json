@@ -1,0 +1,190 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User account profile for customer, delivery courier, or platform admin",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 256 },
+        "displayName": { "type": "string", "maxLength": 128 },
+        "phoneNumber": { "type": "string", "maxLength": 32 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "role": { "type": "string", "enum": ["customer", "admin", "courier"] },
+        "courierId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["uid", "email", "role"]
+    },
+    "Store": {
+      "title": "Store",
+      "description": "A merchant store, restaurant, cafe, or supermarket on Orderak",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 150 },
+        "arabicName": { "type": "string", "maxLength": 150 },
+        "description": { "type": "string", "maxLength": 500 },
+        "category": { "type": "string", "enum": ["restaurant", "cafe", "supermarket", "hypermarket", "bakery", "grocery", "pharmacy", "vegetables", "sweets", "other"] },
+        "categoryNameAr": { "type": "string", "maxLength": 64 },
+        "logo": { "type": "string", "maxLength": 500 },
+        "coverImage": { "type": "string", "maxLength": 500 },
+        "deliveryTimeMinutes": { "type": "number" },
+        "deliveryFee": { "type": "number" },
+        "minOrder": { "type": "number" },
+        "ratingScore": { "type": "number" },
+        "ratingCount": { "type": "number" },
+        "isOpen": { "type": "boolean" },
+        "workingHoursText": { "type": "string", "maxLength": 100 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "ownerEmail": { "type": "string", "maxLength": 256 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "address": { "type": "string", "maxLength": 250 },
+        "status": { "type": "string", "enum": ["active", "pending", "suspended"] },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "name", "category", "status"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "A meal, food item, or retail product belonging to a store",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "storeId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 150 },
+        "description": { "type": "string", "maxLength": 500 },
+        "price": { "type": "number" },
+        "originalPrice": { "type": "number" },
+        "category": { "type": "string", "maxLength": 100 },
+        "image": { "type": "string", "maxLength": 500 },
+        "isAvailable": { "type": "boolean" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "storeId", "name", "price", "isAvailable"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer purchase order placed on Orderak",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "orderNumber": { "type": "string", "maxLength": 64 },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "maxLength": 128 },
+        "customerPhone": { "type": "string", "maxLength": 32 },
+        "storeId": { "type": "string", "maxLength": 128 },
+        "storeName": { "type": "string", "maxLength": 150 },
+        "subtotal": { "type": "number" },
+        "deliveryFee": { "type": "number" },
+        "discount": { "type": "number" },
+        "total": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["cash_on_delivery", "wallet"] },
+        "paymentStatus": { "type": "string", "enum": ["unpaid", "under_review", "paid", "rejected", "refunded"] },
+        "status": { "type": "string", "enum": ["new", "under_review", "accepted", "preparing", "out_for_delivery", "delivered", "rejected", "cancelled"] },
+        "notes": { "type": "string", "maxLength": 500 },
+        "rejectionReason": { "type": "string", "maxLength": 300 },
+        "adminModified": { "type": "boolean" },
+        "adminModificationNotes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "orderNumber", "customerId", "storeId", "total", "status", "paymentMethod", "paymentStatus"]
+    },
+    "Offer": {
+      "title": "Offer",
+      "description": "Discount coupon or promotional campaign",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 150 },
+        "description": { "type": "string", "maxLength": 300 },
+        "code": { "type": "string", "maxLength": 32 },
+        "discountPercent": { "type": "number" },
+        "maxDiscount": { "type": "number" },
+        "minOrder": { "type": "number" },
+        "bannerImage": { "type": "string", "maxLength": 500 },
+        "badgeText": { "type": "string", "maxLength": 64 },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "title", "code", "discountPercent", "isActive"]
+    },
+    "PlatformSettings": {
+      "title": "PlatformSettings",
+      "description": "Official platform wallet numbers and system settings",
+      "type": "object",
+      "properties": {
+        "vodafoneCashNumber": { "type": "string", "maxLength": 32 },
+        "instaPayAccount": { "type": "string", "maxLength": 128 },
+        "orangeCashNumber": { "type": "string", "maxLength": 32 },
+        "etisalatCashNumber": { "type": "string", "maxLength": 32 },
+        "wePayNumber": { "type": "string", "maxLength": 32 },
+        "walletRecipientName": { "type": "string", "maxLength": 128 },
+        "walletInstructions": { "type": "string", "maxLength": 500 },
+        "updatedAt": { "type": "string" }
+      }
+    },
+    "DeliveryCourier": {
+      "title": "DeliveryCourier",
+      "description": "Delivery courier profile and live GPS location tracking in Faqous",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "code": { "type": "string", "maxLength": 32 },
+        "name": { "type": "string", "maxLength": 128 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "email": { "type": "string", "maxLength": 256 },
+        "vehicleType": { "type": "string", "enum": ["motorcycle", "scooter", "bicycle", "car"] },
+        "vehicleDescription": { "type": "string", "maxLength": 150 },
+        "plateNumber": { "type": "string", "maxLength": 32 },
+        "status": { "type": "string", "enum": ["available", "busy", "offline"] },
+        "currentZone": { "type": "string", "maxLength": 150 },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "speedKmh": { "type": "number" },
+        "accuracyMeters": { "type": "number" },
+        "isLiveGpsActive": { "type": "boolean" },
+        "activeOrderId": { "type": "string", "maxLength": 128 },
+        "activeOrderNumber": { "type": "string", "maxLength": 64 },
+        "completedDeliveriesCount": { "type": "number" },
+        "totalEarnings": { "type": "number" },
+        "rating": { "type": "number" },
+        "lastLocationUpdate": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "name", "phone", "status", "latitude", "longitude"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profiles"
+    },
+    "/stores/{storeId}": {
+      "schema": { "$ref": "#/entities/Store" },
+      "description": "Stores, restaurants, cafes, supermarkets"
+    },
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Catalog items and meals"
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Customer food/product orders"
+    },
+    "/offers/{offerId}": {
+      "schema": { "$ref": "#/entities/Offer" },
+      "description": "Promotional banners and discount coupons"
+    },
+    "/settings/{docId}": {
+      "schema": { "$ref": "#/entities/PlatformSettings" },
+      "description": "Platform settings including official electronic wallets"
+    },
+    "/couriers/{courierId}": {
+      "schema": { "$ref": "#/entities/DeliveryCourier" },
+      "description": "Delivery couriers and real-time GPS location coordinates"
+    }
+  }
+}

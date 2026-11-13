@@ -1,0 +1,8 @@
+{
+  "name": "أوردرك فاقوس - Orderak Faqous | توصيل المطاعم والسوبر ماركت",
+  "description": "منصة أوردرك فاقوس الذكية لتوصيل الطعام، الكافيهات، الحلويات، السوبر ماركت، وخدمة هاتلي في فاقوس ومحافظة الشرقية بأسرع وقت.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

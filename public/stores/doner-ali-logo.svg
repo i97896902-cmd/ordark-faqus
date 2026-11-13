@@ -1,0 +1,58 @@
+<svg width="400" height="240" viewBox="0 0 400 240" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <filter id="cardShadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#000000" flood-opacity="0.1" />
+    </filter>
+  </defs>
+
+  <!-- Clean White Rounded Badge Background -->
+  <rect width="400" height="240" rx="24" fill="#ffffff" filter="url(#cardShadow)" />
+  <rect x="2" y="2" width="396" height="236" rx="22" stroke="#f1f5f9" stroke-width="2" />
+
+  <!-- DÖNER in Bold Crimson Red -->
+  <g fill="#c01525">
+    <!-- D -->
+    <path d="M 50 55 L 75 55 C 95 55 106 65 106 82 C 106 99 95 109 75 109 L 50 109 Z M 67 71 L 67 93 L 74 93 C 82 93 88 89 88 82 C 88 75 82 71 74 71 Z" />
+
+    <!-- Ö (Letter O with Two Dots) -->
+    <!-- Two Dots -->
+    <circle cx="132" cy="42" r="5" fill="#c01525" />
+    <circle cx="154" cy="42" r="5" fill="#c01525" />
+    <!-- Outer Oval -->
+    <path d="M 143 54 C 162 54 175 66 175 82 C 175 98 162 110 143 110 C 124 110 111 98 111 82 C 111 66 124 54 143 54 Z M 143 70 C 134 70 128 75 128 82 C 128 89 134 94 143 94 C 152 94 158 89 158 82 C 158 75 152 70 143 70 Z" />
+
+    <!-- N -->
+    <path d="M 183 55 L 199 55 L 221 89 L 221 55 L 237 55 L 237 109 L 222 109 L 199 75 L 199 109 L 183 109 Z" />
+
+    <!-- E -->
+    <path d="M 246 55 L 285 55 L 285 70 L 263 70 L 263 74 L 282 74 L 282 89 L 263 89 L 263 94 L 286 94 L 286 109 L 246 109 Z" />
+
+    <!-- R -->
+    <path d="M 294 55 L 321 55 C 334 55 342 62 342 72 C 342 80 336 86 327 88 L 344 109 L 326 109 L 312 90 L 310 90 L 310 109 L 294 109 Z M 310 68 L 310 78 L 319 78 C 324 78 327 76 327 73 C 327 70 324 68 319 68 Z" />
+  </g>
+
+  <!-- Red Ribbon Badge Under DÖN -->
+  <rect x="46" y="120" width="220" height="42" rx="10" fill="#c01525" />
+  <!-- Arabic Text "دونر علي" in White inside the red ribbon -->
+  <text x="156" y="149" font-family="'Cairo', 'Tajawal', sans-serif" font-size="24" font-weight="900" fill="#ffffff" text-anchor="middle">
+    دونر علي
+  </text>
+
+  <!-- ALI in Bold Red next to the ribbon -->
+  <g fill="#c01525">
+    <!-- A -->
+    <path d="M 285 162 L 299 122 L 314 122 L 328 162 L 312 162 L 309 152 L 299 152 L 296 162 Z M 302 140 L 306 128 L 307 140 Z" />
+    <!-- L -->
+    <path d="M 333 122 L 348 122 L 348 149 L 366 149 L 366 162 L 333 162 Z" />
+    <!-- I -->
+    <path d="M 372 122 L 387 122 L 387 162 L 372 162 Z" />
+  </g>
+
+  <!-- Slogan Underneath in Gold / Dark Grey -->
+  <text x="200" y="202" font-family="'Cairo', 'Tajawal', sans-serif" font-size="14" font-weight="800" fill="#854d0e" text-anchor="middle">
+    طعم مختلف... جودة تستاهل التجربة
+  </text>
+  <text x="200" y="222" font-family="'Cairo', 'Tajawal', sans-serif" font-size="11" font-weight="700" fill="#64748b" text-anchor="middle">
+    فاقوس • لحمة بلدي 100% • 01034034220
+  </text>
+</svg>

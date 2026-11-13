@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#064e3b" />
+    <title>أوردرك فاقوس — لا يوجد اتصال بالإنترنت</title>
+    <style>
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background-color: #F5F7F3;
+        color: #17231E;
+        font-family: system-ui, -apple-system, sans-serif;
+        padding: 16px;
+        text-align: center;
+      }
+      .card {
+        max-width: 420px;
+        width: 100%;
+        background: #FFFFFF;
+        border: 1px solid #DDE3DC;
+        border-radius: 14px;
+        padding: 28px 22px;
+      }
+      .badge {
+        display: inline-block;
+        padding: 6px 14px;
+        border-radius: 999px;
+        background: #E7F3EE;
+        color: #0B6B4C;
+        font-weight: 700;
+        font-size: 13px;
+        margin-bottom: 12px;
+      }
+      h1 {
+        font-size: 22px;
+        margin: 0 0 10px;
+      }
+      p {
+        font-size: 15px;
+        line-height: 1.7;
+        color: #4A5A52;
+        margin: 0 0 20px;
+      }
+      button {
+        min-height: 44px;
+        padding: 10px 24px;
+        border-radius: 8px;
+        border: none;
+        background: #0B6B4C;
+        color: #FFFFFF;
+        font-size: 15px;
+        font-weight: 700;
+        cursor: pointer;
+        width: 100%;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <div class="badge">أوردرك فاقوس</div>
+      <h1>الاتصال بالإنترنت منقطع حالياً</h1>
+      <p>
+        يبدو أن شبكة الإنترنت ضعيفة أو غير متصلة. يرجى التحقق من اتصال الواي فاي أو بيانات الهاتف ثم إعادة المحاولة.
+      </p>
+      <button type="button" onclick="window.location.reload()">
+        إعادة المحاولة الآن
+      </button>
+    </main>
+  </body>
+</html>
