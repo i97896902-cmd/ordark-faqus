@@ -5,18 +5,26 @@ import { getStorage } from 'firebase/storage';
 import { getAnalytics, isSupported, Analytics } from 'firebase/analytics';
 import { initializeAppCheck, ReCaptchaV3Provider, getToken, AppCheck } from 'firebase/app-check';
 
-// Read strictly from import.meta.env without bundling JSON credentials
+// Public Firebase Web SDK configuration with env overrides and production fallbacks for ordark-e6c1c
 export const firebaseClientConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || 'demo-api-key',
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || 'ordark-e6c1c.firebaseapp.com',
+  apiKey:
+    import.meta.env.VITE_FIREBASE_API_KEY || 'AIzaSyBRZLM5ewokWSQ2A5oehdg3X-eyTiSxpq4',
+  authDomain:
+    import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || 'ordark-e6c1c.firebaseapp.com',
   projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || 'ordark-e6c1c',
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || 'ordark-e6c1c.firebasestorage.app',
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '',
-  appId: import.meta.env.VITE_FIREBASE_APP_ID || '1:000000000000:web:000000000000',
+  storageBucket:
+    import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || 'ordark-e6c1c.firebasestorage.app',
+  messagingSenderId:
+    import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '157890774691',
+  appId:
+    import.meta.env.VITE_FIREBASE_APP_ID ||
+    '1:157890774691:web:b51861cb302a8a8c2e6116',
   measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID || '',
 };
 
-const databaseId = import.meta.env.VITE_FIREBASE_DATABASE_ID || '(default)';
+const databaseId =
+  import.meta.env.VITE_FIREBASE_DATABASE_ID ||
+  'ai-studio-order-3e69c9bc-5f16-48ae-aa69-471f3b599015';
 
 // Initialize Firebase App
 export const app = getApps().length > 0 ? getApp() : initializeApp(firebaseClientConfig);
@@ -66,7 +74,7 @@ export const db =
 export const storage = getStorage(app);
 
 // Track whether Cloud Firestore API is reachable
-export let isFirestoreAvailable = Boolean(import.meta.env.VITE_FIREBASE_API_KEY);
+export let isFirestoreAvailable = Boolean(firebaseClientConfig.apiKey);
 
 // Initialize Firebase Authentication
 export const auth = getAuth(app);
@@ -81,7 +89,7 @@ googleProvider.setCustomParameters({
 
 // Verify Firestore connectivity in background
 async function verifyFirestoreConnectivity() {
-  if (!import.meta.env.VITE_FIREBASE_API_KEY) {
+  if (!firebaseClientConfig.apiKey) {
     isFirestoreAvailable = false;
     return;
   }

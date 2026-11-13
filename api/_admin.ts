@@ -64,8 +64,11 @@ export function getRequestId(req: IncomingMessage, res?: ServerResponse): string
 
 function getAllowedOriginsSet(): Set<string> {
   const raw = process.env.ALLOWED_ORIGINS || '';
-  const list = raw
-    .split(',')
+  const list = [
+    'https://ordark-faqus.vercel.app',
+    'ordark-faqus.vercel.app',
+    ...raw.split(','),
+  ]
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean);
   return new Set(list);

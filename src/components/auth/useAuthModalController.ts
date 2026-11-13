@@ -45,11 +45,16 @@ export function useAuthModalController(onClose: () => void) {
       onClose();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
+      const currentDomain =
+        typeof window !== 'undefined' ? window.location.hostname : 'ordark-faqus.vercel.app';
       if (msg.includes('auth/unauthorized-domain')) {
         setErrorMsg(
-          'نطاق المعاينة غير مضاف في قائمة النطاقات المصرح بها لـ Google Popup. يمكنك تسجيل الدخول بالبريد الإلكتروني وكلمة المرور.'
+          `يجب إضافة النطاق (${currentDomain}) داخل Firebase Console ← Authentication ← Settings ← Authorized domains لتفعيل الدخول عبر جوجل على هذا الرابط.`
         );
-      } else if (!msg.includes('popup-closed-by-user')) {
+      } else if (
+        !msg.includes('popup-closed-by-user') &&
+        !msg.includes('cancelled-popup-request')
+      ) {
         setErrorMsg('تعذر تسجيل الدخول عبر جوجل، يرجى المحاولة مرة أخرى.');
       }
     } finally {

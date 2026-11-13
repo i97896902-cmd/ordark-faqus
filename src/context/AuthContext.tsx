@@ -3,6 +3,8 @@ import {
   User,
   onAuthStateChanged,
   signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   updateProfile,
@@ -257,6 +259,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     let profileUnsub: (() => void) | null = null;
 
+    getRedirectResult(auth)
+      .then((result) => {
+        if (result?.user) {
+          setCurrentUser(result.user);
+          setUserProfile((prev) => prev || buildImmediateProfile(result.user));
+          syncProfile(result.user).catch(() => {});
+        }
+      })
+      .catch(() => {});
+
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       setCurrentUser(user);
       if (user) {
@@ -292,11 +304,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const loginWithGoogle = async () => {
-    const result = await signInWithPopup(auth, googleProvider);
-    if (result.user) {
-      setCurrentUser(result.user);
-      setUserProfile((prev) => prev || buildImmediateProfile(result.user));
-      syncProfile(result.user).catch(() => {});
+    try {
+      const result = await signInWithPopup(auth, googleProvider);
+      if (result.user) {
+        setCurrentUser(result.user);
+        setUserProfile((prev) => prev || buildImmediateProfile(result.user));
+        syncProfile(result.user).catch(() => {});
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes('auth/popup-blocked')) {
+        await signInWithRedirect(auth, googleProvider);
+        return;
+      }
+      throw err;
     }
   };
 
