@@ -57,6 +57,11 @@
     "vitest": "^5.1.0"
   },
   "engines": {
-    "node": ">=22.12.0"
+    "node": ">=22.12.0 <25.0.0"
+  },
+  "allowScripts": {
+    "@firebase/util@1.15.3": true,
+    "esbuild@0.28.2": true,
+    "protobufjs@7.6.6": true
   }
 }
