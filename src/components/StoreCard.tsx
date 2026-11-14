@@ -61,9 +61,11 @@ export const StoreCard: React.FC<StoreCardProps> = ({ store, onClick }) => {
           e.preventDefault();
           onClick(store);
         }}
-        aria-label={`فتح متجر ${displayName} — تقييم ${store.ratingScore.toFixed(1)} — ${
-          isStoreOpen ? 'مفتوح الآن' : 'مغلق حالياً'
-        }`}
+        aria-label={`فتح متجر ${displayName} — ${
+          store.ratingCount > 0
+            ? `تقييم ${store.ratingScore.toFixed(1)}`
+            : 'متجر جديد'
+        } — ${isStoreOpen ? 'مفتوح الآن' : 'مغلق حالياً'}`}
         className="block focus-visible:outline-none active:scale-[.98] transition-transform duration-120"
       >
         {/* 3:2 Store Photo with Top 16px Corners */}
@@ -98,11 +100,17 @@ export const StoreCard: React.FC<StoreCardProps> = ({ store, onClick }) => {
             dir="ltr"
             className="absolute bottom-2.5 right-2.5 px-2.5 py-1 rounded-full bg-paper/95 text-ink text-[13px] font-bold flex items-center gap-1 shadow-xs"
           >
-            <Star className="w-3.5 h-3.5 text-star fill-star shrink-0" />
-            <span>{store.ratingScore.toFixed(1)}</span>
-            <span className="text-ink-soft font-medium">
-              ({formatRatingCount(store.ratingCount)})
-            </span>
+            {store.ratingCount > 0 ? (
+              <>
+                <Star className="w-3.5 h-3.5 text-star fill-star shrink-0" />
+                <span>{store.ratingScore.toFixed(1)}</span>
+                <span className="text-ink-soft font-medium">
+                  ({formatRatingCount(store.ratingCount)})
+                </span>
+              </>
+            ) : (
+              <span>جديد</span>
+            )}
           </div>
         </div>
 

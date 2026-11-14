@@ -41,7 +41,7 @@ vi.mock('../../api/_admin', async () => {
 });
 
 describe('QA Suite 1: Catalog, Menus & Extracted Logo Assets Integrity', () => {
-  it('contains all 13 official Faqous & 9A Complex restaurants and zero legacy demo stores', () => {
+  it('contains the 13 existing Faqous stores, the 3 requested stores, and zero legacy demo stores', () => {
     const storeIds = INITIAL_STORES.map((s) => s.id);
     expect(storeIds).toEqual([
       'store-doner-ali',
@@ -57,30 +57,37 @@ describe('QA Suite 1: Catalog, Menus & Extracted Logo Assets Integrity', () => {
       'store-mexicano',
       'store-hi-corn',
       'store-bonbon',
+      'store-kababgy-elsultan',
+      'store-soltan-menu',
+      'store-triple',
     ]);
     for (const legacyId of ['store-1', 'store-2', 'store-3', 'store-4']) {
       expect(storeIds).not.toContain(legacyId);
     }
   });
 
-  it('verifies all extracted restaurant logo and cover PNG files exist on disk and are non-empty', () => {
+  it('verifies store logo and cover assets use local files or HTTPS URLs', () => {
     const publicDir = path.resolve(import.meta.dirname, '../../public');
+    const verifyAsset = (asset: string) => {
+      if (asset.startsWith('https://')) {
+        expect(new URL(asset).protocol).toBe('https:');
+        return;
+      }
+
+      expect(asset).toMatch(/^\/(stores|categories)\//);
+      const assetPath = path.resolve(publicDir, `.${asset}`);
+      expect(fs.existsSync(assetPath)).toBe(true);
+      expect(fs.statSync(assetPath).size).toBeGreaterThan(1000);
+    };
+
     for (const store of INITIAL_STORES) {
-      expect(store.logo).toMatch(/^\/stores\/.+\.png$/);
-      expect(store.coverImage).toMatch(/^\/stores\/.+\.png$/);
-
-      const logoPath = path.join(publicDir, store.logo);
-      const coverPath = path.join(publicDir, store.coverImage);
-
-      expect(fs.existsSync(logoPath)).toBe(true);
-      expect(fs.existsSync(coverPath)).toBe(true);
-      expect(fs.statSync(logoPath).size).toBeGreaterThan(1000);
-      expect(fs.statSync(coverPath).size).toBeGreaterThan(1000);
+      verifyAsset(store.logo);
+      verifyAsset(store.coverImage);
     }
   });
 
-  it('validates all 1400 menu items across the 13 restaurants have valid prices, categories, and storeIds', () => {
-    expect(INITIAL_PRODUCTS.length).toBe(1400);
+  it('validates all 1612 menu items across 16 stores have valid prices, categories, and storeIds', () => {
+    expect(INITIAL_PRODUCTS.length).toBe(1612);
     const validStoreIds = new Set(INITIAL_STORES.map((s) => s.id));
     const seenProductIds = new Set<string>();
 
