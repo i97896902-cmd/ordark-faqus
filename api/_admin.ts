@@ -14,18 +14,34 @@ import {
 
 export { generateRequestId, writeAuditLog, logStructured };
 
+export function hasServiceAccountCredentials(): boolean {
+  return Boolean(
+    process.env.FIREBASE_SERVICE_ACCOUNT_KEY ||
+      process.env.GOOGLE_APPLICATION_CREDENTIALS
+  );
+}
+
 export function getAdminServices() {
+  const defaultProjectId = process.env.VITE_FIREBASE_PROJECT_ID || 'ordark-e6c1c';
   if (getApps().length === 0) {
     const rawKey = process.env.FIREBASE_SERVICE_ACCOUNT_KEY;
     if (rawKey) {
-      initializeApp({
-        credential: cert(JSON.parse(rawKey)),
-      });
+      try {
+        const parsed = JSON.parse(rawKey);
+        initializeApp({
+          credential: cert(parsed),
+          projectId: parsed.project_id || defaultProjectId,
+        });
+      } catch {
+        initializeApp({ projectId: defaultProjectId });
+      }
     } else {
-      initializeApp();
+      initializeApp({ projectId: defaultProjectId });
     }
   }
-  const databaseId = process.env.VITE_FIREBASE_DATABASE_ID;
+  const databaseId =
+    process.env.VITE_FIREBASE_DATABASE_ID ||
+    'ai-studio-order-3e69c9bc-5f16-48ae-aa69-471f3b599015';
   const primaryApp = getApps()[0];
   const adminDb =
     databaseId && databaseId !== '(default)' && primaryApp
@@ -212,7 +228,11 @@ export async function checkRateLimit(
   maxPerWindow = 20,
   windowMs = 60_000
 ): Promise<boolean> {
-  if (process.env.VITEST === 'true' || process.env.NODE_ENV === 'test') {
+  if (
+    process.env.VITEST === 'true' ||
+    process.env.NODE_ENV === 'test' ||
+    !hasServiceAccountCredentials()
+  ) {
     return checkRateLimitMemory(key, maxPerWindow, windowMs);
   }
 
@@ -269,7 +289,7 @@ export async function verifyBearerToken(
   }
   try {
     const { adminAuth } = getAdminServices();
-    return await adminAuth.verifyIdToken(token, true);
+    return await adminAuth.verifyIdToken(token, hasServiceAccountCredentials());
   } catch {
     logSecurityEvent('AUTH_FAILURE', {
       ip: clientIp,

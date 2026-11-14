@@ -92,16 +92,15 @@ export const CustomOrderPage: React.FC<CustomOrderPageProps> = ({
       const customerUid = currentUser.uid;
       const budgetNum = parseFloat(estimatedBudget) || 100;
 
+      const formattedDeliveryAddress = `${
+        deliveryArea === 'city' ? 'فاقوس - داخل مدينة فاقوس' : 'فاقوس - قرى ومراكز فاقوس'
+      } - ${dropoffAddress.trim() || 'فاقوس'}`;
+
       const newOrder = await createOrder({
         customerId: customerUid,
         customerName: recipientName.trim() || 'عميل فاقوس',
         customerPhone: recipientPhone.trim(),
-        deliveryAddress: {
-          city: 'فاقوس',
-          district: deliveryArea === 'city' ? 'داخل مدينة فاقوس' : 'قرى ومراكز فاقوس',
-          street: dropoffAddress,
-          phone: recipientPhone.trim(),
-        },
+        deliveryAddress: formattedDeliveryAddress,
         storeId: 'errand-faqous-special',
         storeName: `خدمة هاتلي: ${storePlaceName}`,
         items: [

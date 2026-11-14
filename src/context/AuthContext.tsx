@@ -442,9 +442,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         updatedAt: updated.updatedAt,
       }).filter(([, v]) => v !== undefined)
     );
-    await updateDoc(userRef, cleanUpdates).catch(async () => {
-      await setDoc(userRef, cleanUpdates, { merge: true }).catch(() => {});
-    });
+    await Promise.race([
+      updateDoc(userRef, cleanUpdates).catch(async () => {
+        await setDoc(
+          userRef,
+          {
+            uid: currentUser.uid,
+            role: 'customer',
+            walletBalance: 0,
+            ...cleanUpdates,
+          },
+          { merge: true }
+        ).catch(() => {});
+      }),
+      new Promise<void>((resolve) => setTimeout(resolve, 1500)),
+    ]);
   };
 
   const addAddress = async (newAddr: Omit<Address, 'id'>) => {
