@@ -16,26 +16,26 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Setup Node.js 20
+      - name: Setup Node.js 24 LTS
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "24"
           cache: "npm"
 
       - name: Clean install dependencies
         run: npm ci
 
-      - name: Run TypeScript type check
-        run: npx tsc --noEmit
+      - name: Run TypeScript typecheck
+        run: npm run typecheck
 
       - name: Run ESLint
         run: npx eslint .
 
-      - name: Run Vitest unit & Firestore rules tests with coverage
-        run: npx vitest run --coverage
+      - name: Run unit & Firestore rules tests
+        run: npm test
 
       - name: Build production bundle
-        run: npx vite build
+        run: npm run build
 
       - name: Run Gitleaks secret scan
         uses: gitleaks/gitleaks-action@v2

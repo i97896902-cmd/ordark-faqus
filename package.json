@@ -22,14 +22,14 @@
     ]
   },
   "dependencies": {
-    "@eslint/js": "^10.0.1",
-    "@firebase/rules-unit-testing": "^6.0.0",
+    "@eslint/js": "^9.39.5",
+    "@firebase/rules-unit-testing": "^5.0.0",
     "@tailwindcss/vite": "^4.3.3",
     "@vis.gl/react-google-maps": "^1.10.1",
     "@vitejs/plugin-react": "^6.1.1",
     "@vitest/coverage-v8": "^5.1.0",
     "canvas-confetti": "^1.9.4",
-    "eslint": "^10.14.0",
+    "eslint": "^9.39.5",
     "eslint-plugin-jsx-a11y": "^6.10.2",
     "eslint-plugin-react-hooks": "^7.1.1",
     "firebase": "12.19.0",
@@ -57,11 +57,6 @@
     "vitest": "^5.1.0"
   },
   "engines": {
-    "node": ">=20.0.0"
-  },
-  "overrides": {
-    "@grpc/grpc-js": "^1.13.6",
-    "re2js": "^2.8.7",
-    "source-map-js": "^1.2.2"
+    "node": ">=22.12.0"
   }
 }
