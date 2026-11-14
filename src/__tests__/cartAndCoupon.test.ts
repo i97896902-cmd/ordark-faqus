@@ -188,6 +188,27 @@ describe('Server Pricing Engine: calculateOrderTotals & Cash-Only Enforcement', 
     expect(res.total).toBe(240);
   });
 
+  it('uses the platform delivery fee instead of the store fee when configured', () => {
+    const res = calculateOrderTotals({
+      store: { id: 'store-1', name: 'قصر المشويات', deliveryFee: 25 },
+      deliveryBaseFee: 12,
+      items: [{ productId: 'prod-1', quantity: 1 }],
+      products: sampleProducts,
+      coupon: {
+        code: 'FREE_DELIVERY',
+        discountType: 'free_delivery',
+        value: 0,
+        minOrder: 100,
+        isActive: true,
+      },
+    });
+
+    expect(res.baseDeliveryFee).toBe(12);
+    expect(res.deliveryFee).toBe(0);
+    expect(res.discount).toBe(12);
+    expect(res.total).toBe(120);
+  });
+
   it('defaults deliveryFee to 15 when store deliveryFee is missing, NaN, or negative', () => {
     const resMissing = calculateOrderTotals({
       store: { id: 'store-1', name: 'متجر بدون رسوم محددة', deliveryFee: undefined },

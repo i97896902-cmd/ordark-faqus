@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
+  <defs>
+    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f59e0b"/>
+      <stop offset="100%" stop-color="#b45309"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="400" rx="80" fill="#1c1917"/>
+  <circle cx="200" cy="200" r="160" fill="url(#gold)" stroke="#fde68a" stroke-width="8"/>
+  <circle cx="200" cy="200" r="142" fill="none" stroke="#1c1917" stroke-width="4"/>
+  <text x="200" y="185" text-anchor="middle" font-family="Cairo, Tajawal, sans-serif" font-weight="900" font-size="64" fill="#ffffff">عالم</text>
+  <text x="200" y="255" text-anchor="middle" font-family="Cairo, Tajawal, sans-serif" font-weight="900" font-size="54" fill="#1c1917">المشويات</text>
+</svg>

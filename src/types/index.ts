@@ -275,6 +275,17 @@ export interface Order {
   updatedAt: string;
 }
 
+export interface HeroSlideConfig {
+  id: string;
+  titlePrefix: string;
+  highlight: string;
+  subtitle: string;
+  ctaLabel: string;
+  image?: string;
+  offerCode?: string;
+  isActive?: boolean;
+}
+
 export interface PlatformSettings {
   vodafoneCashNumber?: string;
   instaPayAccount?: string;
@@ -283,8 +294,9 @@ export interface PlatformSettings {
   wePayNumber?: string;
   walletRecipientName?: string;
   walletInstructions?: string;
-  deliveryBaseFee?: number;
+  deliveryBaseFee?: number | null;
   platformOpen?: boolean;
+  heroSlides?: HeroSlideConfig[];
   updatedAt?: string;
 }
 

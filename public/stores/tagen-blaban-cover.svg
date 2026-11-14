@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 600" width="1200" height="600">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0369a1"/>
+      <stop offset="50%" stop-color="#0284c7"/>
+      <stop offset="100%" stop-color="#1e3a8a"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="600" fill="url(#bg)"/>
+  <circle cx="150" cy="100" r="220" fill="#ffffff" opacity="0.08"/>
+  <circle cx="1050" cy="500" r="260" fill="#38bdf8" opacity="0.12"/>
+  <text x="600" y="240" text-anchor="middle" font-family="Cairo, Tajawal, sans-serif" font-weight="900" font-size="110" fill="#ffffff">طاجن بلبن</text>
+  <text x="600" y="330" text-anchor="middle" font-family="Cairo, Tajawal, sans-serif" font-weight="800" font-size="46" fill="#fde047">من خير الطبيعة • قشطوطة • أرز بلبن • طواجن • وافل • آيس كريم</text>
+  <rect x="300" y="385" width="600" height="68" rx="34" fill="#ffffff"/>
+  <text x="600" y="430" text-anchor="middle" font-family="Cairo, Tajawal, sans-serif" font-weight="900" font-size="32" fill="#0369a1">فاقوس - المنشية الجديدة - شارع أبو دهشان • 01068020434</text>
+</svg>

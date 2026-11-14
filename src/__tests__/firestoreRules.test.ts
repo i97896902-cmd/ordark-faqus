@@ -769,4 +769,116 @@ describe('Firestore Security Rules (@firebase/rules-unit-testing)', () => {
       })
     );
   });
+
+  it('8. prevents a customer from reading another customer order', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await db.setDoc(db.doc('orders', 'ord-cust-1'), {
+        id: 'ord-cust-1',
+        customerId: 'cust-1',
+        status: 'new',
+        total: 180,
+      });
+    });
+
+    const ownerDb = testEnv.authenticatedContext('cust-1').firestore();
+    const otherCustomerDb = testEnv.authenticatedContext('cust-2').firestore();
+
+    await assertSucceeds(ownerDb.getDoc(ownerDb.doc('orders', 'ord-cust-1')));
+    await assertFails(otherCustomerDb.getDoc(otherCustomerDb.doc('orders', 'ord-cust-1')));
+  });
+
+  it('9. prevents a courier from reading or updating an order not assigned to them', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await db.setDoc(db.doc('orders', 'ord-assigned-c1'), {
+        id: 'ord-assigned-c1',
+        customerId: 'cust-1',
+        courierId: 'courier-1',
+        status: 'preparing',
+        statusHistory: [],
+        updatedAt: '2026-01-01T10:00:00.000Z',
+      });
+    });
+
+    const unassignedCourierDb = testEnv
+      .authenticatedContext('courier-2', { role: 'courier', courierId: 'courier-2' })
+      .firestore();
+
+    await assertFails(unassignedCourierDb.getDoc(unassignedCourierDb.doc('orders', 'ord-assigned-c1')));
+    await assertFails(
+      unassignedCourierDb.updateDoc(unassignedCourierDb.doc('orders', 'ord-assigned-c1'), {
+        status: 'out_for_delivery',
+        updatedAt: '2026-01-01T10:05:00.000Z',
+      })
+    );
+  });
+
+  it('10. prevents a customer from changing their own order status to delivered', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await db.setDoc(db.doc('orders', 'ord-cust-deliv'), {
+        id: 'ord-cust-deliv',
+        customerId: 'cust-1',
+        status: 'out_for_delivery',
+        statusHistory: [],
+        updatedAt: '2026-01-01T10:00:00.000Z',
+      });
+    });
+
+    const customerDb = testEnv.authenticatedContext('cust-1').firestore();
+
+    await assertFails(
+      customerDb.updateDoc(customerDb.doc('orders', 'ord-cust-deliv'), {
+        status: 'delivered',
+        updatedAt: '2026-01-01T10:15:00.000Z',
+      })
+    );
+  });
+
+  it('11. prevents mutating createdAt or customerId after order creation (even by admin or owner)', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await db.setDoc(db.doc('orders', 'ord-immutable'), {
+        id: 'ord-immutable',
+        customerId: 'cust-1',
+        status: 'new',
+        total: 200,
+        items: [{ productId: 'doner-ali-1', quantity: 1 }],
+        createdAt: '2026-01-01T10:00:00.000Z',
+        updatedAt: '2026-01-01T10:00:00.000Z',
+      });
+    });
+
+    const customerDb = testEnv.authenticatedContext('cust-1').firestore();
+    const adminDb = testEnv.authenticatedContext('admin-1', { admin: true }).firestore();
+
+    // Customer cannot mutate customerId or createdAt while cancelling
+    await assertFails(
+      customerDb.updateDoc(customerDb.doc('orders', 'ord-immutable'), {
+        status: 'cancelled',
+        customerId: 'cust-2',
+        updatedAt: '2026-01-01T10:05:00.000Z',
+      })
+    );
+    await assertFails(
+      customerDb.updateDoc(customerDb.doc('orders', 'ord-immutable'), {
+        status: 'cancelled',
+        createdAt: '2099-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T10:05:00.000Z',
+      })
+    );
+
+    // Even admin cannot mutate immutable fields (createdAt, customerId, total, items)
+    await assertFails(
+      adminDb.updateDoc(adminDb.doc('orders', 'ord-immutable'), {
+        customerId: 'cust-hijacked',
+      })
+    );
+    await assertFails(
+      adminDb.updateDoc(adminDb.doc('orders', 'ord-immutable'), {
+        createdAt: '1999-01-01T00:00:00.000Z',
+      })
+    );
+  });
 });

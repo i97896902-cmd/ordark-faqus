@@ -160,17 +160,8 @@ service cloud.firestore {
         || isAssignedCourier(resource.data)
       ) && hasBoundedQueryLimit();
 
-      // Order creation is strictly via Admin SDK (/api/create-order) or verified cash order payload
-      // allow create: if false;
-      allow create: if isSignedIn()
-        && request.resource.data.customerId == request.auth.uid
-        && request.resource.data.paymentMethod == 'cash_on_delivery'
-        && request.resource.data.paymentStatus == 'unpaid'
-        && request.resource.data.status in ['new', 'under_review']
-        && ('orderNumber' in request.resource.data)
-        && ('customerPhone' in request.resource.data)
-        && ('deliveryAddress' in request.resource.data)
-        && ('createdAt' in request.resource.data);
+      // Order creation is strictly via Admin SDK (/api/create-order)
+      allow create: if false;
 
       allow update: if preservesImmutableOrderFields() && (
         isAdmin()

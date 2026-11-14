@@ -17,22 +17,34 @@ import { INITIAL_PRODUCTS } from '../data/initialData';
 
 const COLLECTION_NAME = 'products';
 
+const LEGACY_DEMO_PRODUCT_IDS = new Set([
+  'prod-1',
+  'prod-2',
+  'prod-3',
+  'prod-4',
+  'prod-5',
+  'prod-6',
+]);
+const LEGACY_DEMO_STORE_IDS = new Set(['store-1', 'store-2', 'store-3', 'store-4']);
+
+function isLegacyDemoProduct(prod: Partial<Product>): boolean {
+  if (prod.id && LEGACY_DEMO_PRODUCT_IDS.has(prod.id)) return true;
+  if (prod.storeId && LEGACY_DEMO_STORE_IDS.has(prod.storeId)) return true;
+  return false;
+}
+
 function normalizeProductText(prod: Product): Product {
   return {
     ...prod,
     name: prod.name
       ? prod.name
-          .replace(/تومية/g, 'ثومية')
           .replace(/السايحة/g, 'الذائبة')
           .replace(/نعناع فريش/g, 'بالنعناع الطازج')
       : prod.name,
     description: prod.description
       ? prod.description
-          .replace(/تومية/g, 'ثومية')
-          .replace(/التومية/g, 'الثومية')
           .replace(/ساندوتشين صاج مقطعين قطع/g, 'ساندوتشان صاج مقطعان')
           .replace(/السايحة/g, 'الذائبة')
-          .replace(/خبز فرنساوي/g, 'خبز فرنسي')
           .replace(/عصير مانجو فريش/g, 'عصير مانجو طازج')
       : prod.description,
   };
@@ -43,11 +55,13 @@ export function getInstantProductsByStore(storeId: string): Product[] {
 }
 
 export async function getProductsByStore(storeId: string): Promise<Product[]> {
+  if (LEGACY_DEMO_STORE_IDS.has(storeId)) return [];
+  const seededForStore = getInstantProductsByStore(storeId);
   try {
     const q = query(
       collection(db, COLLECTION_NAME),
       where('storeId', '==', storeId),
-      limit(50)
+      limit(300)
     );
     const snap = await Promise.race([
       getDocs(q),
@@ -57,20 +71,41 @@ export async function getProductsByStore(storeId: string): Promise<Product[]> {
     ]);
     const products: Product[] = [];
     snap.forEach((d) => {
-      products.push(normalizeProductText({ id: d.id, ...d.data() } as Product));
+      const candidate = normalizeProductText({ id: d.id, ...d.data() } as Product);
+      if (isLegacyDemoProduct(candidate)) {
+        deleteDoc(doc(db, COLLECTION_NAME, d.id)).catch(() => {});
+        return;
+      }
+      products.push(candidate);
     });
-    return products.length > 0 ? products : getInstantProductsByStore(storeId);
+
+    const existingIds = new Set(products.map((p) => p.id));
+    for (const initProd of seededForStore) {
+      if (!existingIds.has(initProd.id)) {
+        products.push(initProd);
+        setDoc(doc(db, COLLECTION_NAME, initProd.id), stripUndefinedDeep(initProd), {
+          merge: true,
+        }).catch(() => {});
+      }
+    }
+
+    return products.length > 0 ? products : seededForStore;
   } catch {
-    return getInstantProductsByStore(storeId);
+    return seededForStore;
   }
 }
 
 export async function getAllProducts(): Promise<Product[]> {
   try {
-    const snap = await getDocs(query(collection(db, COLLECTION_NAME), limit(50)));
+    const snap = await getDocs(query(collection(db, COLLECTION_NAME), limit(500)));
     const products: Product[] = [];
     snap.forEach((d) => {
-      products.push({ id: d.id, ...d.data() } as Product);
+      const candidate = normalizeProductText({ id: d.id, ...d.data() } as Product);
+      if (isLegacyDemoProduct(candidate)) {
+        deleteDoc(doc(db, COLLECTION_NAME, d.id)).catch(() => {});
+        return;
+      }
+      products.push(candidate);
     });
     if (products.length === 0) return INITIAL_PRODUCTS;
 

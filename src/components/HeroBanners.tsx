@@ -5,8 +5,21 @@ import {
   Copy,
   Check,
   Tag,
+  Edit3,
+  Plus,
+  Trash2,
+  RotateCcw,
+  X,
 } from 'lucide-react';
-import { Offer } from '../types';
+import { Offer, HeroSlideConfig } from '../types';
+import { useAuth } from '../context/AuthContext';
+import {
+  DEFAULT_HERO_SLIDES,
+  HERO_BANNERS_UPDATED_EVENT,
+  getInstantHeroSlides,
+  getPlatformSettings,
+  saveHeroSlides,
+} from '../services/adminService';
 
 export interface HeroSlideData {
   id: string;
@@ -109,10 +122,44 @@ export const HeroBanners: React.FC<HeroBannersProps> = ({
   singleTicket = false,
   loading = false,
 }) => {
+  const { isAdmin } = useAuth();
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
+
+  const [configuredSlides, setConfiguredSlides] = useState<HeroSlideConfig[]>(() =>
+    getInstantHeroSlides()
+  );
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [draftSlides, setDraftSlides] = useState<HeroSlideConfig[]>([]);
+  const [editingSlideIdx, setEditingSlideIdx] = useState(0);
+  const [isSavingHero, setIsSavingHero] = useState(false);
+  const [saveMessage, setSaveMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+    getPlatformSettings()
+      .then((settings) => {
+        if (mounted && Array.isArray(settings.heroSlides) && settings.heroSlides.length > 0) {
+          setConfiguredSlides(settings.heroSlides);
+        }
+      })
+      .catch(() => {});
+
+    const handleHeroUpdated = (e: Event) => {
+      const custom = e as CustomEvent<HeroSlideConfig[]>;
+      if (Array.isArray(custom.detail) && custom.detail.length > 0) {
+        setConfiguredSlides(custom.detail);
+      }
+    };
+
+    window.addEventListener(HERO_BANNERS_UPDATED_EVENT, handleHeroUpdated);
+    return () => {
+      mounted = false;
+      window.removeEventListener(HERO_BANNERS_UPDATED_EVENT, handleHeroUpdated);
+    };
+  }, []);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return;
@@ -128,88 +175,39 @@ export const HeroBanners: React.FC<HeroBannersProps> = ({
     [offers]
   );
 
-  // Build 4 hero slides sourced from real offers data, leading with the signature reference headline
+  // Build hero slides from Admin-configured slides (with fallback toDEFAULT_HERO_SLIDES)
   const slides: HeroSlideData[] = useMemo(() => {
     const firstOffer = activeOffers[0];
-    const primarySlide: HeroSlideData = {
-      id: firstOffer?.id || 'hero-primary',
-      titlePrefix: 'اطلب أكلك',
-      highlight: 'المفضل !',
-      subtitle: 'خصومات وعروض من أفضل المتاجر في منطقتك',
-      ctaLabel: 'اكتشف العروض',
-      image: '/hero/burger-combo.png',
-      offerCode: firstOffer?.code,
-    };
+    const activeConfig = configuredSlides.filter((s) => s.isActive !== false);
+    const sourceList = activeConfig.length > 0 ? activeConfig : DEFAULT_HERO_SLIDES;
 
-    const extraSlides: HeroSlideData[] = activeOffers.slice(1, 4).map((off) => {
-      const words = off.title.trim().split(/\s+/);
-      const lastWord = words[words.length - 1];
-      const highlightWord =
-        words.length > 1 && lastWord ? lastWord : `${off.discountPercent}%`;
-      const prefixWords =
-        words.length > 1 ? words.slice(0, -1).join(' ') : off.title;
+    return sourceList.map((item, idx) => ({
+      id: item.id || `hero-slide-${idx + 1}`,
+      titlePrefix: item.titlePrefix || 'اطلب أكلك',
+      highlight: item.highlight || 'المفضل !',
+      subtitle: item.subtitle || 'خصومات وعروض من أفضل المتاجر في منطقتك',
+      ctaLabel: item.ctaLabel || 'اكتشف العروض',
+      image: item.image || '/hero/burger-combo.png',
+      offerCode: item.offerCode || firstOffer?.code,
+    }));
+  }, [configuredSlides, activeOffers]);
 
-      return {
-        id: off.id,
-        titlePrefix: prefixWords,
-        highlight: highlightWord,
-        subtitle: off.description,
-        ctaLabel: 'اكتشف العروض',
-        image: '/hero/burger-combo.png',
-        offerCode: off.code,
-      };
-    });
-
-    const defaultExtraSlides: HeroSlideData[] = [
-      {
-        id: 'hero-fallback-1',
-        titlePrefix: 'توصيل أسرع',
-        highlight: 'لباب بيتك !',
-        subtitle: 'اطلب من أشهر مطاعم وسوبر ماركت فاقوس ويوصلك سخن وطازج',
-        ctaLabel: 'اكتشف العروض',
-        image: '/hero/burger-combo.png',
-        offerCode: firstOffer?.code,
-      },
-      {
-        id: 'hero-fallback-2',
-        titlePrefix: 'عروض يومية',
-        highlight: 'حصرية !',
-        subtitle: 'وفّر أكثر مع كوبونات الخصم الفوري على وجباتك المفضلة',
-        ctaLabel: 'اكتشف العروض',
-        image: '/hero/burger-combo.png',
-        offerCode: firstOffer?.code,
-      },
-      {
-        id: 'hero-fallback-3',
-        titlePrefix: 'كل طلباتك',
-        highlight: 'في مكان واحد !',
-        subtitle: 'مطاعم، كافيهات، حلويات، وسوبر ماركت بخدمة توصيل موثوقة',
-        ctaLabel: 'اكتشف العروض',
-        image: '/hero/burger-combo.png',
-        offerCode: firstOffer?.code,
-      },
-    ];
-
-    const combined = [primarySlide, ...extraSlides];
-    let fallbackIdx = 0;
-    while (combined.length < 4) {
-      const fallbackSlide = defaultExtraSlides[fallbackIdx % defaultExtraSlides.length];
-      if (fallbackSlide) combined.push(fallbackSlide);
-      fallbackIdx += 1;
-    }
-    return combined.slice(0, 4);
-  }, [activeOffers]);
-
-  // Auto-advance every 6 seconds unless paused or prefers-reduced-motion
+  // Auto-advance every 6 seconds unless paused, editing, or prefers-reduced-motion
   useEffect(() => {
-    if (singleTicket || isPaused || prefersReducedMotion || slides.length <= 1) {
+    if (
+      singleTicket ||
+      isPaused ||
+      isEditModalOpen ||
+      prefersReducedMotion ||
+      slides.length <= 1
+    ) {
       return;
     }
     const timer = window.setInterval(() => {
       setCurrentIndex((prev) => (prev + 1) % slides.length);
     }, 6000);
     return () => window.clearInterval(timer);
-  }, [singleTicket, isPaused, prefersReducedMotion, slides.length]);
+  }, [singleTicket, isPaused, isEditModalOpen, prefersReducedMotion, slides.length]);
 
   const handleCopy = (code: string) => {
     navigator.clipboard?.writeText(code).catch(() => {});
@@ -218,6 +216,88 @@ export const HeroBanners: React.FC<HeroBannersProps> = ({
     setTimeout(() => {
       setCopiedCode((prev) => (prev === code ? null : prev));
     }, 2500);
+  };
+
+  const handleOpenEditor = () => {
+    const initialDraft =
+      configuredSlides.length > 0
+        ? configuredSlides.map((s) => ({ ...s }))
+        : DEFAULT_HERO_SLIDES.map((s) => ({ ...s }));
+    setDraftSlides(initialDraft);
+    setEditingSlideIdx(Math.min(currentIndex, initialDraft.length - 1));
+    setSaveMessage(null);
+    setIsEditModalOpen(true);
+  };
+
+  const handleUpdateDraftField = (
+    idx: number,
+    field: keyof HeroSlideConfig,
+    value: string
+  ) => {
+    setDraftSlides((prev) =>
+      prev.map((slide, i) => (i === idx ? { ...slide, [field]: value } : slide))
+    );
+  };
+
+  const handleAddDraftSlide = () => {
+    const newSlide: HeroSlideConfig = {
+      id: `hero-slide-${Date.now()}`,
+      titlePrefix: 'عرض جديد',
+      highlight: 'لفترة محدودة !',
+      subtitle: 'اكتب وصف العرض أو النص الترويجي الذي يظهر للعملاء هنا',
+      ctaLabel: 'اكتشف العروض',
+      image: '/hero/burger-combo.png',
+      isActive: true,
+    };
+    setDraftSlides((prev) => {
+      const next = [...prev, newSlide];
+      setEditingSlideIdx(next.length - 1);
+      return next;
+    });
+  };
+
+  const handleDeleteDraftSlide = (idx: number) => {
+    if (draftSlides.length <= 1) return;
+    setDraftSlides((prev) => {
+      const next = prev.filter((_, i) => i !== idx);
+      setEditingSlideIdx((curr) => Math.min(curr, next.length - 1));
+      return next;
+    });
+  };
+
+  const handleResetToDefaults = () => {
+    setDraftSlides(DEFAULT_HERO_SLIDES.map((s) => ({ ...s })));
+    setEditingSlideIdx(0);
+  };
+
+  const handleSaveHeroChanges = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsSavingHero(true);
+    setSaveMessage(null);
+    try {
+      const cleaned = draftSlides.map((s, idx) => ({
+        id: s.id || `hero-slide-${idx + 1}`,
+        titlePrefix: s.titlePrefix.trim() || 'اطلب أكلك',
+        highlight: s.highlight.trim() || 'المفضل !',
+        subtitle: s.subtitle.trim() || 'خصومات وعروض من أفضل المتاجر في منطقتك',
+        ctaLabel: s.ctaLabel.trim() || 'اكتشف العروض',
+        image: s.image?.trim() || '/hero/burger-combo.png',
+        offerCode: s.offerCode?.trim() || undefined,
+        isActive: true,
+      }));
+      await saveHeroSlides(cleaned);
+      setConfiguredSlides(cleaned);
+      setCurrentIndex(Math.min(editingSlideIdx, cleaned.length - 1));
+      setSaveMessage('تم حفظ نصوص البانر الرئيسي بنجاح ✓');
+      setTimeout(() => {
+        setIsEditModalOpen(false);
+        setSaveMessage(null);
+      }, 700);
+    } catch {
+      setSaveMessage('تعذر حفظ التعديلات، يرجى المحاولة مرة أخرى.');
+    } finally {
+      setIsSavingHero(false);
+    }
   };
 
   if (loading) {
@@ -253,6 +333,8 @@ export const HeroBanners: React.FC<HeroBannersProps> = ({
   const handleNextSlide = () => {
     setCurrentIndex((prev) => (prev + 1) % slides.length);
   };
+
+  const currentDraftSlide = draftSlides[editingSlideIdx] ?? draftSlides[0];
 
   return (
     <section
@@ -315,7 +397,7 @@ export const HeroBanners: React.FC<HeroBannersProps> = ({
             {activeSlide.subtitle}
           </p>
 
-          <div className="pt-1">
+          <div className="pt-1 flex flex-wrap items-center gap-2.5">
             <button
               type="button"
               onClick={() => {
@@ -330,6 +412,18 @@ export const HeroBanners: React.FC<HeroBannersProps> = ({
               <span>{activeSlide.ctaLabel}</span>
               <ChevronLeft className="w-4 h-4 stroke-[2.8]" />
             </button>
+
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={handleOpenEditor}
+                aria-label="تعديل الكلام والنصوص الظاهرة على البانر الرئيسي"
+                className="min-h-[40px] px-3.5 py-2 rounded-full bg-paper/15 hover:bg-paper/25 text-paper border border-paper/30 text-[13px] font-bold inline-flex items-center gap-1.5 backdrop-blur-sm transition-colors cursor-pointer"
+              >
+                <Edit3 className="w-3.5 h-3.5 text-amber" />
+                <span>تعديل نص البانر</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -418,6 +512,211 @@ export const HeroBanners: React.FC<HeroBannersProps> = ({
           </span>
         </button>
       </div>
+
+      {/* Admin Direct Hero Banner Text Editor Modal */}
+      {isAdmin && isEditModalOpen && currentDraftSlide && (
+        <div className="fixed inset-0 z-50 bg-ink/60 flex items-center justify-center p-4 select-text">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="hero-banner-editor-title"
+            className="bg-white rounded-[16px] border border-sand shadow-modal w-full max-w-xl p-5 space-y-4 max-h-[90vh] overflow-y-auto text-ink"
+          >
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-sand">
+              <div>
+                <h2 id="hero-banner-editor-title" className="text-[17px] font-extrabold text-ink">
+                  التحكم في نصوص البانر الرئيسي
+                </h2>
+                <p className="text-[13px] text-ink-muted">
+                  عدّل الكلام الظاهر على شرائح البانر في الصفحة الرئيسية مباشرة
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsEditModalOpen(false)}
+                aria-label="إغلاق"
+                className="min-w-[40px] min-h-[40px] rounded-[8px] bg-paper flex items-center justify-center text-ink-muted hover:text-ink cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Slide Selector Tabs */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {draftSlides.map((s, idx) => (
+                  <button
+                    key={s.id || idx}
+                    type="button"
+                    onClick={() => setEditingSlideIdx(idx)}
+                    className={`min-h-[38px] px-3 py-1.5 rounded-[8px] text-[13px] font-bold transition-colors cursor-pointer ${
+                      idx === editingSlideIdx
+                        ? 'bg-brand text-white'
+                        : 'bg-paper text-ink border border-sand hover:bg-sand/40'
+                    }`}
+                  >
+                    شريحة {idx + 1}
+                  </button>
+                ))}
+                {draftSlides.length < 6 && (
+                  <button
+                    type="button"
+                    onClick={handleAddDraftSlide}
+                    className="min-h-[38px] px-3 py-1.5 rounded-[8px] bg-mint-soft text-brand border border-mint text-[13px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>إضافة شريحة</span>
+                  </button>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={handleResetToDefaults}
+                className="min-h-[36px] px-2.5 py-1 rounded-[8px] text-[12px] font-bold text-ink-muted hover:text-ink inline-flex items-center gap-1 cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>استعادة الافتراضي</span>
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveHeroChanges} className="space-y-3.5">
+              {/* Live Mini Preview */}
+              <div className="rounded-[12px] bg-gradient-to-l from-brand-deep via-brand-deep to-brand-night p-4 text-paper space-y-1.5">
+                <div className="text-[11px] font-bold text-amber/90">
+                  معاينة الشريحة {editingSlideIdx + 1}:
+                </div>
+                <div className="text-[20px] font-extrabold leading-tight">
+                  <span>{currentDraftSlide.titlePrefix || 'اطلب أكلك'} </span>
+                  <span className="text-amber underline decoration-amber/80">
+                    {currentDraftSlide.highlight || 'المفضل !'}
+                  </span>
+                </div>
+                <div className="text-[13px] text-paper/90">
+                  {currentDraftSlide.subtitle || 'خصومات وعروض من أفضل المتاجر في منطقتك'}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[13px] font-bold text-ink-secondary mb-1">
+                    العنوان الرئيسي (باللون الأبيض) *
+                  </label>
+                  <input
+                    type="text"
+                    value={currentDraftSlide.titlePrefix}
+                    onChange={(e) =>
+                      handleUpdateDraftField(editingSlideIdx, 'titlePrefix', e.target.value)
+                    }
+                    placeholder="مثال: اطلب أكلك"
+                    className="w-full min-h-[44px] bg-paper border border-sand rounded-[8px] px-3.5 py-2 text-[15px] font-bold text-ink"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[13px] font-bold text-ink-secondary mb-1">
+                    الكلمة المميزة (باللون الذهبي) *
+                  </label>
+                  <input
+                    type="text"
+                    value={currentDraftSlide.highlight}
+                    onChange={(e) =>
+                      handleUpdateDraftField(editingSlideIdx, 'highlight', e.target.value)
+                    }
+                    placeholder="مثال: المفضل !"
+                    className="w-full min-h-[44px] bg-paper border border-sand rounded-[8px] px-3.5 py-2 text-[15px] font-bold text-ink"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[13px] font-bold text-ink-secondary mb-1">
+                  النص الفرعي / الوصف تحت العنوان *
+                </label>
+                <input
+                  type="text"
+                  value={currentDraftSlide.subtitle}
+                  onChange={(e) =>
+                    handleUpdateDraftField(editingSlideIdx, 'subtitle', e.target.value)
+                  }
+                  placeholder="مثال: خصومات وعروض من أفضل المتاجر في منطقتك"
+                  className="w-full min-h-[44px] bg-paper border border-sand rounded-[8px] px-3.5 py-2 text-[14px] text-ink"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[13px] font-bold text-ink-secondary mb-1">
+                    نص الزر الأصفر
+                  </label>
+                  <input
+                    type="text"
+                    value={currentDraftSlide.ctaLabel}
+                    onChange={(e) =>
+                      handleUpdateDraftField(editingSlideIdx, 'ctaLabel', e.target.value)
+                    }
+                    placeholder="مثال: اكتشف العروض"
+                    className="w-full min-h-[44px] bg-paper border border-sand rounded-[8px] px-3.5 py-2 text-[14px] font-bold text-ink"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[13px] font-bold text-ink-secondary mb-1">
+                    رابط صورة البانر (اختياري)
+                  </label>
+                  <input
+                    type="text"
+                    dir="ltr"
+                    value={currentDraftSlide.image || '/hero/burger-combo.png'}
+                    onChange={(e) =>
+                      handleUpdateDraftField(editingSlideIdx, 'image', e.target.value)
+                    }
+                    placeholder="/hero/burger-combo.png"
+                    className="w-full min-h-[44px] bg-paper border border-sand rounded-[8px] px-3.5 py-2 text-[13px] text-ink text-right"
+                  />
+                </div>
+              </div>
+
+              {saveMessage && (
+                <p className="text-[13px] font-bold text-brand">{saveMessage}</p>
+              )}
+
+              <div className="pt-3 border-t border-sand flex flex-wrap items-center justify-between gap-2">
+                {draftSlides.length > 1 ? (
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteDraftSlide(editingSlideIdx)}
+                    className="min-h-[40px] px-3 py-1.5 rounded-[8px] bg-white border border-sand text-hibiscus hover:bg-hibiscus-soft/40 text-[13px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                    <span>حذف هذه الشريحة</span>
+                  </button>
+                ) : (
+                  <div />
+                )}
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsEditModalOpen(false)}
+                    className="min-h-[44px] px-4 py-2 rounded-[8px] bg-paper text-ink-secondary text-[14px] font-bold cursor-pointer"
+                  >
+                    إلغاء
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSavingHero}
+                    className="min-h-[44px] px-5 py-2 rounded-[8px] bg-brand hover:bg-brand-deep text-white text-[14px] font-bold disabled:opacity-50 cursor-pointer"
+                  >
+                    {isSavingHero ? 'جاري الحفظ...' : 'حفظ نصوص البانر'}
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </section>
   );
 };
+

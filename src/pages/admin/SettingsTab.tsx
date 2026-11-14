@@ -6,6 +6,7 @@ import {
   History,
   Trash2,
   Database,
+  Truck,
   CheckCircle2,
   AlertTriangle,
   X,
@@ -66,7 +67,11 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   const [instructions, setInstructions] = useState(
     initialSettings.walletInstructions || ''
   );
+  const [deliveryBaseFee, setDeliveryBaseFee] = useState(
+    initialSettings.deliveryBaseFee?.toString() || ''
+  );
   const [isSavingSettings, setIsSavingSettings] = useState(false);
+  const [isSavingDeliveryFee, setIsSavingDeliveryFee] = useState(false);
 
   // Sync when initialSettings loads from Firestore
   useEffect(() => {
@@ -77,6 +82,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     setWePay(initialSettings.wePayNumber || '');
     setRecipientName(initialSettings.walletRecipientName || '');
     setInstructions(initialSettings.walletInstructions || '');
+    setDeliveryBaseFee(initialSettings.deliveryBaseFee?.toString() || '');
   }, [initialSettings]);
 
   // Danger Zone unlock state
@@ -120,6 +126,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     setIsSavingSettings(true);
     try {
       await savePlatformSettings({
+        ...initialSettings,
         vodafoneCashNumber: vodafoneCash.trim(),
         instaPayAccount: instaPay.trim(),
         orangeCashNumber: orangeCash.trim(),
@@ -134,11 +141,41 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         actorName
       );
       onRefreshActivityLog();
+      onRefreshData();
       onNotify('تم حفظ إعدادات المحافظ الإلكترونية', 'success');
     } catch {
       onNotify('تعذر حفظ إعدادات المحافظ.', 'error');
     } finally {
       setIsSavingSettings(false);
+    }
+  };
+
+  const handleSaveDeliveryFee = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const fee = deliveryBaseFee.trim() === '' ? undefined : Number(deliveryBaseFee);
+    if (fee !== undefined && (!Number.isFinite(fee) || fee < 0)) {
+      onNotify('يرجى إدخال رسوم توصيل صحيحة (0 أو أكثر).', 'error');
+      return;
+    }
+
+    setIsSavingDeliveryFee(true);
+    try {
+      await savePlatformSettings({
+        ...initialSettings,
+        deliveryBaseFee: fee ?? null,
+      });
+      recordAdminActivity(
+        fee === undefined ? 'إلغاء سعر التوصيل الموحد' : 'تحديث سعر التوصيل الموحد',
+        fee === undefined ? 'استخدام رسوم كل متجر' : `${fee} ج.م`,
+        actorName
+      );
+      onRefreshActivityLog();
+      onRefreshData();
+      onNotify('تم حفظ إعدادات التوصيل', 'success');
+    } catch {
+      onNotify('تعذر حفظ سعر التوصيل.', 'error');
+    } finally {
+      setIsSavingDeliveryFee(false);
     }
   };
 
@@ -317,6 +354,44 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
               {isSavingSettings ? 'جاري الحفظ...' : 'حفظ إعدادات المحافظ'}
             </button>
           </div>
+        </form>
+      </section>
+
+      <section className="bg-white rounded-[14px] border border-sand p-5 space-y-4">
+        <div className="pb-3 border-b border-sand">
+          <h2 className="text-[17px] font-bold text-ink flex items-center gap-2">
+            <Truck className="w-5 h-5 text-brand" />
+            سعر التوصيل
+          </h2>
+          <p className="text-[13px] text-ink-muted mt-1">
+            عند تحديد سعر موحد سيُطبق على الطلبات من جميع المتاجر. اتركه فارغًا لاستخدام سعر كل متجر.
+          </p>
+        </div>
+
+        <form onSubmit={handleSaveDeliveryFee} className="flex flex-col sm:flex-row sm:items-end gap-3">
+          <div className="w-full sm:max-w-xs">
+            <label className="block text-[13px] font-bold text-ink-secondary mb-1">
+              السعر الموحد (ج.م)
+            </label>
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              inputMode="decimal"
+              value={deliveryBaseFee}
+              onChange={(e) => setDeliveryBaseFee(e.target.value)}
+              placeholder="حسب سعر كل متجر"
+              className="w-full min-h-[44px] bg-paper border border-sand rounded-[8px] px-3.5 py-2 text-[15px] text-ink focus:outline-none focus:border-brand"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={isSavingDeliveryFee}
+            className="min-h-[44px] px-5 py-2 rounded-[8px] bg-brand hover:bg-brand-deep text-white text-[15px] font-bold flex items-center justify-center gap-2 disabled:opacity-50"
+          >
+            <CheckCircle2 className="w-4 h-4" />
+            {isSavingDeliveryFee ? 'جاري الحفظ...' : 'حفظ سعر التوصيل'}
+          </button>
         </form>
       </section>
 

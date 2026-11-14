@@ -16,6 +16,28 @@ import { validatePostRequestAndBody, walletActionBodySchema } from './_schemas';
 import { SERVER_MESSAGES } from './_messages';
 import { COLLECTIONS, IDEMPOTENCY_KEY_REGEX } from '../shared';
 
+const inFlightWalletLocks = new Map<string, Promise<unknown>>();
+
+async function withWalletLock<T>(lockKey: string, fn: () => Promise<T>): Promise<T> {
+  const previous = inFlightWalletLocks.get(lockKey) ?? Promise.resolve();
+  let release!: () => void;
+  const current = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const chained = previous.then(() => current);
+  inFlightWalletLocks.set(lockKey, chained);
+
+  await previous;
+  try {
+    return await fn();
+  } finally {
+    release();
+    if (inFlightWalletLocks.get(lockKey) === chained) {
+      inFlightWalletLocks.delete(lockKey);
+    }
+  }
+}
+
 export default async function handler(
   req: IncomingMessage & { body?: unknown },
   res: ServerResponse & { status: (code: number) => typeof res; json: (body: unknown) => void }
@@ -64,35 +86,37 @@ export default async function handler(
       }
 
       const userRef = adminDb.collection(COLLECTIONS.USERS).doc(decoded.uid);
-      const result = await adminDb.runTransaction(async (tx) => {
-        const userSnap = await tx.get(userRef);
-        const data = userSnap.data() || {};
-        if (data.welcomeBonusGranted === true) {
-          return { granted: false, balance: Number(data.walletBalance) || 0 };
-        }
-        const newBalance = (Number(data.walletBalance) || 0) + 50;
-        tx.set(
-          userRef,
-          {
-            uid: decoded.uid,
-            walletBalance: newBalance,
-            welcomeBonusGranted: true,
-            updatedAt: nowIso,
-          },
-          { merge: true }
-        );
-        const txId = `welcome_${decoded.uid}`;
-        tx.set(adminDb.collection(COLLECTIONS.WALLET_TRANSACTIONS).doc(txId), {
-          id: txId,
-          userId: decoded.uid,
-          type: 'welcome_bonus',
-          amount: 50,
-          balanceAfter: newBalance,
-          description: 'رصيد ترحيبي هدية من أوردرك فاقوس',
-          createdAt: nowIso,
-        });
-        return { granted: true, balance: newBalance };
-      });
+      const result = await withWalletLock(`welcome:${decoded.uid}`, () =>
+        adminDb.runTransaction(async (tx) => {
+          const userSnap = await tx.get(userRef);
+          const data = userSnap.data() || {};
+          if (data.welcomeBonusGranted === true) {
+            return { granted: false, balance: Number(data.walletBalance) || 0 };
+          }
+          const newBalance = (Number(data.walletBalance) || 0) + 50;
+          tx.set(
+            userRef,
+            {
+              uid: decoded.uid,
+              walletBalance: newBalance,
+              welcomeBonusGranted: true,
+              updatedAt: nowIso,
+            },
+            { merge: true }
+          );
+          const txId = `welcome_${decoded.uid}`;
+          tx.set(adminDb.collection(COLLECTIONS.WALLET_TRANSACTIONS).doc(txId), {
+            id: txId,
+            userId: decoded.uid,
+            type: 'welcome_bonus',
+            amount: 50,
+            balanceAfter: newBalance,
+            description: 'رصيد ترحيبي هدية من أوردرك فاقوس',
+            createdAt: nowIso,
+          });
+          return { granted: true, balance: newBalance };
+        })
+      );
 
       if (result.granted) {
         await writeAuditLog(adminDb, {

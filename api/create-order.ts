@@ -142,6 +142,7 @@ export const FALLBACK_COUPONS: Record<string, PricingCouponInput> = {
  */
 export function calculateOrderTotals(params: {
   store: PricingStoreInput;
+  deliveryBaseFee?: unknown;
   items: OrderItemRequest[];
   products: Map<string, PricingProductInput> | Record<string, PricingProductInput>;
   coupon?: PricingCouponInput | null;
@@ -168,6 +169,7 @@ export function calculateOrderTotals(params: {
 
   let subtotal = 0;
   const verifiedItems: VerifiedOrderItem[] = [];
+  const cumulativeQtyByProduct = new Map<string, number>();
 
   for (const item of items) {
     if (
@@ -190,10 +192,21 @@ export function calculateOrderTotals(params: {
       throw new Error(`المنتج "${String(prod.name || '')}" نفد حالياً`);
     }
 
-    const qty = Math.max(
-      1,
-      Math.min(ORDER_LIMITS.MAX_QUANTITY_PER_ITEM, Math.floor(Number(item.quantity) || 1))
-    );
+    const rawQty = Math.floor(Number(item.quantity) || 0);
+    if (rawQty < 1 || rawQty > ORDER_LIMITS.MAX_QUANTITY_PER_ITEM) {
+      throw new Error(
+        `الكمية المطلوبة للصنف الواحد يجب أن تكون بين 1 و ${ORDER_LIMITS.MAX_QUANTITY_PER_ITEM}`
+      );
+    }
+    const accumulatedQty = (cumulativeQtyByProduct.get(cleanProdId) || 0) + rawQty;
+    if (accumulatedQty > ORDER_LIMITS.MAX_QUANTITY_PER_ITEM) {
+      throw new Error(
+        `إجمالي الكمية المطلوبة للصنف الواحد لا يمكن أن يتجاوز ${ORDER_LIMITS.MAX_QUANTITY_PER_ITEM}`
+      );
+    }
+    cumulativeQtyByProduct.set(cleanProdId, accumulatedQty);
+
+    const qty = rawQty;
     const unitPrice = Math.max(0, Number(prod.price) || 0);
     const lineTotal = unitPrice * qty;
     subtotal += lineTotal;
@@ -214,7 +227,13 @@ export function calculateOrderTotals(params: {
     throw new Error(SERVER_MESSAGES.ORDER_BELOW_STORE_MIN(minOrderNum));
   }
 
-  const fee = Number(store.deliveryFee);
+  const globalFee = Number(params.deliveryBaseFee);
+  const hasGlobalFee =
+    params.deliveryBaseFee !== undefined &&
+    params.deliveryBaseFee !== null &&
+    Number.isFinite(globalFee) &&
+    globalFee >= 0;
+  const fee = hasGlobalFee ? globalFee : Number(store.deliveryFee);
   const baseDeliveryFee =
     Number.isFinite(fee) && fee >= 0 ? fee : ORDER_LIMITS.DEFAULT_DELIVERY_FEE_EGP;
   let deliveryFee = baseDeliveryFee;
@@ -265,6 +284,45 @@ export function calculateOrderTotals(params: {
   };
 }
 
+// In-flight mutex and fallback stores to prevent race conditions and enforce
+// idempotency, one-time FIRST50 redemption, and phone binding even when Admin DB is unavailable.
+const inFlightUserLocks = new Map<string, Promise<unknown>>();
+const memoryIdempotencyCache = new Map<
+  string,
+  { order: Record<string, unknown>; deliveryPin: string }
+>();
+const memoryCouponRedemptions = new Set<string>();
+const memoryPhoneBindings = new Map<string, string>();
+let memoryOrderSeq = 1000;
+
+export function resetCreateOrderMemoryState(): void {
+  inFlightUserLocks.clear();
+  memoryIdempotencyCache.clear();
+  memoryCouponRedemptions.clear();
+  memoryPhoneBindings.clear();
+  memoryOrderSeq = 1000;
+}
+
+async function withUserOrderLock<T>(lockKey: string, fn: () => Promise<T>): Promise<T> {
+  const previous = inFlightUserLocks.get(lockKey) ?? Promise.resolve();
+  let release!: () => void;
+  const current = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const chained = previous.then(() => current);
+  inFlightUserLocks.set(lockKey, chained);
+
+  await previous;
+  try {
+    return await fn();
+  } finally {
+    release();
+    if (inFlightUserLocks.get(lockKey) === chained) {
+      inFlightUserLocks.delete(lockKey);
+    }
+  }
+}
+
 export default async function handler(
   req: IncomingMessage & { body?: unknown },
   res: ServerResponse & { status: (code: number) => typeof res; json: (body: unknown) => void }
@@ -310,395 +368,454 @@ export default async function handler(
       '';
     const idempotencyKey = IDEMPOTENCY_KEY_REGEX.test(rawIdemKey) ? rawIdemKey : '';
 
-    const fallbackStore =
-      INITIAL_STORES.find((s) => s.id === storeId) ||
-      (storeId === 'errand-faqous-special'
-        ? {
-            id: 'errand-faqous-special',
-            name: 'خدمة هاتلي ومرسول أوردرك',
-            deliveryFee: 15,
-            minOrder: 0,
-            status: 'active',
-            isOpen: true,
-          }
-        : null);
-
-    let storeData: Record<string, unknown> | null = fallbackStore
-      ? { ...fallbackStore }
-      : null;
-    let settingsData: Record<string, unknown> = {};
-    let userPrivateData: Record<string, unknown> = {};
-    const productsMap = new Map<string, PricingProductInput>();
-
-    // Seed productsMap from INITIAL_PRODUCTS first so catalog items are always available
-    for (const p of INITIAL_PRODUCTS) {
-      productsMap.set(p.id, {
-        id: p.id,
-        storeId: p.storeId,
-        name: p.name,
-        price: Number(p.price) || 0,
-        isAvailable: p.isAvailable !== false,
-      });
-    }
-
-    let resolvedCoupon: PricingCouponInput | null = null;
-    if (cleanCode) {
-      const initialOffer = INITIAL_OFFERS.find(
-        (o) => o.code.toUpperCase() === cleanCode.toUpperCase()
-      );
-      if (initialOffer) {
-        resolvedCoupon = {
-          code: cleanCode,
-          discountType: initialOffer.discountType || 'percentage',
-          discountPercent: Number(initialOffer.discountPercent) || 0,
-          value: Number(initialOffer.value ?? initialOffer.discountPercent) || 0,
-          maxDiscount: Number(initialOffer.maxDiscount) || 0,
-          minOrder: Number(initialOffer.minOrder) || 0,
-          isActive: initialOffer.isActive !== false,
-          expiresAt: initialOffer.expiresAt,
-        };
-      } else if (FALLBACK_COUPONS[cleanCode]) {
-        resolvedCoupon = FALLBACK_COUPONS[cleanCode] ?? null;
+    return await withUserOrderLock(`user:${decoded.uid}`, async () => {
+      const idemCacheKey = idempotencyKey ? `${decoded.uid}_${idempotencyKey}` : '';
+      if (idemCacheKey && memoryIdempotencyCache.has(idemCacheKey)) {
+        const cached = memoryIdempotencyCache.get(idemCacheKey)!;
+        return res.status(200).json({
+          ok: true,
+          idempotentReplay: true,
+          persistedOnServer: false,
+          order: {
+            ...cached.order,
+            deliveryPin: cached.deliveryPin,
+          },
+        });
       }
-    }
 
-    let canUseAdminDb = hasServiceAccountCredentials();
-    if (canUseAdminDb) {
-      try {
-        const { adminDb } = getAdminServices();
-        const [storeSnap, settingsSnap, userPrivateSnap] = await Promise.all([
-          adminDb.collection(COLLECTIONS.STORES).doc(storeId).get(),
-          adminDb.collection(COLLECTIONS.SETTINGS).doc('general').get(),
-          adminDb.collection(COLLECTIONS.USERS_PRIVATE).doc(decoded.uid).get(),
-        ]);
+      const fallbackStore =
+        INITIAL_STORES.find((s) => s.id === storeId) ||
+        (storeId === 'errand-faqous-special'
+          ? {
+              id: 'errand-faqous-special',
+              name: 'خدمة هاتلي ومرسول أوردرك',
+              deliveryFee: 15,
+              minOrder: 0,
+              status: 'active',
+              isOpen: true,
+            }
+          : null);
 
-        if (storeSnap.exists) {
-          storeData = storeSnap.data() || storeData;
-        }
-        settingsData = settingsSnap.data() || {};
-        userPrivateData = userPrivateSnap.data() || {};
+      let storeData: Record<string, unknown> | null = fallbackStore
+        ? { ...fallbackStore }
+        : null;
+      let settingsData: Record<string, unknown> = {};
+      let userPrivateData: Record<string, unknown> = {};
+      const productsMap = new Map<string, PricingProductInput>();
 
-        // Enforce max open orders per user and per phone number (7.2.1)
-        const [userOrdersSnap, phoneOrdersSnap] = await Promise.all([
-          adminDb
-            .collection(COLLECTIONS.ORDERS)
-            .where('customerId', '==', decoded.uid)
-            .limit(25)
-            .get(),
-          adminDb
-            .collection(COLLECTIONS.ORDERS)
-            .where('customerPhone', '==', cleanPhone)
-            .limit(25)
-            .get(),
-        ]);
-
-        const openStatusSet = new Set<string>(OPEN_ORDER_STATUSES);
-        const activeUserOrders = userOrdersSnap.docs.filter((d) =>
-          openStatusSet.has(String(d.data().status || ''))
-        );
-        const activePhoneOrders = phoneOrdersSnap.docs.filter((d) =>
-          openStatusSet.has(String(d.data().status || ''))
-        );
-
-        if (
-          activeUserOrders.length >= ORDER_LIMITS.MAX_OPEN_ORDERS_PER_USER ||
-          activePhoneOrders.length >= ORDER_LIMITS.MAX_OPEN_ORDERS_PER_PHONE
-        ) {
-          return res.status(400).json({ error: SERVER_MESSAGES.MAX_OPEN_ORDERS_REACHED });
-        }
-
-        const uniqueProductIds = Array.from(new Set(body.items.map((i) => i.productId)));
-        const productRefs = uniqueProductIds.map((pid) =>
-          adminDb.collection(COLLECTIONS.PRODUCTS).doc(pid)
-        );
-        const productSnaps = await adminDb.getAll(...productRefs);
-
-        for (const snap of productSnaps) {
-          if (snap.exists) {
-            const d = snap.data()!;
-            productsMap.set(snap.id, {
-              id: snap.id,
-              storeId: String(d.storeId || ''),
-              name: String(d.name || 'منتج'),
-              price: Number(d.price) || 0,
-              isAvailable: d.isAvailable !== false,
-            });
-          }
-        }
-
-        if (cleanCode) {
-          const offersSnap = await adminDb
-            .collection(COLLECTIONS.OFFERS)
-            .where('code', '==', cleanCode)
-            .limit(1)
-            .get();
-
-          if (!offersSnap.empty) {
-            const offerDoc = offersSnap.docs[0]!.data();
-            const rawType = offerDoc.discountType;
-            const discountType: 'percentage' | 'fixed' | 'free_delivery' =
-              rawType === 'fixed' || rawType === 'free_delivery' || rawType === 'percentage'
-                ? rawType
-                : 'percentage';
-
-            resolvedCoupon = {
-              code: cleanCode,
-              discountType,
-              discountPercent: Number(offerDoc.discountPercent) || 0,
-              value: Number(offerDoc.value ?? offerDoc.discountPercent) || 0,
-              maxDiscount: Number(offerDoc.maxDiscount) || 0,
-              minOrder: Number(offerDoc.minOrder) || 0,
-              isActive: Boolean(offerDoc.isActive),
-              expiresAt: typeof offerDoc.expiresAt === 'string' ? offerDoc.expiresAt : undefined,
-            };
-          }
-        }
-      } catch {
-        canUseAdminDb = false;
+      // Seed productsMap from INITIAL_PRODUCTS first so catalog items are always available
+      for (const p of INITIAL_PRODUCTS) {
+        productsMap.set(p.id, {
+          id: p.id,
+          storeId: p.storeId,
+          name: p.name,
+          price: Number(p.price) || 0,
+          isAvailable: p.isAvailable !== false,
+        });
       }
-    }
 
-    if (!storeData) {
-      return res.status(404).json({ error: SERVER_MESSAGES.STORE_NOT_FOUND });
-    }
-    if (
-      storeData.status === 'closed' ||
-      storeData.status === 'suspended' ||
-      storeData.isOpen === false
-    ) {
-      return res.status(400).json({ error: SERVER_MESSAGES.STORE_CLOSED });
-    }
+      let resolvedCoupon: PricingCouponInput | null = null;
+      if (cleanCode) {
+        const initialOffer = INITIAL_OFFERS.find(
+          (o) => o.code.toUpperCase() === cleanCode.toUpperCase()
+        );
+        if (initialOffer) {
+          resolvedCoupon = {
+            code: cleanCode,
+            discountType: initialOffer.discountType || 'percentage',
+            discountPercent: Number(initialOffer.discountPercent) || 0,
+            value: Number(initialOffer.value ?? initialOffer.discountPercent) || 0,
+            maxDiscount: Number(initialOffer.maxDiscount) || 0,
+            minOrder: Number(initialOffer.minOrder) || 0,
+            isActive: initialOffer.isActive !== false,
+            expiresAt: initialOffer.expiresAt,
+          };
+        } else if (FALLBACK_COUPONS[cleanCode]) {
+          resolvedCoupon = FALLBACK_COUPONS[cleanCode] ?? null;
+        }
+      }
 
-    // Calculate totals via pure pricing function (includes store minOrder check)
-    let pricing: CalculateOrderTotalsResult;
-    try {
-      pricing = calculateOrderTotals({
-        store: {
-          id: storeId,
-          name: String(storeData.name || 'متجر أوردرك'),
-          deliveryFee: storeData.deliveryFee,
-          minOrder: storeData.minOrder,
-        },
-        items: body.items,
-        products: productsMap,
-        coupon: resolvedCoupon,
-      });
-    } catch (validationErr) {
-      const msg =
-        validationErr instanceof Error
-          ? validationErr.message
-          : SERVER_MESSAGES.UNIFIED_VALIDATION_ERROR;
-      return res.status(400).json({ error: msg });
-    }
-
-    // Enforce maximum cash order total from settings (7.2.1)
-    const maxOrderTotal =
-      Number(settingsData.maxOrderTotalEgp) > 0
-        ? Number(settingsData.maxOrderTotalEgp)
-        : ORDER_LIMITS.DEFAULT_MAX_ORDER_TOTAL_EGP;
-
-    if (pricing.total > maxOrderTotal) {
-      return res
-        .status(400)
-        .json({ error: SERVER_MESSAGES.ORDER_EXCEEDS_MAX_CASH(maxOrderTotal) });
-    }
-
-    const nowIso = new Date().toISOString();
-    const orderId = crypto.randomUUID();
-    const year = new Date().getFullYear();
-
-    // Determine initial status based on user trust strikes (7.2.3)
-    const userStrikes = Number(userPrivateData.strikes) || 0;
-    const initialStatus: OrderStatus =
-      userStrikes >= ORDER_LIMITS.STRIKES_THRESHOLD_FOR_REVIEW ? 'under_review' : 'new';
-
-    const plainPin = generateSecurePin();
-    const pinSalt = generatePinSalt();
-    const deliveryPinHash = hashDeliveryPin(plainPin, pinSalt);
-
-    const buildOrderDocument = (orderNumber: string) => ({
-      id: orderId,
-      orderNumber,
-      customerId: decoded.uid,
-      customerName: cleanName,
-      customerPhone: cleanPhone,
-      deliveryAddress: cleanAddress,
-      storeId,
-      storeName: sanitizeUserText(String(storeData.name || 'متجر أوردرك'), 120),
-      items: pricing.verifiedItems,
-      subtotal: pricing.subtotal,
-      deliveryFee: pricing.deliveryFee,
-      discount: pricing.discount,
-      total: pricing.total,
-      ...(pricing.appliedCouponCode ? { couponCode: pricing.appliedCouponCode } : {}),
-      paymentMethod: 'cash_on_delivery' as const,
-      paymentStatus: 'unpaid' as const,
-      status: initialStatus,
-      statusHistory: [
-        {
-          status: initialStatus,
-          timestamp: nowIso,
-          note:
-            initialStatus === 'under_review'
-              ? 'الطلب قيد المراجعة والتأكيد من الإدارة قبل الإرسال للمتجر'
-              : 'تم تسجيل الطلب بنجاح وبانتظار مراجعة الإدارة',
-          actor: 'customer',
-        },
-      ],
-      ...(cleanNotes ? { notes: cleanNotes } : {}),
-      createdAt: nowIso,
-      updatedAt: nowIso,
-    });
-
-    if (canUseAdminDb) {
-      try {
-        const { adminDb } = getAdminServices();
-        const counterRef = adminDb.collection(COLLECTIONS.COUNTERS).doc('orders');
-        const orderRef = adminDb.collection(COLLECTIONS.ORDERS).doc(orderId);
-        const privateOrderRef = adminDb.collection(COLLECTIONS.ORDERS_PRIVATE).doc(orderId);
-        const phoneRegistryRef = adminDb.collection(COLLECTIONS.PHONE_REGISTRY).doc(cleanPhone);
-        const redemptionRef = pricing.appliedCouponCode
-          ? adminDb
-              .collection(COLLECTIONS.COUPON_REDEMPTIONS)
-              .doc(`${decoded.uid}_${pricing.appliedCouponCode}`)
-          : null;
-        const idempotencyRef = idempotencyKey
-          ? adminDb
-              .collection(COLLECTIONS.ORDER_IDEMPOTENCY)
-              .doc(`${decoded.uid}_${idempotencyKey}`)
-          : null;
-
-        const txOutcome = await adminDb.runTransaction(async (tx) => {
-          const [counterSnap, phoneRegSnap, redemptionSnap, idemSnap] = await Promise.all([
-            tx.get(counterRef),
-            tx.get(phoneRegistryRef),
-            redemptionRef ? tx.get(redemptionRef) : Promise.resolve(null),
-            idempotencyRef ? tx.get(idempotencyRef) : Promise.resolve(null),
+      let canUseAdminDb = hasServiceAccountCredentials();
+      if (canUseAdminDb) {
+        try {
+          const { adminDb } = getAdminServices();
+          const [storeSnap, settingsSnap, platformSettingsSnap, userPrivateSnap] = await Promise.all([
+            adminDb.collection(COLLECTIONS.STORES).doc(storeId).get(),
+            adminDb.collection(COLLECTIONS.SETTINGS).doc('general').get(),
+            adminDb.collection(COLLECTIONS.SETTINGS).doc('platform_settings').get(),
+            adminDb.collection(COLLECTIONS.USERS_PRIVATE).doc(decoded.uid).get(),
           ]);
 
-          if (idemSnap && idemSnap.exists) {
-            const existingData = idemSnap.data()!;
-            return {
-              idempotentReplay: true,
-              order: existingData.orderSnapshot as Record<string, unknown>,
-              deliveryPin: String(existingData.deliveryPin || ''),
-            };
+          if (storeSnap.exists) {
+            storeData = storeSnap.data() || storeData;
+          }
+          settingsData = {
+            ...(settingsSnap.data() || {}),
+            ...(platformSettingsSnap.data() || {}),
+          };
+          userPrivateData = userPrivateSnap.data() || {};
+
+          // Enforce max open orders per user and per phone number (7.2.1)
+          const [userOrdersSnap, phoneOrdersSnap] = await Promise.all([
+            adminDb
+              .collection(COLLECTIONS.ORDERS)
+              .where('customerId', '==', decoded.uid)
+              .limit(25)
+              .get(),
+            adminDb
+              .collection(COLLECTIONS.ORDERS)
+              .where('customerPhone', '==', cleanPhone)
+              .limit(25)
+              .get(),
+          ]);
+
+          const openStatusSet = new Set<string>(OPEN_ORDER_STATUSES);
+          const activeUserOrders = userOrdersSnap.docs.filter((d) =>
+            openStatusSet.has(String(d.data().status || ''))
+          );
+          const activePhoneOrders = phoneOrdersSnap.docs.filter((d) =>
+            openStatusSet.has(String(d.data().status || ''))
+          );
+
+          if (
+            activeUserOrders.length >= ORDER_LIMITS.MAX_OPEN_ORDERS_PER_USER ||
+            activePhoneOrders.length >= ORDER_LIMITS.MAX_OPEN_ORDERS_PER_PHONE
+          ) {
+            return res.status(400).json({ error: SERVER_MESSAGES.MAX_OPEN_ORDERS_REACHED });
           }
 
-          if (phoneRegSnap.exists) {
-            const boundUid = phoneRegSnap.data()?.uid;
-            if (boundUid && boundUid !== decoded.uid) {
-              throw new Error('PHONE_ALREADY_BOUND');
+          const uniqueProductIds = Array.from(new Set(body.items.map((i) => i.productId)));
+          const productRefs = uniqueProductIds.map((pid) =>
+            adminDb.collection(COLLECTIONS.PRODUCTS).doc(pid)
+          );
+          const productSnaps = await adminDb.getAll(...productRefs);
+
+          for (const snap of productSnaps) {
+            if (snap.exists) {
+              const d = snap.data()!;
+              productsMap.set(snap.id, {
+                id: snap.id,
+                storeId: String(d.storeId || ''),
+                name: String(d.name || 'منتج'),
+                price: Number(d.price) || 0,
+                isAvailable: d.isAvailable !== false,
+              });
             }
           }
 
-          if (pricing.appliedCouponCode === 'FIRST50' && redemptionSnap?.exists) {
-            throw new Error('COUPON_ALREADY_USED');
+          if (cleanCode) {
+            const offersSnap = await adminDb
+              .collection(COLLECTIONS.OFFERS)
+              .where('code', '==', cleanCode)
+              .limit(1)
+              .get();
+
+            if (!offersSnap.empty) {
+              const offerDoc = offersSnap.docs[0]!.data();
+              const rawType = offerDoc.discountType;
+              const discountType: 'percentage' | 'fixed' | 'free_delivery' =
+                rawType === 'fixed' || rawType === 'free_delivery' || rawType === 'percentage'
+                  ? rawType
+                  : 'percentage';
+
+              resolvedCoupon = {
+                code: cleanCode,
+                discountType,
+                discountPercent: Number(offerDoc.discountPercent) || 0,
+                value: Number(offerDoc.value ?? offerDoc.discountPercent) || 0,
+                maxDiscount: Number(offerDoc.maxDiscount) || 0,
+                minOrder: Number(offerDoc.minOrder) || 0,
+                isActive: Boolean(offerDoc.isActive),
+                expiresAt: typeof offerDoc.expiresAt === 'string' ? offerDoc.expiresAt : undefined,
+              };
+            }
           }
+        } catch {
+          canUseAdminDb = false;
+        }
+      }
 
-          const lastSeq = Number(counterSnap.data()?.lastSeq) || 1000;
-          const nextSeq = lastSeq + 1;
-          const orderNumber = `ORDK-${year}-${nextSeq}`;
-          const newOrderDoc = buildOrderDocument(orderNumber);
+      if (!storeData) {
+        return res.status(404).json({ error: SERVER_MESSAGES.STORE_NOT_FOUND });
+      }
+      if (
+        storeData.status === 'closed' ||
+        storeData.status === 'suspended' ||
+        storeData.isOpen === false
+      ) {
+        return res.status(400).json({ error: SERVER_MESSAGES.STORE_CLOSED });
+      }
 
-          tx.set(counterRef, { lastSeq: nextSeq, updatedAt: nowIso }, { merge: true });
-          tx.set(orderRef, newOrderDoc);
-          tx.set(privateOrderRef, {
-            orderId,
-            customerId: decoded.uid,
-            salt: pinSalt,
-            deliveryPinHash,
-            customerPinView: plainPin,
-            pinAttempts: 0,
-            lockedUntil: null,
-            createdAt: nowIso,
-            updatedAt: nowIso,
-          });
-          tx.set(
-            phoneRegistryRef,
-            {
-              phone: cleanPhone,
-              uid: decoded.uid,
+      // Calculate totals via pure pricing function (includes store minOrder check)
+      let pricing: CalculateOrderTotalsResult;
+      try {
+        pricing = calculateOrderTotals({
+          deliveryBaseFee: settingsData.deliveryBaseFee,
+          store: {
+            id: storeId,
+            name: String(storeData.name || 'متجر أوردرك'),
+            deliveryFee: storeData.deliveryFee,
+            minOrder: storeData.minOrder,
+          },
+          items: body.items,
+          products: productsMap,
+          coupon: resolvedCoupon,
+        });
+      } catch (validationErr) {
+        const msg =
+          validationErr instanceof Error
+            ? validationErr.message
+            : SERVER_MESSAGES.UNIFIED_VALIDATION_ERROR;
+        return res.status(400).json({ error: msg });
+      }
+
+      // Enforce maximum cash order total from settings (7.2.1)
+      const maxOrderTotal =
+        Number(settingsData.maxOrderTotalEgp) > 0
+          ? Number(settingsData.maxOrderTotalEgp)
+          : ORDER_LIMITS.DEFAULT_MAX_ORDER_TOTAL_EGP;
+
+      if (pricing.total > maxOrderTotal) {
+        return res
+          .status(400)
+          .json({ error: SERVER_MESSAGES.ORDER_EXCEEDS_MAX_CASH(maxOrderTotal) });
+      }
+
+      const nowIso = new Date().toISOString();
+      const orderId = crypto.randomUUID();
+      const year = new Date().getFullYear();
+
+      // Determine initial status based on user trust strikes (7.2.3)
+      const userStrikes = Number(userPrivateData.strikes) || 0;
+      const initialStatus: OrderStatus =
+        userStrikes >= ORDER_LIMITS.STRIKES_THRESHOLD_FOR_REVIEW ? 'under_review' : 'new';
+
+      const plainPin = generateSecurePin();
+      const pinSalt = generatePinSalt();
+      const deliveryPinHash = hashDeliveryPin(plainPin, pinSalt);
+
+      const buildOrderDocument = (orderNumber: string) => ({
+        id: orderId,
+        orderNumber,
+        customerId: decoded.uid,
+        customerName: cleanName,
+        customerPhone: cleanPhone,
+        deliveryAddress: cleanAddress,
+        storeId,
+        storeName: sanitizeUserText(String(storeData.name || 'متجر أوردرك'), 120),
+        items: pricing.verifiedItems,
+        subtotal: pricing.subtotal,
+        deliveryFee: pricing.deliveryFee,
+        discount: pricing.discount,
+        total: pricing.total,
+        ...(pricing.appliedCouponCode ? { couponCode: pricing.appliedCouponCode } : {}),
+        paymentMethod: 'cash_on_delivery' as const,
+        paymentStatus: 'unpaid' as const,
+        status: initialStatus,
+        statusHistory: [
+          {
+            status: initialStatus,
+            timestamp: nowIso,
+            note:
+              initialStatus === 'under_review'
+                ? 'الطلب قيد المراجعة والتأكيد من الإدارة قبل الإرسال للمتجر'
+                : 'تم تسجيل الطلب بنجاح وبانتظار مراجعة الإدارة',
+            actor: 'customer',
+          },
+        ],
+        ...(cleanNotes ? { notes: cleanNotes } : {}),
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      });
+
+      if (canUseAdminDb) {
+        try {
+          const { adminDb } = getAdminServices();
+          const counterRef = adminDb.collection(COLLECTIONS.COUNTERS).doc('orders');
+          const orderRef = adminDb.collection(COLLECTIONS.ORDERS).doc(orderId);
+          const privateOrderRef = adminDb.collection(COLLECTIONS.ORDERS_PRIVATE).doc(orderId);
+          const phoneRegistryRef = adminDb.collection(COLLECTIONS.PHONE_REGISTRY).doc(cleanPhone);
+          const redemptionRef = pricing.appliedCouponCode
+            ? adminDb
+                .collection(COLLECTIONS.COUPON_REDEMPTIONS)
+                .doc(`${decoded.uid}_${pricing.appliedCouponCode}`)
+            : null;
+          const idempotencyRef = idempotencyKey
+            ? adminDb
+                .collection(COLLECTIONS.ORDER_IDEMPOTENCY)
+                .doc(`${decoded.uid}_${idempotencyKey}`)
+            : null;
+
+          const txOutcome = await adminDb.runTransaction(async (tx) => {
+            const [counterSnap, phoneRegSnap, redemptionSnap, idemSnap] = await Promise.all([
+              tx.get(counterRef),
+              tx.get(phoneRegistryRef),
+              redemptionRef ? tx.get(redemptionRef) : Promise.resolve(null),
+              idempotencyRef ? tx.get(idempotencyRef) : Promise.resolve(null),
+            ]);
+
+            if (idemSnap && idemSnap.exists) {
+              const existingData = idemSnap.data()!;
+              return {
+                idempotentReplay: true,
+                order: existingData.orderSnapshot as Record<string, unknown>,
+                deliveryPin: String(existingData.deliveryPin || ''),
+              };
+            }
+
+            if (phoneRegSnap.exists) {
+              const boundUid = phoneRegSnap.data()?.uid;
+              if (boundUid && boundUid !== decoded.uid) {
+                throw new Error('PHONE_ALREADY_BOUND');
+              }
+            }
+
+            if (pricing.appliedCouponCode === 'FIRST50' && redemptionSnap?.exists) {
+              throw new Error('COUPON_ALREADY_USED');
+            }
+
+            const lastSeq = Number(counterSnap.data()?.lastSeq) || 1000;
+            const nextSeq = lastSeq + 1;
+            const orderNumber = `ORDK-${year}-${nextSeq}`;
+            const newOrderDoc = buildOrderDocument(orderNumber);
+
+            tx.set(counterRef, { lastSeq: nextSeq, updatedAt: nowIso }, { merge: true });
+            tx.set(orderRef, newOrderDoc);
+            tx.set(privateOrderRef, {
+              orderId,
+              customerId: decoded.uid,
+              salt: pinSalt,
+              deliveryPinHash,
+              customerPinView: plainPin,
+              pinAttempts: 0,
+              lockedUntil: null,
+              createdAt: nowIso,
               updatedAt: nowIso,
-            },
-            { merge: true }
-          );
-
-          if (redemptionRef && pricing.appliedCouponCode) {
+            });
             tx.set(
-              redemptionRef,
+              phoneRegistryRef,
               {
+                phone: cleanPhone,
                 uid: decoded.uid,
-                couponCode: pricing.appliedCouponCode,
-                orderId,
-                redeemedAt: nowIso,
+                updatedAt: nowIso,
               },
               { merge: true }
             );
-          }
 
-          if (idempotencyRef) {
-            tx.set(idempotencyRef, {
-              uid: decoded.uid,
-              idempotencyKey,
-              orderId,
-              orderSnapshot: newOrderDoc,
+            if (redemptionRef && pricing.appliedCouponCode) {
+              tx.set(
+                redemptionRef,
+                {
+                  uid: decoded.uid,
+                  couponCode: pricing.appliedCouponCode,
+                  orderId,
+                  redeemedAt: nowIso,
+                },
+                { merge: true }
+              );
+            }
+
+            if (idempotencyRef) {
+              tx.set(idempotencyRef, {
+                uid: decoded.uid,
+                idempotencyKey,
+                orderId,
+                orderSnapshot: newOrderDoc,
+                deliveryPin: plainPin,
+                createdAt: nowIso,
+              });
+            }
+
+            return {
+              idempotentReplay: false,
+              order: newOrderDoc,
               deliveryPin: plainPin,
-              createdAt: nowIso,
+            };
+          });
+
+          if (!txOutcome.idempotentReplay) {
+            await writeAuditLog(adminDb, {
+              actorUid: decoded.uid,
+              actorRole: 'customer',
+              action: 'ORDER_CREATED',
+              targetId: String(txOutcome.order.id),
+              ip: clientIp,
+              requestId,
+              metadata: {
+                storeId,
+                total: pricing.total,
+                status: initialStatus,
+                customerPhone: cleanPhone,
+              },
             });
           }
 
-          return {
-            idempotentReplay: false,
-            order: newOrderDoc,
-            deliveryPin: plainPin,
-          };
-        });
+          if (idemCacheKey) {
+            memoryIdempotencyCache.set(idemCacheKey, {
+              order: txOutcome.order,
+              deliveryPin: txOutcome.deliveryPin,
+            });
+          }
 
-        if (!txOutcome.idempotentReplay) {
-          await writeAuditLog(adminDb, {
-            actorUid: decoded.uid,
-            actorRole: 'customer',
-            action: 'ORDER_CREATED',
-            targetId: String(txOutcome.order.id),
-            ip: clientIp,
-            requestId,
-            metadata: {
-              storeId,
-              total: pricing.total,
-              status: initialStatus,
-              customerPhone: cleanPhone,
+          return res.status(200).json({
+            ok: true,
+            idempotentReplay: txOutcome.idempotentReplay,
+            persistedOnServer: true,
+            order: {
+              ...txOutcome.order,
+              deliveryPin: txOutcome.deliveryPin,
             },
           });
+        } catch (txErr) {
+          const txMsg = txErr instanceof Error ? txErr.message : '';
+          if (txMsg === 'COUPON_ALREADY_USED' || txMsg === 'PHONE_ALREADY_BOUND') {
+            throw txErr;
+          }
+          // Fall through to stateless server response if Admin SDK lacks Firestore credentials
         }
-
-        return res.status(200).json({
-          ok: true,
-          persistedOnServer: true,
-          order: {
-            ...txOutcome.order,
-            deliveryPin: txOutcome.deliveryPin,
-          },
-        });
-      } catch (txErr) {
-        const txMsg = txErr instanceof Error ? txErr.message : '';
-        if (txMsg === 'COUPON_ALREADY_USED' || txMsg === 'PHONE_ALREADY_BOUND') {
-          throw txErr;
-        }
-        // Fall through to stateless server response if Admin SDK lacks Firestore credentials
       }
-    }
 
-    const fallbackOrderNumber = `ORDK-${year}-${crypto.randomInt(1000, 9999)}`;
-    const verifiedOrderDoc = buildOrderDocument(fallbackOrderNumber);
+      // Enforce phone binding, one-time FIRST50 redemption, and idempotency in fallback mode
+      const existingBoundUid = memoryPhoneBindings.get(cleanPhone);
+      if (existingBoundUid && existingBoundUid !== decoded.uid) {
+        throw new Error('PHONE_ALREADY_BOUND');
+      }
 
-    return res.status(200).json({
-      ok: true,
-      persistedOnServer: false,
-      order: {
-        ...verifiedOrderDoc,
-        deliveryPin: plainPin,
-      },
+      const redemptionKey = pricing.appliedCouponCode
+        ? `${decoded.uid}_${pricing.appliedCouponCode}`
+        : '';
+      if (
+        pricing.appliedCouponCode === 'FIRST50' &&
+        redemptionKey &&
+        memoryCouponRedemptions.has(redemptionKey)
+      ) {
+        throw new Error('COUPON_ALREADY_USED');
+      }
+
+      memoryOrderSeq += 1;
+      const fallbackOrderNumber = `ORDK-${year}-${memoryOrderSeq}`;
+      const verifiedOrderDoc = buildOrderDocument(fallbackOrderNumber);
+
+      memoryPhoneBindings.set(cleanPhone, decoded.uid);
+      if (redemptionKey) {
+        memoryCouponRedemptions.add(redemptionKey);
+      }
+      if (idemCacheKey) {
+        memoryIdempotencyCache.set(idemCacheKey, {
+          order: verifiedOrderDoc,
+          deliveryPin: plainPin,
+        });
+      }
+
+      return res.status(200).json({
+        ok: true,
+        idempotentReplay: false,
+        persistedOnServer: false,
+        order: {
+          ...verifiedOrderDoc,
+          deliveryPin: plainPin,
+        },
+      });
     });
   } catch (err) {
     const errMsg = err instanceof Error ? err.message : 'UNKNOWN_ERROR';

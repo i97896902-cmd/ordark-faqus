@@ -15,6 +15,7 @@ import { useLocation } from '../context/LocationContext';
 import {
   createOrder,
   generateOrderNumber,
+  normalizeEgyptianPhone,
 } from '../services/orderService';
 import { calculateOrderCashback } from '../services/walletService';
 import { Order } from '../types';
@@ -33,6 +34,8 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
 }) => {
   const {
     items,
+    currentStore,
+    storesInCart,
     storeId,
     storeName,
     subtotal,
@@ -48,55 +51,88 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   const [customerName, setCustomerName] = useState(userProfile?.displayName || '');
   const [customerPhone, setCustomerPhone] = useState(userProfile?.phoneNumber || '');
   const [detailedAddress, setDetailedAddress] = useState(
-    selectedLocation.detailedAddress || ''
+    selectedLocation?.detailedAddress || ''
   );
   const [notes, setNotes] = useState('');
 
   const [submitting, setSubmitting] = useState(false);
+  const isSubmittingRef = React.useRef(false);
   const [error, setError] = useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (userProfile) {
+      setCustomerName((prev) => prev || userProfile.displayName || '');
+      setCustomerPhone((prev) => prev || userProfile.phoneNumber || '');
+    }
+  }, [userProfile]);
+
+  React.useEffect(() => {
+    if (selectedLocation?.detailedAddress) {
+      setDetailedAddress((prev) => prev || selectedLocation.detailedAddress || '');
+    }
+  }, [selectedLocation]);
 
   const remainingToPay = Math.max(0, total);
   const expectedCashback = calculateOrderCashback(subtotal);
 
   const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmittingRef.current || submitting) return;
     setError(null);
-
-    if (!currentUser) {
-      setError('يرجى تسجيل الدخول بحسابك أولاً لتأكيد الطلب وتتبع التذكرة');
-      onOpenAuth?.();
-      return;
-    }
 
     if (items.length === 0 || !storeId) {
       setError('السلة فارغة حالياً');
       return;
     }
 
-    if (!customerName.trim()) {
-      setError('يرجى إدخال الاسم الكامل');
+    const storeBelowMin = storesInCart.find(
+      (s) => s.minOrder > 0 && s.subtotal < s.minOrder
+    );
+    if (storeBelowMin) {
+      setError(
+        `الحد الأدنى للطلب من "${storeBelowMin.name}" هو ${storeBelowMin.minOrder} ج.م (إجمالي سلتك منه حالياً ${storeBelowMin.subtotal} ج.م)`
+      );
+      return;
+    } else if (
+      currentStore &&
+      currentStore.minOrder > 0 &&
+      subtotal < currentStore.minOrder
+    ) {
+      setError(
+        `الحد الأدنى للطلب من "${currentStore.name}" هو ${currentStore.minOrder} ج.م`
+      );
       return;
     }
 
+    if ( customerName.trim().length < 2 ) {
+      setError('يرجى إدخال الاسم الكامل (حرفين على الأقل)');
+      return;
+    }
+
+    const cleanPhone = normalizeEgyptianPhone(customerPhone);
     const phoneRegex = /^01[0125][0-9]{8}$/;
-    if (!phoneRegex.test(customerPhone.trim())) {
-      setError('يرجى إدخال رقم موبايل مصري صحيح مكون من 11 رقم (يبدأ بـ 01)');
+    if (!phoneRegex.test(cleanPhone)) {
+      setError('يرجى إدخال رقم موبايل مصري صحيح مكون من 11 رقم (يبدأ بـ 010 أو 011 أو 012 أو 015)');
       return;
     }
 
-    if (!detailedAddress.trim()) {
-      setError('يرجى كتابة العنوان بالتفصيل في فاقوس لتسهيل وصول الكابتن');
+    if (detailedAddress.trim().length < 5) {
+      setError('يرجى كتابة العنوان بالتفصيل في فاقوس (5 أحرف على الأقل) لتسهيل وصول الكابتن');
       return;
     }
 
+    isSubmittingRef.current = true;
     setSubmitting(true);
     try {
-      await updateProfileDetails({
-        displayName: customerName.trim(),
-        phoneNumber: customerPhone.trim(),
-      });
+      if (currentUser) {
+        updateProfileDetails({
+          displayName: customerName.trim(),
+          phoneNumber: cleanPhone,
+        }).catch(() => {});
+      }
 
-      const locationDistrict = selectedLocation.district || selectedLocation.area || 'فاقوس';
+      const locationDistrict =
+        selectedLocation?.district || selectedLocation?.area || 'فاقوس';
       const fullAddress = `${locationDistrict} - ${detailedAddress.trim()}`;
       const orderId = `order-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
       const orderNumber = generateOrderNumber();
@@ -121,9 +157,9 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
       const createdOrder = await createOrder({
         id: orderId,
         orderNumber,
-        customerId: currentUser.uid,
+        customerId: currentUser?.uid || `guest-${cleanPhone}`,
         customerName: customerName.trim(),
-        customerPhone: customerPhone.trim(),
+        customerPhone: cleanPhone,
         deliveryAddress: fullAddress,
         storeId,
         storeName: storeName || 'متجر أوردرك',
@@ -146,6 +182,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
       const msg = err instanceof Error ? err.message : '';
       setError(msg || 'حدث خطأ أثناء إرسال الطلب، يرجى المحاولة مرة أخرى');
     } finally {
+      isSubmittingRef.current = false;
       setSubmitting(false);
     }
   };

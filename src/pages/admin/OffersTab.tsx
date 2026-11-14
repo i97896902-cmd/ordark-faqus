@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Tag,
   Plus,
@@ -9,13 +9,23 @@ import {
   ChevronDown,
   ChevronUp,
   AlertTriangle,
+  LayoutTemplate,
+  RotateCcw,
+  CheckCircle2,
 } from 'lucide-react';
-import { Offer, Order } from '../../types';
+import { Offer, Order, HeroSlideConfig } from '../../types';
 import {
   createOffer,
   deleteOffer,
   toggleOfferStatus,
 } from '../../services/offerService';
+import {
+  DEFAULT_HERO_SLIDES,
+  HERO_BANNERS_UPDATED_EVENT,
+  getInstantHeroSlides,
+  getPlatformSettings,
+  saveHeroSlides,
+} from '../../services/adminService';
 import { recordAdminActivity } from './adminConstants';
 import { useDialogAccessibility } from '../../hooks/useDialogAccessibility';
 
@@ -36,6 +46,109 @@ export const OffersTab: React.FC<OffersTabProps> = ({
   onNotify,
   onActivityLogged,
 }) => {
+  // Hero Banner Slides Control State
+  const [heroSlides, setHeroSlides] = useState<HeroSlideConfig[]>(() =>
+    getInstantHeroSlides()
+  );
+  const [activeHeroIdx, setActiveHeroIdx] = useState(0);
+  const [isSavingHero, setIsSavingHero] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+    getPlatformSettings()
+      .then((s) => {
+        if (mounted && Array.isArray(s.heroSlides) && s.heroSlides.length > 0) {
+          setHeroSlides(s.heroSlides);
+        }
+      })
+      .catch(() => {});
+
+    const onHeroEvent = (e: Event) => {
+      const custom = e as CustomEvent<HeroSlideConfig[]>;
+      if (Array.isArray(custom.detail) && custom.detail.length > 0) {
+        setHeroSlides(custom.detail);
+      }
+    };
+    window.addEventListener(HERO_BANNERS_UPDATED_EVENT, onHeroEvent);
+    return () => {
+      mounted = false;
+      window.removeEventListener(HERO_BANNERS_UPDATED_EVENT, onHeroEvent);
+    };
+  }, []);
+
+  const currentHeroSlide = heroSlides[activeHeroIdx] ?? heroSlides[0];
+
+  const handleUpdateHeroSlideField = (
+    idx: number,
+    field: keyof HeroSlideConfig,
+    value: string
+  ) => {
+    setHeroSlides((prev) =>
+      prev.map((slide, i) => (i === idx ? { ...slide, [field]: value } : slide))
+    );
+  };
+
+  const handleAddHeroSlide = () => {
+    const newSlide: HeroSlideConfig = {
+      id: `hero-slide-${Date.now()}`,
+      titlePrefix: 'عرض جديد',
+      highlight: 'لفترة محدودة !',
+      subtitle: 'اكتب وصف العرض أو النص الترويجي الذي يظهر للعملاء هنا',
+      ctaLabel: 'اكتشف العروض',
+      image: '/hero/burger-combo.png',
+      isActive: true,
+    };
+    setHeroSlides((prev) => {
+      const next = [...prev, newSlide];
+      setActiveHeroIdx(next.length - 1);
+      return next;
+    });
+  };
+
+  const handleDeleteHeroSlide = (idx: number) => {
+    if (heroSlides.length <= 1) return;
+    setHeroSlides((prev) => {
+      const next = prev.filter((_, i) => i !== idx);
+      setActiveHeroIdx((curr) => Math.min(curr, next.length - 1));
+      return next;
+    });
+  };
+
+  const handleResetHeroSlides = () => {
+    setHeroSlides(DEFAULT_HERO_SLIDES.map((s) => ({ ...s })));
+    setActiveHeroIdx(0);
+  };
+
+  const handleSaveHeroBanner = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsSavingHero(true);
+    try {
+      const cleaned = heroSlides.map((s, idx) => ({
+        id: s.id || `hero-slide-${idx + 1}`,
+        titlePrefix: s.titlePrefix.trim() || 'اطلب أكلك',
+        highlight: s.highlight.trim() || 'المفضل !',
+        subtitle: s.subtitle.trim() || 'خصومات وعروض من أفضل المتاجر في منطقتك',
+        ctaLabel: s.ctaLabel.trim() || 'اكتشف العروض',
+        image: s.image?.trim() || '/hero/burger-combo.png',
+        offerCode: s.offerCode?.trim() || undefined,
+        isActive: true,
+      }));
+      await saveHeroSlides(cleaned);
+      setHeroSlides(cleaned);
+      recordAdminActivity(
+        'تحديث نصوص البانر الرئيسي (Hero Banner)',
+        `${cleaned[0]?.titlePrefix} ${cleaned[0]?.highlight}`,
+        actorName
+      );
+      onActivityLogged();
+      onNotify('تم حفظ نصوص البانر الرئيسي بنجاح', 'success');
+    } catch {
+      onNotify('تعذر حفظ نصوص البانر الرئيسي.', 'error');
+    } finally {
+      setIsSavingHero(false);
+    }
+  };
+
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [offerCode, setOfferCode] = useState('');
   const [discountPercent, setDiscountPercent] = useState('15');
@@ -158,7 +271,173 @@ export const OffersTab: React.FC<OffersTabProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* Header */}
+      {/* 1. Hero Banner Text & Slides Control */}
+      <section className="bg-white rounded-[14px] border border-sand p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-sand">
+          <div>
+            <h2 className="text-[17px] font-bold text-ink flex items-center gap-2">
+              <LayoutTemplate className="w-5 h-5 text-brand" />
+              التحكم في نصوص البانر الرئيسي (الصفحة الرئيسية)
+            </h2>
+            <p className="text-[13px] text-ink-muted">
+              عدّل العنوان الرئيسي والكلمة الذهبية والوصف ونص الزر الذي يظهر للعملاء أعلى الصفحة الرئيسية
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleResetHeroSlides}
+            className="min-h-[38px] px-3 py-1.5 rounded-[8px] bg-paper border border-sand text-[12px] font-bold text-ink-secondary hover:text-ink flex items-center gap-1.5 cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>استعادة النصوص الافتراضية</span>
+          </button>
+        </div>
+
+        {/* Slide Selector */}
+        <div className="flex flex-wrap items-center gap-2">
+          {heroSlides.map((slide, idx) => (
+            <button
+              key={slide.id || idx}
+              type="button"
+              onClick={() => setActiveHeroIdx(idx)}
+              className={`min-h-[40px] px-3.5 py-1.5 rounded-[8px] text-[13px] font-bold transition-colors cursor-pointer ${
+                idx === activeHeroIdx
+                  ? 'bg-brand text-white'
+                  : 'bg-paper text-ink border border-sand hover:bg-sand/40'
+              }`}
+            >
+              شريحة {idx + 1}: {slide.titlePrefix} {slide.highlight}
+            </button>
+          ))}
+
+          {heroSlides.length < 6 && (
+            <button
+              type="button"
+              onClick={handleAddHeroSlide}
+              className="min-h-[40px] px-3.5 py-1.5 rounded-[8px] bg-mint-soft text-brand border border-mint text-[13px] font-bold inline-flex items-center gap-1 cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>إضافة شريحة جديدة</span>
+            </button>
+          )}
+        </div>
+
+        {currentHeroSlide && (
+          <form onSubmit={handleSaveHeroBanner} className="space-y-4">
+            {/* Live Preview Box */}
+            <div className="rounded-[14px] bg-gradient-to-l from-brand-deep via-brand-deep to-brand-night p-4 text-paper flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-1">
+                <span className="text-[11px] font-bold text-amber/90">
+                  معاينة مباشرة للشريحة {activeHeroIdx + 1}:
+                </span>
+                <div className="text-[22px] font-extrabold leading-tight">
+                  <span>{currentHeroSlide.titlePrefix || 'اطلب أكلك'} </span>
+                  <span className="text-amber underline decoration-amber/80">
+                    {currentHeroSlide.highlight || 'المفضل !'}
+                  </span>
+                </div>
+                <p className="text-[13px] text-paper/90">
+                  {currentHeroSlide.subtitle || 'خصومات وعروض من أفضل المتاجر في منطقتك'}
+                </p>
+              </div>
+              <span className="self-start sm:self-center px-4 py-2 rounded-full bg-amber text-brand-deep text-[13px] font-extrabold shrink-0">
+                {currentHeroSlide.ctaLabel || 'اكتشف العروض'}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[13px] font-bold text-ink-secondary mb-1">
+                  العنوان الرئيسي (الجزء الأول باللون الأبيض)
+                </label>
+                <input
+                  type="text"
+                  value={currentHeroSlide.titlePrefix}
+                  onChange={(e) =>
+                    handleUpdateHeroSlideField(activeHeroIdx, 'titlePrefix', e.target.value)
+                  }
+                  placeholder="مثال: اطلب أكلك"
+                  className="w-full min-h-[44px] bg-paper border border-sand rounded-[8px] px-3.5 py-2 text-[15px] font-bold text-ink"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[13px] font-bold text-ink-secondary mb-1">
+                  الكلمة المميزة (باللون الذهبي وتحتها خط)
+                </label>
+                <input
+                  type="text"
+                  value={currentHeroSlide.highlight}
+                  onChange={(e) =>
+                    handleUpdateHeroSlideField(activeHeroIdx, 'highlight', e.target.value)
+                  }
+                  placeholder="مثال: المفضل !"
+                  className="w-full min-h-[44px] bg-paper border border-sand rounded-[8px] px-3.5 py-2 text-[15px] font-bold text-ink"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="sm:col-span-2">
+                <label className="block text-[13px] font-bold text-ink-secondary mb-1">
+                  النص الفرعي / الوصف تحت العنوان
+                </label>
+                <input
+                  type="text"
+                  value={currentHeroSlide.subtitle}
+                  onChange={(e) =>
+                    handleUpdateHeroSlideField(activeHeroIdx, 'subtitle', e.target.value)
+                  }
+                  placeholder="مثال: خصومات وعروض من أفضل المتاجر في منطقتك"
+                  className="w-full min-h-[44px] bg-paper border border-sand rounded-[8px] px-3.5 py-2 text-[14px] text-ink"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[13px] font-bold text-ink-secondary mb-1">
+                  نص الزر الأصفر
+                </label>
+                <input
+                  type="text"
+                  value={currentHeroSlide.ctaLabel}
+                  onChange={(e) =>
+                    handleUpdateHeroSlideField(activeHeroIdx, 'ctaLabel', e.target.value)
+                  }
+                  placeholder="مثال: اكتشف العروض"
+                  className="w-full min-h-[44px] bg-paper border border-sand rounded-[8px] px-3.5 py-2 text-[14px] font-bold text-ink"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-sand">
+              {heroSlides.length > 1 ? (
+                <button
+                  type="button"
+                  onClick={() => handleDeleteHeroSlide(activeHeroIdx)}
+                  className="min-h-[40px] px-3 py-1.5 rounded-[8px] bg-white border border-sand text-hibiscus hover:bg-hibiscus-soft/40 text-[13px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Trash2 className="w-4 h-4" />
+                  <span>حذف الشريحة {activeHeroIdx + 1}</span>
+                </button>
+              ) : (
+                <div />
+              )}
+
+              <button
+                type="submit"
+                disabled={isSavingHero}
+                className="min-h-[44px] px-5 py-2 rounded-[8px] bg-brand hover:bg-brand-deep text-white text-[14px] font-bold flex items-center gap-2 disabled:opacity-50 cursor-pointer"
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                {isSavingHero ? 'جاري حفظ نصوص البانر...' : 'حفظ نصوص البانر الرئيسي'}
+              </button>
+            </div>
+          </form>
+        )}
+      </section>
+
+      {/* 2. Coupons Header */}
       <div className="bg-white rounded-[14px] border border-sand p-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-[17px] font-bold text-ink flex items-center gap-2">

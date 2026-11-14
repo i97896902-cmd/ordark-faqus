@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
+  <defs>
+    <linearGradient id="red" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#dc2626"/>
+      <stop offset="100%" stop-color="#991b1b"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="400" rx="80" fill="url(#red)"/>
+  <circle cx="200" cy="200" r="165" fill="none" stroke="#facc15" stroke-width="6"/>
+  <text x="200" y="190" text-anchor="middle" font-family="Cairo, Tajawal, sans-serif" font-weight="900" font-size="72" fill="#ffffff">برجر</text>
+  <text x="200" y="265" text-anchor="middle" font-family="Cairo, Tajawal, sans-serif" font-weight="900" font-size="60" fill="#facc15">عالفحم</text>
+  <text x="200" y="320" text-anchor="middle" font-family="Cairo, Tajawal, sans-serif" font-weight="700" font-size="24" fill="#ffffff">بيف مشوي • فرايد تشيكن</text>
+</svg>

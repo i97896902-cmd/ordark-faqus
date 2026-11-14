@@ -45,6 +45,9 @@ export default async function handler(
 
   try {
     const decoded = await verifyBearerToken(req.headers?.authorization, clientIp, requestId);
+    if (!(await checkRateLimit(`order-pin-uid:${decoded.uid}`, 15, 60_000))) {
+      return res.status(429).json({ error: SERVER_MESSAGES.RATE_LIMITED });
+    }
     const urlObj = new URL(req.url || '', 'http://localhost');
     const orderId = sanitizeUserText(urlObj.searchParams.get('orderId') || '', 80);
 

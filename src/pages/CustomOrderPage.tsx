@@ -5,7 +5,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { createOrder } from '../services/orderService';
+import { createOrder, normalizeEgyptianPhone } from '../services/orderService';
 import { Order, PaymentMethod } from '../types';
 
 interface CustomOrderPageProps {
@@ -26,7 +26,7 @@ const FACOUS_POPULAR_PLACES = [
 export const CustomOrderPage: React.FC<CustomOrderPageProps> = ({
   onBackToHome: _onBackToHome,
   onOrderSuccess,
-  onOpenAuth,
+  onOpenAuth: _onOpenAuth,
 }) => {
   const { userProfile, currentUser } = useAuth();
 
@@ -56,14 +56,17 @@ export const CustomOrderPage: React.FC<CustomOrderPageProps> = ({
   const [specialNotes, setSpecialNotes] = useState('');
   const paymentMethod: PaymentMethod = 'cash_on_delivery';
   const [submitting, setSubmitting] = useState(false);
+  const isSubmittingRef = React.useRef(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Delivery fee logic: 15 EGP in city, 25 EGP in nearby villages
   const deliveryFee = deliveryArea === 'city' ? 15 : 25;
-  const estimatedTotal = (parseFloat(estimatedBudget) || 0) + deliveryFee;
+  const parsedBudget = Math.max(0, parseFloat(estimatedBudget) || 0);
+  const estimatedTotal = parsedBudget + deliveryFee;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmittingRef.current || submitting) return;
     setErrorMessage(null);
 
     if (!itemsDescription.trim()) {
@@ -76,21 +79,27 @@ export const CustomOrderPage: React.FC<CustomOrderPageProps> = ({
       return;
     }
 
-    if (!recipientPhone.trim() || recipientPhone.length < 10) {
-      setErrorMessage('من فضلك أدخل رقم هاتف مصري صحيح للتواصل مع المندوب.');
+    if (parsedBudget < 10 || parsedBudget > 4950) {
+      setErrorMessage('يرجى إدخال ميزانية تقريبية صحيحة للمشتريات بين 10 ج.م و 4950 ج.م.');
       return;
     }
 
-    if (!currentUser) {
-      setErrorMessage('يرجى تسجيل الدخول بحسابك أولاً لإرسال طلب مشوار هاتلي.');
-      onOpenAuth();
+    if (!dropoffAddress.trim() || dropoffAddress.trim().length < 5) {
+      setErrorMessage('يرجى إدخال عنوان التوصيل بالتفصيل (5 أحرف على الأقل).');
       return;
     }
 
+    const cleanPhone = normalizeEgyptianPhone(recipientPhone);
+    if (!/^01[0125][0-9]{8}$/.test(cleanPhone)) {
+      setErrorMessage('من فضلك أدخل رقم موبايل مصري صحيح مكون من 11 رقم (يبدأ بـ 010 أو 011 أو 012 أو 015).');
+      return;
+    }
+
+    isSubmittingRef.current = true;
     setSubmitting(true);
     try {
-      const customerUid = currentUser.uid;
-      const budgetNum = parseFloat(estimatedBudget) || 100;
+      const customerUid = currentUser?.uid || `guest-${cleanPhone}`;
+      const budgetNum = parsedBudget || 100;
 
       const formattedDeliveryAddress = `${
         deliveryArea === 'city' ? 'فاقوس - داخل مدينة فاقوس' : 'فاقوس - قرى ومراكز فاقوس'
@@ -98,8 +107,8 @@ export const CustomOrderPage: React.FC<CustomOrderPageProps> = ({
 
       const newOrder = await createOrder({
         customerId: customerUid,
-        customerName: recipientName.trim() || 'عميل فاقوس',
-        customerPhone: recipientPhone.trim(),
+        customerName: recipientName.trim().length >= 2 ? recipientName.trim() : 'عميل فاقوس',
+        customerPhone: cleanPhone,
         deliveryAddress: formattedDeliveryAddress,
         storeId: 'errand-faqous-special',
         storeName: `خدمة هاتلي: ${storePlaceName}`,
@@ -132,6 +141,7 @@ export const CustomOrderPage: React.FC<CustomOrderPageProps> = ({
       const msg = err instanceof Error ? err.message : 'تعذر إرسال الطلب، يرجى المحاولة ثانية';
       setErrorMessage(msg);
     } finally {
+      isSubmittingRef.current = false;
       setSubmitting(false);
     }
   };

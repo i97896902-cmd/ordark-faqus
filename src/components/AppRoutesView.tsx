@@ -4,10 +4,12 @@ import { OrderakLogo } from './OrderakLogo';
 import { ErrorBoundary } from './ErrorBoundary';
 import { NotFoundPage } from './NotFoundPage';
 import { HomePage } from '../pages/HomePage';
-import { StoreDetailPage } from '../pages/StoreDetailPage';
 import { useAppController } from '../hooks/useAppController';
 
 // Lazy-load secondary & heavy routes so initial bundle stays small (Phase 8.5.1)
+const StoreDetailPage = lazy(() =>
+  import('../pages/StoreDetailPage').then((m) => ({ default: m.StoreDetailPage }))
+);
 const CheckoutPage = lazy(() =>
   import('../pages/CheckoutPage').then((m) => ({ default: m.CheckoutPage }))
 );
@@ -17,11 +19,11 @@ const OrderTrackingPage = lazy(() =>
 const UserProfilePage = lazy(() =>
   import('../pages/UserProfilePage').then((m) => ({ default: m.UserProfilePage }))
 );
-const AdminDashboardPage = lazy(() =>
-  import('../pages/AdminDashboardPage').then((m) => ({ default: m.AdminDashboardPage }))
-);
 const CustomOrderPage = lazy(() =>
   import('../pages/CustomOrderPage').then((m) => ({ default: m.CustomOrderPage }))
+);
+const AdminDashboardPage = lazy(() =>
+  import('../pages/AdminDashboardPage').then((m) => ({ default: m.AdminDashboardPage }))
 );
 const OffersPage = lazy(() =>
   import('../pages/OffersPage').then((m) => ({ default: m.OffersPage }))
@@ -66,7 +68,7 @@ interface AppRoutesViewProps {
 
 export const AppRoutesView: React.FC<AppRoutesViewProps> = ({ ctrl }) => {
   return (
-    <ErrorBoundary>
+    <ErrorBoundary key={ctrl.currentPage}>
       <Suspense
         fallback={
           <div className="py-16 text-center space-y-3" role="status" aria-live="polite">

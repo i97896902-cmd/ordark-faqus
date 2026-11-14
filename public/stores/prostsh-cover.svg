@@ -1,0 +1,50 @@
+<svg width="1200" height="500" viewBox="0 0 1200 500" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bgProstsh" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#450a0a" />
+      <stop offset="50%" stop-color="#7f1d1d" />
+      <stop offset="100%" stop-color="#1c1917" />
+    </linearGradient>
+    <linearGradient id="goldBadge" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f59e0b" />
+      <stop offset="100%" stop-color="#d97706" />
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="500" fill="url(#bgProstsh)" />
+  <circle cx="220" cy="250" r="260" fill="#dc2626" fill-opacity="0.18" />
+  <circle cx="1020" cy="140" r="240" fill="#f59e0b" fill-opacity="0.12" />
+
+  <!-- Right Side Arabic Hero Text -->
+  <g transform="translate(1100, 130)" text-anchor="end">
+    <rect x="-340" y="-38" width="340" height="36" rx="18" fill="url(#goldBadge)" />
+    <text x="-170" y="-14" font-family="'Cairo', sans-serif" font-size="16" font-weight="900" fill="#1c1917" text-anchor="middle">
+      🍗 بروستش في القرمشة ميهزرش
+    </text>
+
+    <text x="0" y="52" font-family="'Cairo', sans-serif" font-size="54" font-weight="900" fill="#ffffff">
+      بروستش | Prostsh
+    </text>
+    <text x="0" y="110" font-family="'Cairo', sans-serif" font-size="28" font-weight="800" fill="#fde047">
+      بروست دجاج • كرسبي وزنجر • ساندوتشات برجر وتوستر • ريزو
+    </text>
+    <text x="0" y="160" font-family="'Cairo', sans-serif" font-size="19" font-weight="600" fill="#f1f5f9">
+      فاقوس - شارع أبو دهشان برج أبو عمرو - بجوار صيدلية علم
+    </text>
+    <text x="0" y="210" font-family="'Cairo', sans-serif" font-size="18" font-weight="800" fill="#fef08a">
+      📞 للطلبات وواتس اب: 01025235723 - 01038026968
+    </text>
+  </g>
+
+  <!-- Left Side Crispy Bucket & Burger Emblem -->
+  <g transform="translate(220, 250)">
+    <circle cx="0" cy="0" r="150" fill="#fef3c7" fill-opacity="0.1" stroke="#f59e0b" stroke-width="3" stroke-dasharray="10 8" />
+    <!-- Bucket -->
+    <path d="M -65 -10 L 65 -10 L 48 105 L -48 105 Z" fill="#dc2626" stroke="#ffffff" stroke-width="4" />
+    <path d="M -25 -10 L -15 105 M 25 -10 L 15 105" stroke="#ffffff" stroke-width="8" />
+    <!-- Crispy Chicken Pieces on Top -->
+    <circle cx="-35" cy="-30" r="28" fill="#f59e0b" />
+    <circle cx="0" cy="-42" r="32" fill="#d97706" />
+    <circle cx="35" cy="-28" r="28" fill="#f59e0b" />
+  </g>
+</svg>

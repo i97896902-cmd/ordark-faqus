@@ -19,6 +19,7 @@ import {
   Offer,
   Order,
   PlatformSettings,
+  HeroSlideConfig,
   PaymentStatus,
   OrderStatus,
 } from '../types';
@@ -28,6 +29,79 @@ import { getInstantStores, saveLocalStores } from './storeService';
 import { getInstantOffers } from './offerService';
 
 const SETTINGS_CACHE_KEY = 'orderak_platform_settings_v1';
+export const HERO_BANNERS_UPDATED_EVENT = 'orderak:hero-banners-updated';
+export const PLATFORM_SETTINGS_UPDATED_EVENT = 'orderak:platform-settings-updated';
+
+export const DEFAULT_HERO_SLIDES: HeroSlideConfig[] = [
+  {
+    id: 'hero-slide-1',
+    titlePrefix: 'اطلب أكلك',
+    highlight: 'المفضل !',
+    subtitle: 'خصومات وعروض من أفضل المتاجر في منطقتك',
+    ctaLabel: 'اكتشف العروض',
+    image: '/hero/burger-combo.png',
+    isActive: true,
+  },
+  {
+    id: 'hero-slide-2',
+    titlePrefix: 'توصيل أسرع',
+    highlight: 'لباب بيتك !',
+    subtitle: 'اطلب من أشهر مطاعم وسوبر ماركت فاقوس ويوصلك سخن وطازج',
+    ctaLabel: 'اكتشف العروض',
+    image: '/hero/burger-combo.png',
+    isActive: true,
+  },
+  {
+    id: 'hero-slide-3',
+    titlePrefix: 'عروض يومية',
+    highlight: 'حصرية !',
+    subtitle: 'وفّر أكثر مع كوبونات الخصم الفوري على وجباتك المفضلة',
+    ctaLabel: 'اكتشف العروض',
+    image: '/hero/burger-combo.png',
+    isActive: true,
+  },
+  {
+    id: 'hero-slide-4',
+    titlePrefix: 'كل طلباتك',
+    highlight: 'في مكان واحد !',
+    subtitle: 'مطاعم، كافيهات، حلويات، وسوبر ماركت بخدمة توصيل موثوقة',
+    ctaLabel: 'اكتشف العروض',
+    image: '/hero/burger-combo.png',
+    isActive: true,
+  },
+];
+
+export function getInstantHeroSlides(): HeroSlideConfig[] {
+  try {
+    if (typeof window !== 'undefined') {
+      const cached = localStorage.getItem(SETTINGS_CACHE_KEY);
+      if (cached) {
+        const parsed = JSON.parse(cached) as PlatformSettings;
+        if (Array.isArray(parsed.heroSlides) && parsed.heroSlides.length > 0) {
+          return parsed.heroSlides;
+        }
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return DEFAULT_HERO_SLIDES;
+}
+
+export async function saveHeroSlides(heroSlides: HeroSlideConfig[]): Promise<void> {
+  const current = await getPlatformSettings();
+  await savePlatformSettings({
+    ...current,
+    heroSlides,
+  });
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(
+      new CustomEvent<HeroSlideConfig[]>(HERO_BANNERS_UPDATED_EVENT, {
+        detail: heroSlides,
+      })
+    );
+  }
+}
 
 export interface DatabaseStats {
   storesCount: number;
@@ -111,6 +185,7 @@ export async function getPlatformSettings(): Promise<PlatformSettings> {
     walletRecipientName: 'إدارة أوردرك فاقوس',
     walletInstructions:
       'يرجى تحويل المبلغ بدقة مع كتابة رقم المرجع أو رفع صورة التحويل لسرعة اعتماد الطلب.',
+    heroSlides: DEFAULT_HERO_SLIDES,
   };
 
   try {
@@ -118,12 +193,27 @@ export async function getPlatformSettings(): Promise<PlatformSettings> {
     const snap = await getDoc(docRef);
     if (snap.exists()) {
       const data = snap.data() as PlatformSettings;
+      const merged: PlatformSettings = {
+        ...defaultSettings,
+        ...data,
+        heroSlides:
+          Array.isArray(data.heroSlides) && data.heroSlides.length > 0
+            ? data.heroSlides
+            : defaultSettings.heroSlides,
+      };
       try {
-        localStorage.setItem(SETTINGS_CACHE_KEY, JSON.stringify(data));
+        localStorage.setItem(SETTINGS_CACHE_KEY, JSON.stringify(merged));
       } catch {
         // ignore
       }
-      return data;
+      if (typeof window !== 'undefined' && merged.heroSlides) {
+        window.dispatchEvent(
+          new CustomEvent<HeroSlideConfig[]>(HERO_BANNERS_UPDATED_EVENT, {
+            detail: merged.heroSlides,
+          })
+        );
+      }
+      return merged;
     }
   } catch {
     // ignore
@@ -131,7 +221,17 @@ export async function getPlatformSettings(): Promise<PlatformSettings> {
 
   try {
     const cached = localStorage.getItem(SETTINGS_CACHE_KEY);
-    if (cached) return JSON.parse(cached) as PlatformSettings;
+    if (cached) {
+      const parsed = JSON.parse(cached) as PlatformSettings;
+      return {
+        ...defaultSettings,
+        ...parsed,
+        heroSlides:
+          Array.isArray(parsed.heroSlides) && parsed.heroSlides.length > 0
+            ? parsed.heroSlides
+            : defaultSettings.heroSlides,
+      };
+    }
   } catch {
     // ignore
   }
@@ -140,8 +240,20 @@ export async function getPlatformSettings(): Promise<PlatformSettings> {
 }
 
 export async function savePlatformSettings(settings: PlatformSettings): Promise<void> {
+  let existingSlides: HeroSlideConfig[] | undefined;
+  try {
+    const cached = localStorage.getItem(SETTINGS_CACHE_KEY);
+    if (cached) {
+      const parsed = JSON.parse(cached) as PlatformSettings;
+      existingSlides = parsed.heroSlides;
+    }
+  } catch {
+    // ignore
+  }
+
   const payload = stripUndefinedDeep({
     ...settings,
+    heroSlides: settings.heroSlides ?? existingSlides ?? DEFAULT_HERO_SLIDES,
     updatedAt: new Date().toISOString(),
   });
 
@@ -149,6 +261,21 @@ export async function savePlatformSettings(settings: PlatformSettings): Promise<
     localStorage.setItem(SETTINGS_CACHE_KEY, JSON.stringify(payload));
   } catch {
     // ignore
+  }
+
+  if (typeof window !== 'undefined' && payload.heroSlides) {
+    window.dispatchEvent(
+      new CustomEvent<HeroSlideConfig[]>(HERO_BANNERS_UPDATED_EVENT, {
+        detail: payload.heroSlides,
+      })
+    );
+  }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(
+      new CustomEvent<PlatformSettings>(PLATFORM_SETTINGS_UPDATED_EVENT, {
+        detail: payload as PlatformSettings,
+      })
+    );
   }
 
   try {

@@ -1,0 +1,41 @@
+<svg width="400" height="240" viewBox="0 0 400 240" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <filter id="cardShadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#000000" flood-opacity="0.1" />
+    </filter>
+  </defs>
+
+  <!-- Clean Warm White Rounded Badge Background -->
+  <rect width="400" height="240" rx="24" fill="#fffdf9" filter="url(#cardShadow)" />
+  <rect x="2" y="2" width="396" height="236" rx="22" stroke="#f1e8dc" stroke-width="2" />
+
+  <!-- Rooster / P Emblem in Crimson Red on Left -->
+  <g transform="translate(56, 46)">
+    <rect x="0" y="0" width="68" height="84" rx="16" fill="#b91c1c" />
+    <!-- Crown / Comb -->
+    <path d="M 22 18 C 24 10, 32 10, 34 18 C 38 11, 46 12, 46 20 C 51 16, 56 22, 50 28 L 20 28 Z" fill="#f59e0b" />
+    <!-- Stylized P / Rooster Silhouette -->
+    <path d="M 22 28 L 40 28 C 50 28 56 34 56 43 C 56 52 50 58 40 58 L 32 58 L 32 72 L 22 72 Z M 32 37 L 32 49 L 39 49 C 43 49 46 47 46 43 C 46 39 43 37 39 37 Z" fill="#ffffff" />
+  </g>
+
+  <!-- Arabic Title "بروستش" -->
+  <text x="245" y="85" font-family="'Cairo', 'Tajawal', sans-serif" font-size="44" font-weight="900" fill="#1c1917" text-anchor="middle">
+    بروستش
+  </text>
+
+  <!-- English Title "Prostsh" -->
+  <text x="245" y="124" font-family="'Cairo', 'Tajawal', sans-serif" font-size="30" font-weight="900" fill="#b91c1c" text-anchor="middle" letter-spacing="1">
+    Prostsh
+  </text>
+
+  <!-- Red Ribbon Slogan -->
+  <rect x="44" y="144" width="312" height="40" rx="10" fill="#b91c1c" />
+  <text x="200" y="170" font-family="'Cairo', 'Tajawal', sans-serif" font-size="18" font-weight="800" fill="#ffffff" text-anchor="middle">
+    بروستش في القرمشة ميهزرش
+  </text>
+
+  <!-- Address & Phone Footer -->
+  <text x="200" y="212" font-family="'Cairo', 'Tajawal', sans-serif" font-size="12" font-weight="700" fill="#57534e" text-anchor="middle">
+    فاقوس • ش أبو دهشان برج أبو عمرو • 01025235723
+  </text>
+</svg>

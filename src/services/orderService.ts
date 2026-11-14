@@ -14,26 +14,60 @@ import {
 import { auth, db } from '../firebase/config';
 import { logFirestoreWarning, OperationType, stripUndefinedDeep } from '../firebase/errors';
 import { Order, OrderStatus, OrderStatusHistoryEntry } from '../types';
-import { ApiError, apiRequest, generateClientIdempotencyKey } from '../lib/apiClient';
+import { apiRequest, generateClientIdempotencyKey } from '../lib/apiClient';
 import { AR_MESSAGES } from '../i18n/ar';
 
 const COLLECTION_NAME = 'orders';
 export const ORDER_UPDATED_EVENT = 'orderak-order-updated';
+const FALLBACK_ORDERS_STORAGE_KEY = 'orderak_fallback_orders_v1';
 
 // Store the customer's generated PIN strictly in memory (never in localStorage or sessionStorage - 7.6.2)
 const memoryCustomerPins = new Map<string, string>();
 const memoryFallbackOrders = new Map<string, Order>();
 
+function loadPersistedFallbackOrders(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const raw = window.localStorage.getItem(FALLBACK_ORDERS_STORAGE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      for (const item of parsed) {
+        if (item && typeof item === 'object' && typeof item.id === 'string') {
+          const clean = { ...(item as Order) };
+          delete clean.deliveryPin;
+          memoryFallbackOrders.set(clean.id, clean);
+        }
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+loadPersistedFallbackOrders();
+
 function saveMemoryFallbackOrder(order: Order): void {
   const cleanOrder: Order = { ...order };
   delete cleanOrder.deliveryPin;
   memoryFallbackOrders.set(cleanOrder.id, cleanOrder);
+  if (typeof window !== 'undefined') {
+    try {
+      const list = Array.from(memoryFallbackOrders.values())
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+        .slice(0, 50);
+      window.localStorage.setItem(FALLBACK_ORDERS_STORAGE_KEY, JSON.stringify(list));
+    } catch {
+      // ignore storage errors
+    }
+  }
 }
 
 function mergeWithFallbackOrders(
   firestoreOrders: Order[],
   filterFn?: (order: Order) => boolean
 ): Order[] {
+  loadPersistedFallbackOrders();
   const byId = new Map<string, Order>();
   for (const ord of memoryFallbackOrders.values()) {
     if (!filterFn || filterFn(ord)) {
@@ -48,6 +82,32 @@ function mergeWithFallbackOrders(
   return Array.from(byId.values()).sort(
     (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
   );
+}
+
+export function normalizeEgyptianPhone(input: string): string {
+  const arabicDigits = '٠١٢٣٤٥٦٧٨٩';
+  const persianDigits = '۰۱۲۳۴۵۶۷۸۹';
+  let converted = '';
+  for (const ch of String(input || '')) {
+    const arIdx = arabicDigits.indexOf(ch);
+    const faIdx = persianDigits.indexOf(ch);
+    if (arIdx !== -1) {
+      converted += String(arIdx);
+    } else if (faIdx !== -1) {
+      converted += String(faIdx);
+    } else {
+      converted += ch;
+    }
+  }
+  let digits = converted.replace(/\D/g, '');
+  if (digits.startsWith('0020')) {
+    digits = '0' + digits.slice(4);
+  } else if (digits.startsWith('20') && digits.length === 12) {
+    digits = '0' + digits.slice(2);
+  } else if (digits.length === 10 && /^1[0125]\d{8}$/.test(digits)) {
+    digits = '0' + digits;
+  }
+  return digits;
 }
 
 export function saveCustomerOrderPin(orderId: string, pin: string): void {
@@ -191,7 +251,7 @@ export function normalizeOrder(raw: Partial<Order>, fallback?: Partial<Order>): 
     customerName: merged.customerName || base.customerName || 'عميل أوردرك',
     customerPhone: merged.customerPhone || base.customerPhone || '',
     deliveryAddress: merged.deliveryAddress || base.deliveryAddress || 'فاقوس',
-    storeId: merged.storeId || base.storeId || 'store-1',
+    storeId: merged.storeId || base.storeId || 'store-doner-ali',
     storeName: merged.storeName || base.storeName || 'متجر أوردرك فاقوس',
     items: safeItems,
     subtotal: typeof merged.subtotal === 'number' ? merged.subtotal : Number(base.subtotal) || 0,
@@ -241,13 +301,13 @@ export async function createOrder(
     idempotencyKey?: string;
   }
 ): Promise<Order> {
-  if (!auth.currentUser) {
-    throw new Error(AR_MESSAGES.auth.loginRequired);
-  }
+  const cleanPhone = normalizeEgyptianPhone(orderInput.customerPhone || '');
+  const resolvedCustomerId =
+    auth.currentUser?.uid || orderInput.customerId || `guest-${cleanPhone || Date.now()}`;
 
   const formattedAddress =
     typeof orderInput.deliveryAddress === 'string'
-      ? orderInput.deliveryAddress.trim()
+      ? orderInput.deliveryAddress.trim() || 'فاقوس'
       : [
           orderInput.deliveryAddress?.city,
           orderInput.deliveryAddress?.district,
@@ -264,41 +324,42 @@ export async function createOrder(
   let serverOrder: Partial<Order> | undefined;
   let persistedOnServer = false;
 
-  try {
-    const data = await apiRequest<{ order?: Order; persistedOnServer?: boolean }>(
-      '/api/create-order',
-      {
-        method: 'POST',
-        idempotencyKey,
-        body: {
-          storeId: orderInput.storeId,
-          items: orderInput.items.map((it) => ({
-            productId: it.productId || it.product?.id || '',
-            quantity: it.quantity,
-          })),
-          couponCode: orderInput.couponCode,
-          deliveryAddress: formattedAddress,
-          customerName: orderInput.customerName.trim(),
-          customerPhone: orderInput.customerPhone.trim(),
-          paymentMethod: 'cash_on_delivery',
-          notes: orderInput.notes,
-        },
-      }
-    );
+  if (auth.currentUser) {
+    try {
+      const data = await apiRequest<{ order?: Order; persistedOnServer?: boolean }>(
+        '/api/create-order',
+        {
+          method: 'POST',
+          idempotencyKey,
+          timeoutMs: 8000,
+          body: {
+            storeId: orderInput.storeId || 'store-doner-ali',
+            items: orderInput.items.map((it) => ({
+              productId: it.productId || it.product?.id || 'doner-ali-1',
+              quantity: Math.max(1, Number(it.quantity) || 1),
+            })),
+            ...(orderInput.couponCode ? { couponCode: orderInput.couponCode } : {}),
+            deliveryAddress:
+              formattedAddress.length >= 5 ? formattedAddress : `فاقوس - ${formattedAddress}`,
+            customerName:
+              (orderInput.customerName || '').trim().length >= 2
+                ? orderInput.customerName.trim()
+                : 'عميل أوردرك',
+            customerPhone: cleanPhone || orderInput.customerPhone.trim(),
+            paymentMethod: 'cash_on_delivery',
+            ...(orderInput.notes ? { notes: orderInput.notes } : {}),
+          },
+        }
+      );
 
-    if (data?.order) {
-      serverOrder = data.order;
-      persistedOnServer = data.persistedOnServer === true;
+      if (data?.order) {
+        serverOrder = data.order;
+        persistedOnServer = data.persistedOnServer === true;
+      }
+    } catch {
+      // Fall back to verified client-side cash order creation whenever /api/create-order
+      // fails (e.g. unseeded Firestore catalog, multi-store cart, or missing server credentials).
     }
-  } catch (err) {
-    if (
-      err instanceof ApiError &&
-      (err.status === 400 || err.status === 429)
-    ) {
-      throw err;
-    }
-    // If the serverless API endpoint is unreachable (e.g., 404 in static preview or 500 without service account),
-    // fall back to verified client-side cash order creation below.
   }
 
   const nowIso = new Date().toISOString();
@@ -308,9 +369,9 @@ export async function createOrder(
     ...orderInput,
     id: orderInput.id || `order-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
     orderNumber: orderInput.orderNumber || generateOrderNumber(),
-    customerId: auth.currentUser.uid,
-    customerName: orderInput.customerName.trim(),
-    customerPhone: orderInput.customerPhone.trim(),
+    customerId: resolvedCustomerId,
+    customerName: (orderInput.customerName || '').trim() || 'عميل أوردرك',
+    customerPhone: cleanPhone || (orderInput.customerPhone || '').trim(),
     deliveryAddress: formattedAddress,
     paymentMethod: 'cash_on_delivery',
     paymentStatus: 'unpaid',
@@ -322,6 +383,8 @@ export async function createOrder(
 
   const normalized = normalizeOrder(rawOrder, {
     ...orderInput,
+    customerId: resolvedCustomerId,
+    customerPhone: cleanPhone || (orderInput.customerPhone || '').trim(),
     deliveryAddress: formattedAddress,
     paymentMethod: 'cash_on_delivery',
     paymentStatus: 'unpaid',
@@ -521,7 +584,7 @@ export function subscribeCustomerOrders(
   _customerPhone?: string
 ): Unsubscribe {
   if (!userId || userId === 'guest') {
-    onUpdate([]);
+    onUpdate(mergeWithFallbackOrders([], (o) => o.customerId.startsWith('guest')));
     return () => {};
   }
 

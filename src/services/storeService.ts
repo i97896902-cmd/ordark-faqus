@@ -16,9 +16,37 @@ import { INITIAL_STORES } from '../data/initialData';
 
 const COLLECTION_NAME = 'stores';
 
+const LEGACY_DEMO_STORE_IDS = new Set(['store-1', 'store-2', 'store-3', 'store-4']);
+const LEGACY_DEMO_STORE_NAMES = new Set([
+  'مشويات الشرقاوي فاقوس',
+  'شاورما وبيتزا السلطان',
+  'ماركت خير بلدنا فاقوس',
+  'حلواني ومخبوزات قصر الشام',
+]);
+
+function isLegacyDemoStore(store: Partial<Store>): boolean {
+  if (store.id && LEGACY_DEMO_STORE_IDS.has(store.id)) return true;
+  if (store.name && LEGACY_DEMO_STORE_NAMES.has(store.name.trim())) return true;
+  if (store.arabicName && LEGACY_DEMO_STORE_NAMES.has(store.arabicName.trim())) return true;
+  return false;
+}
+
+const SEEDED_STORE_MAP = new Map<string, Store>(INITIAL_STORES.map((s) => [s.id, s]));
+
 function normalizeStoreText(store: Store): Store {
+  const seeded = SEEDED_STORE_MAP.get(store.id);
+  const hasCustomLogo =
+    Boolean(store.logo) && (store.logo.startsWith('http') || store.logo.startsWith('data:'));
+  const hasCustomCover =
+    Boolean(store.coverImage) &&
+    (store.coverImage.startsWith('http') || store.coverImage.startsWith('data:'));
+  const logo = seeded && !hasCustomLogo ? seeded.logo : store.logo;
+  const coverImage = seeded && !hasCustomCover ? seeded.coverImage : store.coverImage;
+
   return {
     ...store,
+    logo,
+    coverImage,
     address: store.address
       ? store.address
           .replace('ب كافيه 9A', 'بجوار كافيه 9A')
@@ -34,36 +62,47 @@ export function getInstantStores(): Store[] {
 }
 
 export function saveLocalStores(stores: Store[]): void {
-  memoryStores = stores.map(normalizeStoreText);
+  memoryStores = stores.filter((s) => !isLegacyDemoStore(s)).map(normalizeStoreText);
 }
 
 export async function getStores(): Promise<Store[]> {
   try {
     const snap = await Promise.race([
-      getDocs(query(collection(db, COLLECTION_NAME), limit(50))),
+      getDocs(query(collection(db, COLLECTION_NAME), limit(100))),
       new Promise<never>((_, reject) =>
         setTimeout(() => reject(new Error('Firestore stores fetch timeout')), 3000)
       ),
     ]);
     const stores: Store[] = [];
     snap.forEach((d) => {
-      stores.push(normalizeStoreText({ id: d.id, ...d.data() } as Store));
+      const raw = { id: d.id, ...d.data() } as Store;
+      if (isLegacyDemoStore(raw)) {
+        deleteDoc(doc(db, COLLECTION_NAME, d.id)).catch(() => {});
+        return;
+      }
+      const candidate = normalizeStoreText(raw);
+      if (candidate.logo !== raw.logo || candidate.coverImage !== raw.coverImage) {
+        setDoc(
+          doc(db, COLLECTION_NAME, d.id),
+          { logo: candidate.logo, coverImage: candidate.coverImage },
+          { merge: true }
+        ).catch(() => {});
+      }
+      stores.push(candidate);
     });
+
+    const existingIds = new Set(stores.map((s) => s.id));
+    for (const initStore of INITIAL_STORES) {
+      if (!existingIds.has(initStore.id)) {
+        stores.push(initStore);
+        setDoc(doc(db, COLLECTION_NAME, initStore.id), stripUndefinedDeep(initStore), {
+          merge: true,
+        }).catch(() => {});
+      }
+    }
 
     if (stores.length === 0) {
       return getInstantStores();
-    }
-
-    if (stores.length < INITIAL_STORES.length) {
-      const existingIds = new Set(stores.map((s) => s.id));
-      for (const initStore of INITIAL_STORES) {
-        if (!existingIds.has(initStore.id)) {
-          stores.push(initStore);
-          setDoc(doc(db, COLLECTION_NAME, initStore.id), stripUndefinedDeep(initStore), {
-            merge: true,
-          }).catch(() => {});
-        }
-      }
     }
 
     saveLocalStores(stores);
@@ -74,11 +113,14 @@ export async function getStores(): Promise<Store[]> {
 }
 
 export async function getStoreById(storeId: string): Promise<Store | null> {
+  if (LEGACY_DEMO_STORE_IDS.has(storeId)) return null;
   try {
     const docRef = doc(db, COLLECTION_NAME, storeId);
     const snap = await getDoc(docRef);
     if (snap.exists()) {
-      return { id: snap.id, ...snap.data() } as Store;
+      const store = normalizeStoreText({ id: snap.id, ...snap.data() } as Store);
+      if (isLegacyDemoStore(store)) return null;
+      return store;
     }
     return getInstantStores().find((s) => s.id === storeId) || null;
   } catch {

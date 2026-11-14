@@ -27,7 +27,21 @@ export const createOrderBodySchema = z
     items: z
       .array(orderItemRequestSchema)
       .min(1)
-      .max(ORDER_LIMITS.MAX_ITEMS_PER_ORDER),
+      .max(ORDER_LIMITS.MAX_ITEMS_PER_ORDER)
+      .superRefine((items, ctx) => {
+        const totalsByProduct = new Map<string, number>();
+        for (const item of items) {
+          const nextQty = (totalsByProduct.get(item.productId) || 0) + item.quantity;
+          totalsByProduct.set(item.productId, nextQty);
+          if (nextQty > ORDER_LIMITS.MAX_QUANTITY_PER_ITEM) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              message: `إجمالي الكمية المطلوبة للصنف الواحد لا يمكن أن يتجاوز ${ORDER_LIMITS.MAX_QUANTITY_PER_ITEM}`,
+            });
+            break;
+          }
+        }
+      }),
     couponCode: z
       .string()
       .transform((val) => sanitizeUserText(val, 32).toUpperCase())
@@ -65,7 +79,13 @@ export const walletActionBodySchema = z
   .object({
     action: z.enum(['grant_welcome', 'cashback', 'topup']),
     orderId: sanitizedString(1, 80).optional(),
-    amount: z.number().positive().max(5000).optional(),
+    amount: z
+      .number()
+      .finite()
+      .min(1)
+      .max(5000)
+      .refine((val) => Math.abs(Math.round(val * 100) - val * 100) < 1e-6)
+      .optional(),
     targetUserId: sanitizedString(1, 80).optional(),
     description: z
       .string()

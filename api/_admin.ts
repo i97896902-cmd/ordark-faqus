@@ -320,6 +320,10 @@ function getPinHmacSecret(): string {
   if (secret && secret.trim().length >= 16) {
     return secret.trim();
   }
+  const saKey = process.env.FIREBASE_SERVICE_ACCOUNT_KEY;
+  if (saKey && saKey.trim().length >= 32) {
+    return crypto.createHash('sha256').update(`orderak-pin-pepper:${saKey.trim()}`).digest('hex');
+  }
   if (process.env.NODE_ENV === 'production') {
     logStructured('WARN', 'MISSING_PIN_HMAC_SECRET', { env: 'production' });
   }
@@ -328,10 +332,11 @@ function getPinHmacSecret(): string {
 
 export function hashDeliveryPin(pin: string, salt = ''): string {
   const secret = getPinHmacSecret();
+  const normalizedPin = String(pin).trim();
+  const normalizedSalt = `${String(salt).trim()}:${secret}`;
   return crypto
-    .createHmac('sha256', secret)
-    .update(`${salt}:${pin.trim()}`)
-    .digest('hex');
+    .scryptSync(normalizedPin, normalizedSalt, 32, { N: 16384, r: 8, p: 1 })
+    .toString('hex');
 }
 
 export function verifyDeliveryPinHash(

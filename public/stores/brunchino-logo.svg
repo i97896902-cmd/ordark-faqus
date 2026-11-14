@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
+  <defs>
+    <linearGradient id="crimson" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#991b1b"/>
+      <stop offset="100%" stop-color="#450a0a"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="400" rx="80" fill="url(#crimson)"/>
+  <rect x="28" y="28" width="344" height="344" rx="64" fill="none" stroke="#fbbf24" stroke-width="5" opacity="0.6"/>
+  <text x="200" y="175" text-anchor="middle" font-family="Georgia, serif" font-weight="900" font-size="46" fill="#ffffff" letter-spacing="1">BRUNCHino</text>
+  <text x="200" y="215" text-anchor="middle" font-family="Arial, sans-serif" font-weight="700" font-size="22" fill="#fbbf24" letter-spacing="6">BROAST</text>
+  <text x="200" y="285" text-anchor="middle" font-family="Cairo, Tajawal, sans-serif" font-weight="900" font-size="52" fill="#ffffff">برانشينو</text>
+</svg>

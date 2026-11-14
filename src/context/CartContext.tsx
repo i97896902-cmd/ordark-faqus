@@ -1,6 +1,10 @@
 import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
-import { Product, CartItem, Store, Offer } from '../types';
+import { Product, CartItem, Store, Offer, PlatformSettings } from '../types';
 import { validateCoupon, getOffers, getInstantOffers } from '../services/offerService';
+import {
+  getPlatformSettings,
+  PLATFORM_SETTINGS_UPDATED_EVENT,
+} from '../services/adminService';
 
 export interface AddToCartPayload {
   product: Product;
@@ -96,6 +100,28 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isCartDrawerOpen, setIsCartDrawerOpen] = useState(false);
   const [availableOffers, setAvailableOffers] = useState<Offer[]>(() => getInstantOffers());
   const [multiStoreNotification, setMultiStoreNotification] = useState<string | null>(null);
+  const [deliveryBaseFee, setDeliveryBaseFee] = useState<number | undefined>();
+
+  useEffect(() => {
+    const applySettings = (settings: PlatformSettings) => {
+      const fee = Number(settings.deliveryBaseFee);
+      setDeliveryBaseFee(
+        settings.deliveryBaseFee !== undefined &&
+          settings.deliveryBaseFee !== null &&
+          Number.isFinite(fee) &&
+          fee >= 0
+          ? fee
+          : undefined
+      );
+    };
+
+    getPlatformSettings().then(applySettings).catch(() => {});
+    const handleSettingsUpdate = (event: Event) => {
+      applySettings((event as CustomEvent<PlatformSettings>).detail);
+    };
+    window.addEventListener(PLATFORM_SETTINGS_UPDATED_EVENT, handleSettingsUpdate);
+    return () => window.removeEventListener(PLATFORM_SETTINGS_UPDATED_EVENT, handleSettingsUpdate);
+  }, []);
 
   // Group items by store to get distinct stores in cart
   const storesInCart: CartStoreSummary[] = useMemo(() => {
@@ -159,7 +185,8 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const addToCart = (payload: AddToCartPayload): boolean => {
-    const { product, store, quantity, selectedOptions = [], customerNotes } = payload;
+    const { product, store, selectedOptions = [], customerNotes } = payload;
+    const safeQty = Math.max(1, Math.min(50, Math.floor(Number(payload.quantity) || 1)));
 
     // Check if adding from a second or new store
     const isAddingFromNewStore =
@@ -174,9 +201,9 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     // Calculate options total
-    const optionsCost = selectedOptions.reduce((acc, opt) => acc + opt.price, 0);
-    const unitPrice = product.price + optionsCost;
-    const totalPrice = unitPrice * quantity;
+    const optionsCost = selectedOptions.reduce((acc, opt) => acc + (Number(opt.price) || 0), 0);
+    const unitPrice = Math.max(0, (Number(product.price) || 0) + optionsCost);
+    const totalPrice = unitPrice * safeQty;
 
     // Generate unique ID based on options and store
     const optionsHash = selectedOptions.map((o) => `${o.groupName}:${o.itemName}`).sort().join('|');
@@ -187,7 +214,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const existingItem = existingIdx > -1 ? prev[existingIdx] : undefined;
       if (existingIdx > -1 && existingItem) {
         const copy = [...prev];
-        const newQty = existingItem.quantity + quantity;
+        const newQty = Math.min(50, existingItem.quantity + safeQty);
         copy[existingIdx] = {
           ...existingItem,
           quantity: newQty,
@@ -208,7 +235,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
             minOrder: store.minOrder ?? 30,
             logo: store.logo,
           },
-          quantity,
+          quantity: safeQty,
           selectedOptions,
           customerNotes,
           unitPrice,
@@ -221,17 +248,19 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const updateQuantity = (cartItemId: string, newQuantity: number) => {
-    if (newQuantity <= 0) {
+    const cleanQty = Math.floor(Number(newQuantity) || 0);
+    if (cleanQty <= 0) {
       removeFromCart(cartItemId);
       return;
     }
+    const clampedQty = Math.min(50, cleanQty);
     setItems((prev) =>
       prev.map((item) =>
         item.id === cartItemId
           ? {
               ...item,
-              quantity: newQuantity,
-              totalPrice: item.unitPrice * newQuantity,
+              quantity: clampedQty,
+              totalPrice: item.unitPrice * clampedQty,
             }
           : item
       )
@@ -261,12 +290,12 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // - Multiple stores: Base highest delivery fee + 10 EGP per additional store!
   const deliveryFee = useMemo(() => {
     if (storesInCart.length === 0) return 0;
-    if (storesInCart.length === 1) return storesInCart[0]?.deliveryFee ?? 0;
+    if (storesInCart.length === 1) return deliveryBaseFee ?? storesInCart[0]?.deliveryFee ?? 0;
 
-    const maxBaseFee = Math.max(...storesInCart.map((s) => s.deliveryFee));
+    const maxBaseFee = deliveryBaseFee ?? Math.max(...storesInCart.map((s) => s.deliveryFee));
     const extraStoresCount = storesInCart.length - 1;
     return maxBaseFee + extraStoresCount * 10;
-  }, [storesInCart]);
+  }, [storesInCart, deliveryBaseFee]);
 
   // Calculate discount if coupon applied
   let discountAmount = 0;

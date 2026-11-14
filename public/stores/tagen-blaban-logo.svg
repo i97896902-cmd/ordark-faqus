@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0284c7"/>
+      <stop offset="100%" stop-color="#1e3a8a"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="400" rx="80" fill="url(#bg)"/>
+  <circle cx="200" cy="200" r="165" fill="none" stroke="#ffffff" stroke-width="6" stroke-dasharray="14 10" opacity="0.5"/>
+  <path d="M90 120 Q200 70 310 120 L290 290 Q200 330 110 290 Z" fill="#172554" stroke="#38bdf8" stroke-width="6"/>
+  <text x="200" y="195" text-anchor="middle" font-family="Cairo, Tajawal, sans-serif" font-weight="900" font-size="64" fill="#ffffff">طاجن</text>
+  <text x="200" y="260" text-anchor="middle" font-family="Cairo, Tajawal, sans-serif" font-weight="900" font-size="60" fill="#38bdf8">بلبن</text>
+  <text x="200" y="315" text-anchor="middle" font-family="Cairo, Tajawal, sans-serif" font-weight="700" font-size="24" fill="#a3e635">من خير الطبيعة</text>
+</svg>
