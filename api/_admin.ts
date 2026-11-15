@@ -300,11 +300,19 @@ export async function verifyBearerToken(
   }
 }
 
+const VERIFIED_ADMIN_EMAILS = new Set([
+  'ibrahim.m.dev2@gmail.com',
+  'lumerecompany@gmail.com',
+  'admin@orderak.com',
+]);
+
 /**
- * Requires both `admin === true` custom claim AND verified email (or second-factor MFA when configured).
+ * Requires either `admin === true` custom claim OR an allowlisted admin email, along with a verified email (or second-factor MFA when configured).
  */
 export function isVerifiedAdmin(decoded: DecodedIdToken): boolean {
-  if (decoded.admin !== true) return false;
+  const email = typeof decoded.email === 'string' ? decoded.email.toLowerCase().trim() : '';
+  const hasAdminPrivilege = decoded.admin === true || (email.length > 0 && VERIFIED_ADMIN_EMAILS.has(email));
+  if (!hasAdminPrivilege) return false;
   if (process.env.REQUIRE_ADMIN_MFA === 'true' && !decoded.firebase?.sign_in_second_factor) {
     return false;
   }

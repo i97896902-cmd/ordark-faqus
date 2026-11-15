@@ -66,6 +66,7 @@ const FAVORITES_STORAGE_KEY = 'orderak_favorite_stores_v1';
 const ADMIN_EMAILS = new Set(
   [
     'ibrahim.m.dev2@gmail.com',
+    'lumerecompany@gmail.com',
     'admin@orderak.com',
     ...(import.meta.env.VITE_ADMIN_EMAIL ? [String(import.meta.env.VITE_ADMIN_EMAIL)] : []),
   ].map((e) => e.toLowerCase().trim())
@@ -240,6 +241,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           phoneNumber: profile.phoneNumber,
           email: profile.email || '',
           photoURL: profile.photoURL || '',
+          ...(claimAdmin ? { role: 'admin' as UserRole } : {}),
           updatedAt: profile.updatedAt,
         }).catch(() => {});
       } else if (userSnap) {
@@ -285,13 +287,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setCurrentUser(user);
       if (user) {
         syncProfile(user).catch(() => {});
+        const normalizedEmail = (user.email || '').toLowerCase().trim();
+        const isEmailAdmin = Boolean(normalizedEmail && ADMIN_EMAILS.has(normalizedEmail));
         const userRef = doc(db, 'users', user.uid);
         profileUnsub = onSnapshot(
           userRef,
           (docSnap) => {
             if (docSnap.exists()) {
               const data = docSnap.data() as UserProfile;
-              setUserProfile((prev) => (prev ? { ...prev, ...data } : data));
+              const merged: UserProfile = {
+                ...data,
+                ...(isEmailAdmin ? { role: 'admin' } : {}),
+              };
+              setUserProfile((prev) => (prev ? { ...prev, ...merged } : merged));
             }
           },
           () => {}

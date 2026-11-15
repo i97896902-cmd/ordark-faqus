@@ -197,7 +197,12 @@ function createRulesBackedEnv(rulesText: string): UnifiedTestEnv {
     const { collection, docId, op, uid, token, existingData = {}, newData = {} } = params;
     const isSignedIn = uid !== null && uid.length > 0;
     const isOwner = (targetUid: string) => isSignedIn && uid === targetUid;
-    const isAdmin = isSignedIn && token.admin === true;
+    const isAdmin =
+      isSignedIn &&
+      (token.admin === true ||
+        token.email === 'ibrahim.m.dev2@gmail.com' ||
+        token.email === 'lumerecompany@gmail.com' ||
+        token.email === 'admin@orderak.com');
     const isCourierLeader =
       isSignedIn && (token.role === 'courier_leader' || (token as Record<string, unknown>).courierLeader === true);
     const isCourier =
