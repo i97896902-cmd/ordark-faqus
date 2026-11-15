@@ -805,6 +805,50 @@ export function subscribeCustomerOrders(
   );
 }
 
+export function subscribeCourierOrders(
+  courierId: string,
+  canViewAll: boolean,
+  onUpdate: (orders: Order[]) => void
+): Unsubscribe {
+  if (canViewAll) {
+    return subscribeAllOrders((allOrders) => {
+      onUpdate(allOrders);
+    });
+  }
+
+  if (!courierId) {
+    onUpdate([]);
+    return () => {};
+  }
+
+  const initialLocal = mergeWithFallbackOrders([], (o) => o.courierId === courierId);
+  if (initialLocal.length > 0) {
+    onUpdate(initialLocal);
+  }
+
+  const q = query(
+    collection(db, COLLECTION_NAME),
+    where('courierId', '==', courierId),
+    limit(100)
+  );
+
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const list = snapshot.docs.map((d) => {
+        const norm = normalizeOrder({ id: d.id, ...(d.data() as Partial<Order>) });
+        saveMemoryFallbackOrder(norm);
+        return norm;
+      });
+      onUpdate(mergeWithFallbackOrders(list, (o) => o.courierId === courierId));
+    },
+    (error) => {
+      logFirestoreWarning(error, OperationType.LIST, COLLECTION_NAME);
+      onUpdate(mergeWithFallbackOrders([], (o) => o.courierId === courierId));
+    }
+  );
+}
+
 export async function refreshAllOrdersNow(): Promise<Order[]> {
   try {
     const q = query(collection(db, COLLECTION_NAME), limit(100));

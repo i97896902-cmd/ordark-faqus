@@ -15,7 +15,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   onOpenAuth,
 }) => {
   const { totalItemsCount, setIsCartDrawerOpen } = useCart();
-  const { userProfile, matchedCourier } = useAuth();
+  const { userProfile, isCourier, matchedCourier } = useAuth();
 
   const navItems = [
     {
@@ -47,7 +47,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
       onClick: () => onNavigate('custom_order'),
       active: currentPage === 'custom_order',
     },
-    ...(matchedCourier
+    ...(isCourier || matchedCourier
       ? [
           {
             id: 'courier_portal',

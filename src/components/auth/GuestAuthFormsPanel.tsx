@@ -36,7 +36,7 @@ export const GuestAuthFormsPanel: React.FC<GuestAuthFormsPanelProps> = ({ ctrl }
         <span>المتابعة بحساب Google</span>
       </button>
 
-      <div className="grid grid-cols-2 gap-2 p-1 bg-white border border-sand rounded-[8px]">
+      <div className="grid grid-cols-1 gap-2 p-1 bg-white border border-sand rounded-[8px]">
         <button
           type="button"
           onClick={() => {
@@ -50,20 +50,6 @@ export const GuestAuthFormsPanel: React.FC<GuestAuthFormsPanelProps> = ({ ctrl }
           }`}
         >
           البريد الإلكتروني
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            ctrl.setAuthTab('phone');
-            ctrl.setErrorMsg(null);
-          }}
-          className={`min-h-[44px] rounded-[8px] text-[13px] font-semibold transition-colors ${
-            ctrl.authTab === 'phone'
-              ? 'bg-brand text-white'
-              : 'text-ink-muted hover:text-ink'
-          }`}
-        >
-          رسالة نصية للموبايل (OTP)
         </button>
       </div>
 

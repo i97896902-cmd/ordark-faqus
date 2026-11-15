@@ -225,6 +225,25 @@ function createRulesBackedEnv(rulesText: string): UnifiedTestEnv {
       return diff;
     };
 
+    const isClaimingOwnCourierDoc = (data: Record<string, unknown>): boolean => {
+      if (
+        !isSignedIn ||
+        typeof token.email !== 'string' ||
+        typeof data.courierId !== 'string' ||
+        data.courierId.length < 1 ||
+        data.courierId.length > 120
+      ) {
+        return false;
+      }
+      const courierDoc = store.get(keyOf('couriers', data.courierId));
+      if (!courierDoc) return false;
+      return (
+        courierDoc.email === token.email.toLowerCase() &&
+        (data.role === 'courier' ||
+          (data.role === 'courier_leader' && courierDoc.isLeader === true))
+      );
+    };
+
     switch (collection) {
       case 'users': {
         if (op === 'read') return isOwner(docId) || isAdmin;
@@ -232,11 +251,11 @@ function createRulesBackedEnv(rulesText: string): UnifiedTestEnv {
           return (
             isOwner(docId) &&
             newData.uid === docId &&
-            (!('role' in newData) || newData.role === 'customer') &&
             (!('walletBalance' in newData) || newData.walletBalance === 0) &&
-            !('courierId' in newData) &&
             !('strikes' in newData) &&
-            isValidUserFields(newData)
+            isValidUserFields(newData) &&
+            (((!('role' in newData) || newData.role === 'customer') && !('courierId' in newData)) ||
+              isClaimingOwnCourierDoc(newData))
           );
         }
         if (op === 'update') {
@@ -244,7 +263,11 @@ function createRulesBackedEnv(rulesText: string): UnifiedTestEnv {
           if (isAdmin) return true;
           if (!isOwner(docId)) return false;
           const diff = affectedKeys();
-          return !diff.some((k) => ['role', 'walletBalance', 'courierId', 'strikes'].includes(k));
+          return (
+            !diff.some((k) => ['role', 'walletBalance', 'courierId', 'strikes'].includes(k)) ||
+            (!diff.some((k) => ['walletBalance', 'strikes'].includes(k)) &&
+              isClaimingOwnCourierDoc(newData))
+          );
         }
         if (op === 'delete') return isAdmin;
         return false;
@@ -336,11 +359,17 @@ function createRulesBackedEnv(rulesText: string): UnifiedTestEnv {
       }
 
       case 'couriers': {
+        const isOwnCourierEmail =
+          isSignedIn &&
+          typeof token.email === 'string' &&
+          typeof existingData.email === 'string' &&
+          existingData.email === token.email.toLowerCase();
         if (op === 'read') {
           return (
             isAdmin ||
             isCourierLeader ||
-            (isCourier && (uid === docId || token.courierId === docId))
+            (isCourier && (uid === docId || token.courierId === docId)) ||
+            isOwnCourierEmail
           );
         }
         if (op === 'create') return isAdmin && isValidCourierLocationFields(newData);
@@ -350,8 +379,7 @@ function createRulesBackedEnv(rulesText: string): UnifiedTestEnv {
           if (isAdmin) return true;
           const diff = affectedKeys();
           return (
-            isCourier &&
-            (uid === docId || token.courierId === docId) &&
+            ((isCourier && (uid === docId || token.courierId === docId)) || isOwnCourierEmail) &&
             diff.length > 0 &&
             diff.every((k) =>
               [
@@ -365,6 +393,11 @@ function createRulesBackedEnv(rulesText: string): UnifiedTestEnv {
                 'isOnline',
                 'lastLocationUpdate',
                 'updatedAt',
+                'name',
+                'phone',
+                'status',
+                'activeOrderId',
+                'activeOrderNumber',
               ].includes(k)
             )
           );
@@ -1001,4 +1034,50 @@ describe('Firestore Security Rules (@firebase/rules-unit-testing)', () => {
       })
     );
   });
+
+  it('12. allows a courier added by email to claim role="courier" and courierId on /users/{uid} and prevents other users from claiming it', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await db.setDoc(db.doc('couriers', 'courier-captain1'), {
+        id: 'courier-captain1',
+        name: 'كابتن أحمد',
+        email: 'captain1@gmail.com',
+        isLeader: false,
+        status: 'available',
+        latitude: 30.7289,
+        longitude: 31.7975,
+      });
+    });
+
+    const captainDb = testEnv
+      .authenticatedContext('uid-captain1', { email: 'captain1@gmail.com' })
+      .firestore();
+
+    await assertSucceeds(
+      captainDb.setDoc(captainDb.doc('users', 'uid-captain1'), {
+        uid: 'uid-captain1',
+        displayName: 'كابتن أحمد',
+        email: 'captain1@gmail.com',
+        role: 'courier',
+        courierId: 'courier-captain1',
+        walletBalance: 0,
+      })
+    );
+
+    const imposterDb = testEnv
+      .authenticatedContext('uid-imposter', { email: 'other@gmail.com' })
+      .firestore();
+
+    await assertFails(
+      imposterDb.setDoc(imposterDb.doc('users', 'uid-imposter'), {
+        uid: 'uid-imposter',
+        displayName: 'Imposter',
+        email: 'other@gmail.com',
+        role: 'courier',
+        courierId: 'courier-captain1',
+        walletBalance: 0,
+      })
+    );
+  });
 });
+

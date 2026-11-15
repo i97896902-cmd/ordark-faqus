@@ -41,7 +41,7 @@ vi.mock('../../api/_admin', async () => {
 });
 
 describe('QA Suite 1: Catalog, Menus & Extracted Logo Assets Integrity', () => {
-  it('contains the 13 existing Faqous stores, the 5 requested stores, and zero legacy demo stores', () => {
+  it('contains the 13 existing Faqous stores, the 6 requested stores, and zero legacy demo stores', () => {
     const storeIds = INITIAL_STORES.map((s) => s.id);
     expect(storeIds).toEqual([
       'store-doner-ali',
@@ -62,6 +62,7 @@ describe('QA Suite 1: Catalog, Menus & Extracted Logo Assets Integrity', () => {
       'store-triple',
       'store-the-godfather',
       'store-al-khedewy',
+      'store-iy',
     ]);
     for (const legacyId of ['store-1', 'store-2', 'store-3', 'store-4']) {
       expect(storeIds).not.toContain(legacyId);
@@ -88,8 +89,8 @@ describe('QA Suite 1: Catalog, Menus & Extracted Logo Assets Integrity', () => {
     }
   });
 
-  it('validates all 1760 menu items across 18 stores have valid prices, categories, and storeIds', () => {
-    expect(INITIAL_PRODUCTS.length).toBe(1760);
+  it('validates all 1895 menu items across 19 stores have valid prices, categories, and storeIds', () => {
+    expect(INITIAL_PRODUCTS.length).toBe(1895);
     const validStoreIds = new Set(INITIAL_STORES.map((s) => s.id));
     const seenProductIds = new Set<string>();
 

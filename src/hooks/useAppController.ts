@@ -16,7 +16,7 @@ import {
 } from '../components/CustomerOrderNotificationCenter';
 
 export function useAppController() {
-  const { userProfile, matchedCourier, isAdmin } = useAuth();
+  const { userProfile, matchedCourier, isAdmin, isCourier } = useAuth();
 
   const [stores, setStores] = useState<Store[]>(() => getInstantStores());
   const [offers, setOffers] = useState<Offer[]>(() => getInstantOffers());
@@ -216,15 +216,18 @@ export function useAppController() {
   }, [userProfile?.uid, userProfile?.phoneNumber]);
 
   useEffect(() => {
-    if (matchedCourier && lastRedirectedCourierIdRef.current !== matchedCourier.id) {
-      lastRedirectedCourierIdRef.current = matchedCourier.id;
-      setSelectedCourierId(matchedCourier.id);
+    const courierKey = matchedCourier?.id || (isCourier ? userProfile?.courierId || userProfile?.uid || 'courier' : null);
+    if (courierKey && lastRedirectedCourierIdRef.current !== courierKey) {
+      lastRedirectedCourierIdRef.current = courierKey;
+      if (matchedCourier?.id || userProfile?.courierId) {
+        setSelectedCourierId(matchedCourier?.id || userProfile?.courierId || null);
+      }
       setCurrentPage('courier_portal');
       window.scrollTo({ top: 0, behavior: 'smooth' });
-    } else if (!matchedCourier) {
+    } else if (!courierKey) {
       lastRedirectedCourierIdRef.current = null;
     }
-  }, [matchedCourier?.id]);
+  }, [matchedCourier?.id, isCourier, userProfile?.courierId, userProfile?.uid]);
 
   const fetchAppCatalog = async () => {
     try {

@@ -1,20 +1,25 @@
 import {
   collection,
   doc,
+  getDoc,
+  getDocs,
   setDoc,
   updateDoc,
   deleteDoc,
   onSnapshot,
   query,
+  where,
   limit,
   Unsubscribe,
 } from 'firebase/firestore';
-import { db } from '../firebase/config';
+import { onAuthStateChanged } from 'firebase/auth';
+import { auth, db } from '../firebase/config';
 import { logFirestoreWarning, OperationType, stripUndefinedDeep } from '../firebase/errors';
 import { DeliveryCourier, CourierStatus, Order } from '../types';
 import { normalizeOrder, verifyOrderDeliveryPin } from './orderService';
 
 const COLLECTION_NAME = 'couriers';
+const COURIERS_REGISTRY_DOC = 'couriers_registry';
 const COURIERS_STORAGE_KEY = 'orderak_couriers_v2';
 const DELETED_COURIER_IDS_KEY = 'orderak_deleted_courier_ids_v1';
 
@@ -165,6 +170,84 @@ function notifyCourierListeners(): void {
   });
 }
 
+function mergeCouriersIntoState(incomingList: DeliveryCourier[]): void {
+  const byId = new Map<string, DeliveryCourier>();
+  const byEmail = new Map<string, string>();
+
+  latestCouriersState.forEach((localCourier) => {
+    if (!localCourier?.id || deletedCourierIds.has(localCourier.id)) return;
+    byId.set(localCourier.id, localCourier);
+    const em = localCourier.email?.toLowerCase().trim();
+    if (em) byEmail.set(em, localCourier.id);
+  });
+
+  incomingList.forEach((remoteCourier) => {
+    if (
+      !remoteCourier?.id ||
+      LEGACY_DEMO_COURIER_IDS.has(remoteCourier.id) ||
+      deletedCourierIds.has(remoteCourier.id)
+    ) {
+      return;
+    }
+    const em = remoteCourier.email?.toLowerCase().trim();
+    const existingIdForEmail = em ? byEmail.get(em) : undefined;
+    if (existingIdForEmail && existingIdForEmail !== remoteCourier.id) {
+      byId.delete(existingIdForEmail);
+    }
+    const prev = byId.get(remoteCourier.id);
+    byId.set(remoteCourier.id, prev ? { ...prev, ...remoteCourier, id: remoteCourier.id } : remoteCourier);
+    if (em) byEmail.set(em, remoteCourier.id);
+  });
+
+  latestCouriersState = Array.from(byId.values());
+  notifyCourierListeners();
+}
+
+/**
+ * Syncs non-GPS courier identity directory to settings/couriers_registry
+ * so that any courier logging in on a new device immediately recognizes their email and role,
+ * while live GPS coordinates remain strictly isolated in `couriers/{id}` (readable only by Admin & Leader).
+ */
+async function syncCouriersRegistryToSettings(list: DeliveryCourier[]): Promise<void> {
+  try {
+    const sanitizedRoster = list
+      .filter((c) => c && c.id && !deletedCourierIds.has(c.id))
+      .map((c) =>
+        stripUndefinedDeep({
+          id: c.id,
+          code: c.code,
+          name: c.name,
+          phone: c.phone,
+          email: c.email ? c.email.toLowerCase().trim() : '',
+          isLeader: Boolean(c.isLeader),
+          vehicleType: c.vehicleType || 'motorcycle',
+          vehicleDescription: c.vehicleDescription || 'موتوسيكل توصيل',
+          plateNumber: c.plateNumber || 'ش ر ق 1111',
+          status: c.status || 'available',
+          currentZone: c.currentZone || FAQOUS_ZONES[0]?.name || 'شارع الدروس - ميدان التحرير',
+          latitude: FAQOUS_ZONES[0]?.latitude || 30.7328,
+          longitude: FAQOUS_ZONES[0]?.longitude || 31.7981,
+          completedDeliveriesCount: c.completedDeliveriesCount || 0,
+          totalEarnings: c.totalEarnings || 0,
+          rating: c.rating || 5.0,
+          createdAt: c.createdAt || new Date().toISOString(),
+        })
+      );
+
+    await setDoc(
+      doc(db, 'settings', COURIERS_REGISTRY_DOC),
+      {
+        couriers: sanitizedRoster,
+        deletedIds: Array.from(deletedCourierIds),
+        updatedAt: new Date().toISOString(),
+      },
+      { merge: true }
+    );
+  } catch {
+    // Only Admin can write to settings/couriers_registry; ignore if called by non-admin
+  }
+}
+
 export function findCourierByEmail(
   email?: string | null,
   couriersList?: DeliveryCourier[]
@@ -177,6 +260,68 @@ export function findCourierByEmail(
   return (
     source.find((c) => c.email && c.email.toLowerCase().trim() === cleanEmail) || null
   );
+}
+
+/**
+ * Queries Firestore directly for a courier matching `email` so that when a courier logs in
+ * on a new phone/browser (where localStorage is empty), their courier profile is found immediately.
+ */
+export async function fetchCourierByEmailFromCloud(
+  email?: string | null
+): Promise<DeliveryCourier | null> {
+  if (!email) return null;
+  const cleanEmail = email.toLowerCase().trim();
+  if (!cleanEmail) return null;
+
+  const immediate = findCourierByEmail(cleanEmail);
+  if (immediate) return immediate;
+
+  // 1. Query couriers collection by exact email (allowed by firestore.rules for signed-in user)
+  try {
+    const q = query(
+      collection(db, COLLECTION_NAME),
+      where('email', '==', cleanEmail),
+      limit(5)
+    );
+    const snap = await getDocs(q);
+    if (!snap.empty) {
+      const foundList: DeliveryCourier[] = [];
+      snap.docs.forEach((d) => {
+        if (!deletedCourierIds.has(d.id) && !LEGACY_DEMO_COURIER_IDS.has(d.id)) {
+          foundList.push({ ...(d.data() as DeliveryCourier), id: d.id });
+        }
+      });
+      if (foundList.length > 0) {
+        mergeCouriersIntoState(foundList);
+        return foundList[0] || null;
+      }
+    }
+  } catch {
+    // Fall back to settings/couriers_registry below
+  }
+
+  // 2. Check settings/couriers_registry (publicly readable identity roster without live GPS leak)
+  try {
+    const regSnap = await getDoc(doc(db, 'settings', COURIERS_REGISTRY_DOC));
+    if (regSnap.exists()) {
+      const data = regSnap.data() as {
+        couriers?: DeliveryCourier[];
+        deletedIds?: string[];
+      };
+      if (Array.isArray(data.deletedIds)) {
+        data.deletedIds.forEach((id) => deletedCourierIds.add(id));
+      }
+      if (Array.isArray(data.couriers)) {
+        mergeCouriersIntoState(data.couriers);
+        const match = findCourierByEmail(cleanEmail);
+        if (match) return match;
+      }
+    }
+  } catch {
+    // ignore
+  }
+
+  return findCourierByEmail(cleanEmail);
 }
 
 export function resolveFaqousZoneFromCoords(lat: number, lng: number): string {
@@ -217,47 +362,136 @@ export function subscribeCouriers(
   courierListeners.add(onUpdate);
   onUpdate([...latestCouriersState]);
 
-  const q = query(collection(db, COLLECTION_NAME), limit(50));
-  const firestoreUnsub = onSnapshot(
-    q,
-    (snapshot) => {
-      const firestoreList: DeliveryCourier[] = [];
-      snapshot.docs.forEach((d) => {
-        if (LEGACY_DEMO_COURIER_IDS.has(d.id) || deletedCourierIds.has(d.id)) {
-          // Purge legacy demo couriers or explicitly deleted couriers from Firestore
-          deleteDoc(doc(db, COLLECTION_NAME, d.id)).catch(() => {});
-          return;
-        }
-        firestoreList.push({
-          ...(d.data() as DeliveryCourier),
-          id: d.id,
-        });
-      });
+  let isDisposed = false;
+  let allCouriersUnsub: Unsubscribe | null = null;
+  let selfCourierUnsub: Unsubscribe | null = null;
 
-      // Merge local unsynced couriers (that aren't deleted) with Firestore couriers
-      const byId = new Map<string, DeliveryCourier>();
-      latestCouriersState.forEach((localCourier) => {
-        if (!deletedCourierIds.has(localCourier.id)) {
-          byId.set(localCourier.id, localCourier);
-        }
-      });
-      firestoreList.forEach((remoteCourier) => {
-        if (!deletedCourierIds.has(remoteCourier.id)) {
-          byId.set(remoteCourier.id, remoteCourier);
-        }
-      });
-
-      latestCouriersState = Array.from(byId.values());
-      notifyCourierListeners();
+  // 1. Subscribe to settings/couriers_registry so courier emails added by Admin are always synced
+  const registryUnsub = onSnapshot(
+    doc(db, 'settings', COURIERS_REGISTRY_DOC),
+    (docSnap) => {
+      if (isDisposed || !docSnap.exists()) return;
+      const data = docSnap.data() as {
+        couriers?: DeliveryCourier[];
+        deletedIds?: string[];
+      };
+      if (Array.isArray(data.deletedIds)) {
+        data.deletedIds.forEach((id) => deletedCourierIds.add(id));
+        saveDeletedCourierIds(deletedCourierIds);
+      }
+      if (Array.isArray(data.couriers)) {
+        // Merge identity fields without overwriting fresher live GPS fields already in memory
+        const mergedFromRegistry = data.couriers
+          .filter((rc) => rc && rc.id && !deletedCourierIds.has(rc.id))
+          .map((rc) => {
+            const existing = latestCouriersState.find((c) => c.id === rc.id);
+            if (!existing) return rc;
+            return {
+              ...rc,
+              ...existing,
+              email: rc.email || existing.email,
+              name: existing.name || rc.name,
+              isLeader: rc.isLeader !== undefined ? rc.isLeader : existing.isLeader,
+            };
+          });
+        mergeCouriersIntoState(mergedFromRegistry);
+      }
     },
-    () => {
-      onUpdate([...latestCouriersState]);
-    }
+    () => {}
   );
 
+  const attachAuthAwareListeners = (userEmail?: string | null) => {
+    if (isDisposed) return;
+
+    if (allCouriersUnsub) {
+      allCouriersUnsub();
+      allCouriersUnsub = null;
+    }
+    if (selfCourierUnsub) {
+      selfCourierUnsub();
+      selfCourierUnsub = null;
+    }
+
+    const cleanEmail = userEmail ? userEmail.toLowerCase().trim() : '';
+
+    // 2. Targeted listener for the signed-in user's own courier record by email
+    if (cleanEmail) {
+      const selfQuery = query(
+        collection(db, COLLECTION_NAME),
+        where('email', '==', cleanEmail),
+        limit(5)
+      );
+      selfCourierUnsub = onSnapshot(
+        selfQuery,
+        (snapshot) => {
+          const ownList: DeliveryCourier[] = [];
+          snapshot.docs.forEach((d) => {
+            if (!LEGACY_DEMO_COURIER_IDS.has(d.id) && !deletedCourierIds.has(d.id)) {
+              ownList.push({ ...(d.data() as DeliveryCourier), id: d.id });
+            }
+          });
+          if (ownList.length > 0) {
+            mergeCouriersIntoState(ownList);
+          }
+        },
+        () => {}
+      );
+    }
+
+    // 3. Full collection listener (succeeds for Admin and Courier Leader)
+    const allQuery = query(collection(db, COLLECTION_NAME), limit(50));
+    allCouriersUnsub = onSnapshot(
+      allQuery,
+      (snapshot) => {
+        const firestoreList: DeliveryCourier[] = [];
+        const remoteIds = new Set<string>();
+        snapshot.docs.forEach((d) => {
+          if (LEGACY_DEMO_COURIER_IDS.has(d.id) || deletedCourierIds.has(d.id)) {
+            deleteDoc(doc(db, COLLECTION_NAME, d.id)).catch(() => {});
+            return;
+          }
+          remoteIds.add(d.id);
+          firestoreList.push({
+            ...(d.data() as DeliveryCourier),
+            id: d.id,
+          });
+        });
+
+        // If Admin has local couriers in localStorage that aren't in Firestore yet, push them to Firestore
+        const unsyncedLocal = latestCouriersState.filter(
+          (lc) => lc && lc.id && !deletedCourierIds.has(lc.id) && !remoteIds.has(lc.id)
+        );
+        if (unsyncedLocal.length > 0) {
+          unsyncedLocal.forEach((lc) => {
+            setDoc(doc(db, COLLECTION_NAME, lc.id), stripUndefinedDeep(lc), { merge: true }).catch(
+              () => {}
+            );
+          });
+        }
+
+        mergeCouriersIntoState(firestoreList);
+        syncCouriersRegistryToSettings(latestCouriersState).catch(() => {});
+      },
+      () => {
+        onUpdate([...latestCouriersState]);
+      }
+    );
+  };
+
+  attachAuthAwareListeners(auth.currentUser?.email);
+
+  const authUnsub = onAuthStateChanged(auth, (user) => {
+    if (isDisposed) return;
+    attachAuthAwareListeners(user?.email);
+  });
+
   return () => {
+    isDisposed = true;
     courierListeners.delete(onUpdate);
-    firestoreUnsub();
+    registryUnsub();
+    authUnsub();
+    if (allCouriersUnsub) allCouriersUnsub();
+    if (selfCourierUnsub) selfCourierUnsub();
   };
 }
 
@@ -311,8 +545,10 @@ export async function saveCourier(courier: DeliveryCourier): Promise<DeliveryCou
       (cleanEmail && c.email && c.email.toLowerCase().trim() === cleanEmail)
   );
   if (existingIndex >= 0) {
+    const existingId = latestCouriersState[existingIndex]?.id || updated.id;
+    updated.id = existingId;
     latestCouriersState = latestCouriersState.map((c, idx) =>
-      idx === existingIndex ? { ...c, ...updated, id: c.id } : c
+      idx === existingIndex ? { ...c, ...updated, id: existingId } : c
     );
   } else {
     latestCouriersState = [...latestCouriersState, updated];
@@ -324,6 +560,8 @@ export async function saveCourier(courier: DeliveryCourier): Promise<DeliveryCou
   } catch (error) {
     logFirestoreWarning(error, OperationType.WRITE, `${COLLECTION_NAME}/${updated.id}`);
   }
+
+  await syncCouriersRegistryToSettings(latestCouriersState);
   return updated;
 }
 
@@ -371,8 +609,13 @@ export async function addCourierByEmail(
       longitude: 31.7981,
     };
 
+  const deterministicSuffix = cleanEmail
+    .replace(/[^a-z0-9]/g, '_')
+    .replace(/_+/g, '_')
+    .slice(0, 60);
+
   const created: DeliveryCourier = {
-    id: `courier-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    id: `courier-${deterministicSuffix}`,
     code: `CAP-${101 + latestCouriersState.length}`,
     name: defaultName,
     phone: extra?.phone?.trim() || '01000000000',
@@ -440,11 +683,23 @@ export async function syncCourierGoogleProfile(
       : matched.phone;
 
   if (nextName !== matched.name || nextPhone !== matched.phone) {
-    return saveCourier({
-      ...matched,
-      name: nextName,
-      phone: nextPhone,
-    });
+    const now = new Date().toISOString();
+    latestCouriersState = latestCouriersState.map((c) =>
+      c.id === matched.id
+        ? { ...c, name: nextName, phone: nextPhone, lastLocationUpdate: now }
+        : c
+    );
+    notifyCourierListeners();
+    try {
+      await updateDoc(doc(db, COLLECTION_NAME, matched.id), {
+        name: nextName,
+        phone: nextPhone,
+        lastLocationUpdate: now,
+      });
+    } catch {
+      // ignore if doc is only in registry so far
+    }
+    return latestCouriersState.find((c) => c.id === matched.id) || matched;
   }
 
   return matched;
@@ -663,6 +918,7 @@ export async function deleteCourierById(courierId: string): Promise<void> {
   } catch (error) {
     logFirestoreWarning(error, OperationType.DELETE, `${COLLECTION_NAME}/${courierId}`);
   }
+  await syncCouriersRegistryToSettings(latestCouriersState);
 }
 
 export async function clearAllCouriers(): Promise<void> {
@@ -682,4 +938,5 @@ export async function clearAllCouriers(): Promise<void> {
       }
     })
   );
+  await syncCouriersRegistryToSettings(latestCouriersState);
 }

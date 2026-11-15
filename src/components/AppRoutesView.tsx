@@ -167,6 +167,10 @@ export const AppRoutesView: React.FC<AppRoutesViewProps> = ({ ctrl }) => {
             }}
             onReorder={ctrl.handleReorder}
             onOpenAuth={() => ctrl.setIsAuthModalOpen(true)}
+            onOpenCourierPortal={() => {
+              ctrl.setCurrentPage('courier_portal');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
           />
         )}
 

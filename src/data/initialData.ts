@@ -433,6 +433,30 @@ export const INITIAL_STORES: Store[] = [
     tags: ['كشري', 'طواجن', 'كريبات', 'حواوشي', 'حلويات'],
     createdAt: '2026-01-18T10:00:00.000Z',
   },
+  {
+    id: 'store-iy',
+    name: 'iY Restaurant & Cafe | مطعم وكافيه iY',
+    arabicName: 'مطعم وكافيه iY',
+    description:
+      'مطعم وكافيه متكامل يقدم الفطور، الشوربات، السلطات، المقبلات، البيتزا، البرجر والساندوتشات، الباستا، الأطباق الرئيسية، القهوة المختصة والمشروبات الساخنة والباردة، العصائر الطازجة والحلويات.',
+    category: 'restaurant',
+    categoryNameAr: 'مطعم وكافيه',
+    logo: '/stores/iy-logo.png',
+    coverImage: '/stores/iy-cover.png',
+    deliveryTimeMinutes: 30,
+    deliveryFee: 15,
+    minOrder: 50,
+    ratingScore: 4.9,
+    ratingCount: 310,
+    isOpen: true,
+    workingHoursText: '09:00 ص - 02:00 ص',
+    phone: '',
+    address: 'فاقوس',
+    status: 'active',
+    featured: true,
+    tags: ['بيتزا', 'برجر وساندوتشات', 'باستا', 'أطباق رئيسية', 'قهوة ومشروبات', 'حلويات'],
+    createdAt: '2026-01-19T10:00:00.000Z',
+  },
 ];
 
 // 1. دونر علي | DONER ALI (55 صنف)
@@ -2380,6 +2404,261 @@ const AL_KHEDEWY_PRODUCTS: Product[] = makeProducts(
   ]
 );
 
+// 19. iY Restaurant & Cafe | مطعم وكافيه iY (135 صنف)
+const IY_PRODUCTS: Product[] = makeProducts(
+  'store-iy',
+  'iy-menu',
+  '/stores/iy-logo.png',
+  [
+    // BREAKFAST - الفطور
+    ['ساندوتش ميكس جبن | Mix Cheese Sandwich', 99, 'الفطور | Breakfast'],
+    ['كلوب ساندوتش | Club Sandwich', 110, 'الفطور | Breakfast'],
+    ['أومليت سادة | Plain Omelette', 49, 'الفطور | Breakfast'],
+    [
+      'أومليت من اختيارك | Omelette of Your Choice',
+      80,
+      'الفطور | Breakfast',
+      'أومليت من اختيارك (جبنة - خضار - مشروم - هالبينو - بسطرمة)',
+    ],
+    [
+      'فطور شرقي | Oriental Breakfast',
+      120,
+      'الفطور | Breakfast',
+      'فطور شرقي متكامل (فول - فلافل - جبن - بطاطس)',
+    ],
+    ['فطور هيلثي | Healthy Breakfast', 95, 'الفطور | Breakfast'],
+
+    // SOUP - الشوربة
+    ['شوربة كريمة الدجاج | Cream of Chicken Soup', 84, 'الشوربة | Soup'],
+    ['شوربة مشروم | Mushroom Soup', 79, 'الشوربة | Soup'],
+    ['شوربة كريمة دجاج ومشروم | Mixed Soup', 96, 'الشوربة | Soup'],
+    ["شوربة اليوم | Today's Soup", 72, 'الشوربة | Soup'],
+
+    // SALAD - السلطات
+    ['سيزر سالاد | Caesar Salad', 99, 'السلطات | Salad'],
+    ['سلطة يونانية | Greek Salad', 70, 'السلطات | Salad'],
+    ['ميكس سالاد | Mix Salad', 50, 'السلطات | Salad'],
+    ['فتوش | Fattoush', 60, 'السلطات | Salad'],
+    ["سلطة اليوم | Today's Salad", 99, 'السلطات | Salad'],
+
+    // APPETIZER - المقبلات
+    ['سمبوسك لحم | Sambousek Meat', 99, 'المقبلات | Appetizer'],
+    ['سمبوسك جبنة | Sambousek Cheese', 80, 'المقبلات | Appetizer'],
+    ['فرنش فرايز | French Fries', 52, 'المقبلات | Appetizer', undefined, '/stores/dish-fries.webp'],
+    ['تشيز فرايز | Cheese Fries', 66, 'المقبلات | Appetizer', undefined, '/stores/dish-fries.webp'],
+    ['فرايز هالبينو | Jalapeno Fries', 79, 'المقبلات | Appetizer', undefined, '/stores/dish-fries.webp'],
+    [
+      'تشيكن فرايز | Chicken Fries',
+      121,
+      'المقبلات | Appetizer',
+      'تشيكن فرايز (تشيز - رانش)',
+      '/stores/dish-fries.webp',
+    ],
+    ['موزاريلا ستيك | Mozzarella Steak', 99, 'المقبلات | Appetizer'],
+    ['ريزو | Rezo', 105, 'المقبلات | Appetizer'],
+
+    // PIZZA - البيتزا
+    ['بيتزا مارجريتا | Margherita Pizza', 140, 'البيتزا | Pizza', undefined, '/categories/pizza.webp'],
+    ['بيتزا فور تشيز | Four Cheese Pizza', 170, 'البيتزا | Pizza', undefined, '/categories/pizza.webp'],
+    ['بيتزا خضار | Vegetables Pizza', 160, 'البيتزا | Pizza', undefined, '/categories/pizza.webp'],
+    ['بيتزا مشروم | Mushroom Pizza', 180, 'البيتزا | Pizza', undefined, '/categories/pizza.webp'],
+    ['بيتزا رانش جريل | Ranch Grill Pizza', 190, 'البيتزا | Pizza', undefined, '/categories/pizza.webp'],
+    ['بيتزا رانش فرايد | Ranch Fried Pizza', 200, 'البيتزا | Pizza', undefined, '/categories/pizza.webp'],
+    ['بيتزا باربكيو | Barbecue Pizza', 180, 'البيتزا | Pizza', undefined, '/categories/pizza.webp'],
+    ['بيتزا بيبروني | Pepperoni Pizza', 190, 'البيتزا | Pizza', undefined, '/categories/pizza.webp'],
+    ['بيتزا بيف | Beef Pizza', 190, 'البيتزا | Pizza', undefined, '/categories/pizza.webp'],
+    ['بيتزا سجق | Sausage Pizza', 180, 'البيتزا | Pizza', undefined, '/categories/pizza.webp'],
+    ['بيتزا سجق كيري | Kiri Sausage Pizza', 200, 'البيتزا | Pizza', undefined, '/categories/pizza.webp'],
+    ['بيتزا بسطرمة كيري | Kiri Pastrami Pizza', 200, 'البيتزا | Pizza', undefined, '/categories/pizza.webp'],
+    [
+      'بيتزا ميكس (أي نوعين من اختيارك) | Mix Pizza',
+      200,
+      'البيتزا | Pizza',
+      'اجمع أي نوعين بيتزا من اختيارك في بيتزا واحدة ميكس بـ 200 ج.م',
+      '/categories/pizza.webp',
+    ],
+
+    // SANDWICH (BEEF) - برجر وساندوتشات بيف
+    ['برجر كلاسيك بيف | Classic Burger (Beef)', 180, 'برجر وساندوتشات بيف | Beef Sandwich', undefined, '/categories/fast-food.webp'],
+    ['برجر تشيز بيف | Cheeseburger (Beef)', 205, 'برجر وساندوتشات بيف | Beef Sandwich', undefined, '/categories/fast-food.webp'],
+    ['برجر باربكيو بيف | Barbecue Burger (Beef)', 220, 'برجر وساندوتشات بيف | Beef Sandwich', undefined, '/categories/fast-food.webp'],
+    ['برجر مشروم بيف | Mushroom Burger (Beef)', 230, 'برجر وساندوتشات بيف | Beef Sandwich', undefined, '/categories/fast-food.webp'],
+    ['برجر بيف بيكون | Beef Bacon Burger', 240, 'برجر وساندوتشات بيف | Beef Sandwich', undefined, '/categories/fast-food.webp'],
+    ['ساندوتش فاهيتا رول بيف | Fajita Roll Sandwich (Beef)', 190, 'برجر وساندوتشات بيف | Beef Sandwich', undefined, '/stores/dish-sandwiches.webp'],
+
+    // SANDWICH (CHICKEN) - برجر وساندوتشات دجاج
+    ['برجر كلاسيك دجاج | Classic Burger (Chicken)', 170, 'برجر وساندوتشات دجاج | Chicken Sandwich', undefined, '/categories/fast-food.webp'],
+    ['برجر تشيز دجاج | Cheeseburger (Chicken)', 190, 'برجر وساندوتشات دجاج | Chicken Sandwich', undefined, '/categories/fast-food.webp'],
+    ['برجر موزاريلا دجاج | Mozzarella Burger (Chicken)', 220, 'برجر وساندوتشات دجاج | Chicken Sandwich', undefined, '/categories/fast-food.webp'],
+    ['تشيكن زنجر | Chicken Zinger', 230, 'برجر وساندوتشات دجاج | Chicken Sandwich', undefined, '/categories/fast-food.webp'],
+    ['ساندوتش تشيكن رول | Chicken Roll Sandwich', 180, 'برجر وساندوتشات دجاج | Chicken Sandwich', undefined, '/stores/dish-sandwiches.webp'],
+    ['ساندوتش فاهيتا رول دجاج | Fajita Roll Sandwich (Chicken)', 165, 'برجر وساندوتشات دجاج | Chicken Sandwich', undefined, '/stores/dish-sandwiches.webp'],
+
+    // PASTA - المكرونة والباستا
+    ['بنا أرابياتا | Arabiata Pasta', 99, 'الباستا | Pasta'],
+    ['بنا ألفريدو | Alfredo', 150, 'الباستا | Pasta'],
+    ['بنا فرايد تشيكن | Fried Chicken Pasta', 180, 'الباستا | Pasta'],
+    ['بنا سجق | Sausage Pasta', 180, 'الباستا | Pasta'],
+    ['ماك أند تشيز | Mac Cheese', 150, 'الباستا | Pasta'],
+    ['مكرونة مكسيكي | Mexican Pasta', 180, 'الباستا | Pasta'],
+    ['نجرسكو | Negresco', 180, 'الباستا | Pasta'],
+    ['لازانيا فرايد | Lasagna', 130, 'الباستا | Pasta'],
+    ['اسباجيتي بولونيز | Spaghetti Bolognese', 145, 'الباستا | Pasta'],
+
+    // MAIN COURSE - الأطباق الرئيسية
+    [
+      'كوردن بلو | Corden Blue',
+      320,
+      'الأطباق الرئيسية | Main Course',
+      'يقدم مع خضار سوتيه وبطاطس بوريه مع اختيارك من (أرز - مكرونة - فرنش فرايز)',
+    ],
+    [
+      'تشيكن بانيه | Chicken Pane',
+      300,
+      'الأطباق الرئيسية | Main Course',
+      'يقدم مع خضار سوتيه وبطاطس بوريه مع اختيارك من (أرز - مكرونة - فرنش فرايز)',
+    ],
+    [
+      'تشيكن كريسبي | Crispy Chicken',
+      350,
+      'الأطباق الرئيسية | Main Course',
+      'يقدم مع خضار سوتيه وبطاطس بوريه مع اختيارك من (أرز - مكرونة - فرنش فرايز)',
+    ],
+    [
+      'تشيكن بيكاتا | Chicken Piccata',
+      300,
+      'الأطباق الرئيسية | Main Course',
+      'يقدم مع خضار سوتيه وبطاطس بوريه مع اختيارك من (أرز - مكرونة - فرنش فرايز)',
+    ],
+    [
+      'فاهيتا تشيكن | Fajita Chicken',
+      280,
+      'الأطباق الرئيسية | Main Course',
+      'يقدم مع خضار سوتيه وبطاطس بوريه مع اختيارك من (أرز - مكرونة - فرنش فرايز)',
+    ],
+    [
+      'فاهيتا بيف | Fajita Beef',
+      350,
+      'الأطباق الرئيسية | Main Course',
+      'يقدم مع خضار سوتيه وبطاطس بوريه مع اختيارك من (أرز - مكرونة - فرنش فرايز)',
+    ],
+    [
+      'بيكاتا بيف | Beef Piccata',
+      360,
+      'الأطباق الرئيسية | Main Course',
+      'يقدم مع خضار سوتيه وبطاطس بوريه مع اختيارك من (أرز - مكرونة - فرنش فرايز)',
+    ],
+    [
+      'ستيك ريب آي | Steak Rib',
+      450,
+      'الأطباق الرئيسية | Main Course',
+      'يقدم مع خضار سوتيه وبطاطس بوريه مع اختيارك من (أرز - مكرونة - فرنش فرايز)',
+    ],
+
+    // HOT COFFEE - القهوة الساخنة
+    ['قهوة تركي | Turkish Coffee', 48, 'القهوة الساخنة | Hot Coffee', undefined, '/categories/cafes.webp'],
+    ['قهوة فرنسي | French Coffee', 60, 'القهوة الساخنة | Hot Coffee', undefined, '/categories/cafes.webp'],
+    ['قهوة بندق | Hazelnut Coffee', 68, 'القهوة الساخنة | Hot Coffee', undefined, '/categories/cafes.webp'],
+    ['قهوة نوتيلا | Nutella Coffee', 68, 'القهوة الساخنة | Hot Coffee', undefined, '/categories/cafes.webp'],
+    ['إسبريسو | Espresso', 57, 'القهوة الساخنة | Hot Coffee', undefined, '/categories/cafes.webp'],
+    ['أمريكان كوفي | American Coffee', 84, 'القهوة الساخنة | Hot Coffee', undefined, '/categories/cafes.webp'],
+    ['فلات وايت | Flat White', 96, 'القهوة الساخنة | Hot Coffee', undefined, '/categories/cafes.webp'],
+    ['موكا | Mocha', 96, 'القهوة الساخنة | Hot Coffee', undefined, '/categories/cafes.webp'],
+    ['نسكافيه | Nescafe', 72, 'القهوة الساخنة | Hot Coffee', undefined, '/categories/cafes.webp'],
+    ['كابتشينو | Cappuccino', 90, 'القهوة الساخنة | Hot Coffee', undefined, '/categories/cafes.webp'],
+    ['لاتيه | Latte', 79, 'القهوة الساخنة | Hot Coffee', undefined, '/categories/cafes.webp'],
+    ['ميكاتو | Mikato', 72, 'القهوة الساخنة | Hot Coffee', undefined, '/categories/cafes.webp'],
+    [
+      'إضافة نكهة مفضلة (فانيليا - بندق - كراميل)',
+      20,
+      'القهوة الساخنة | Hot Coffee',
+      'أضف نكهتك المفضلة (فانيليا - بندق - كراميل) بـ 20 ج.م',
+      '/categories/cafes.webp',
+    ],
+
+    // HOT DRINKS - المشروبات الساخنة
+    ['هوت شوكليت | Hot Chocolate', 84, 'المشروبات الساخنة | Hot Drinks', undefined, '/categories/cafes.webp'],
+    ['هوت أوريو | Hot Oreo', 96, 'المشروبات الساخنة | Hot Drinks', undefined, '/categories/cafes.webp'],
+    ['هوت مارشميلو | Hot Marshmallow', 96, 'المشروبات الساخنة | Hot Drinks', undefined, '/categories/cafes.webp'],
+    ['هوت لوتس | Hot Lotus', 105, 'المشروبات الساخنة | Hot Drinks', undefined, '/categories/cafes.webp'],
+    ['هوت سنيكرز | Hot Snickers', 115, 'المشروبات الساخنة | Hot Drinks', undefined, '/categories/cafes.webp'],
+    ['هوت كيت كات | Hot KitKat', 110, 'المشروبات الساخنة | Hot Drinks', undefined, '/categories/cafes.webp'],
+    ['هوت سيدر | Hot Cider', 72, 'المشروبات الساخنة | Hot Drinks', undefined, '/categories/cafes.webp'],
+    ['سحلب | Sahlab', 72, 'المشروبات الساخنة | Hot Drinks', undefined, '/categories/cafes.webp'],
+    ['شاي | Tea', 41, 'المشروبات الساخنة | Hot Drinks', undefined, '/categories/cafes.webp'],
+    ['شاي فواكه | Flavored Tea', 52, 'المشروبات الساخنة | Hot Drinks', undefined, '/categories/cafes.webp'],
+    ['شاي كرك | Karak Tea', 72, 'المشروبات الساخنة | Hot Drinks', undefined, '/categories/cafes.webp'],
+    ['شاي أخضر | Green Tea', 41, 'المشروبات الساخنة | Hot Drinks', undefined, '/categories/cafes.webp'],
+    ['قرفة بالحليب | Cinnamon with Milk', 53, 'المشروبات الساخنة | Hot Drinks', undefined, '/categories/cafes.webp'],
+    ['ميكس أعشاب | Herbal Mix', 60, 'المشروبات الساخنة | Hot Drinks', undefined, '/categories/cafes.webp'],
+
+    // ICED COFFEE - القهوة المثلجة
+    ['آيس لاتيه | Iced Latte', 79, 'القهوة المثلجة | Iced Coffee', undefined, '/categories/cafes.webp'],
+    ['آيس كابتشينو | Iced Cappuccino', 90, 'القهوة المثلجة | Iced Coffee', undefined, '/categories/cafes.webp'],
+    ['آيس سبانش لاتيه | Iced Spanish Latte', 115, 'القهوة المثلجة | Iced Coffee', undefined, '/categories/cafes.webp'],
+    ['آيس كاراميل ميكاتو | Iced Caramel Macchiato', 115, 'القهوة المثلجة | Iced Coffee', undefined, '/categories/cafes.webp'],
+    ['فرابتشينو | Frappuccino', 90, 'القهوة المثلجة | Iced Coffee', undefined, '/categories/cafes.webp'],
+    ['فرابيه | Frappe', 88, 'القهوة المثلجة | Iced Coffee', undefined, '/categories/cafes.webp'],
+    [
+      'سبشيال كوفي | Special Coffee',
+      120,
+      'القهوة المثلجة | Iced Coffee',
+      'سبشيال كوفي (سنكرز - جلاكسي - كيت كات)',
+      '/categories/cafes.webp',
+    ],
+
+    // ICE DRINKS - المشروبات المثلجة والميلك شيك
+    ['آيس شوكليت | Iced Chocolate', 75, 'المشروبات المثلجة | Ice Drinks', undefined, '/categories/cafes.webp'],
+    ['ميلك شيك | Milkshake', 90, 'المشروبات المثلجة | Ice Drinks', undefined, '/categories/cafes.webp'],
+    ['ميلك شيك فليفر | Flavored Milkshake', 105, 'المشروبات المثلجة | Ice Drinks', undefined, '/categories/cafes.webp'],
+    ['ميلك شيك أوريو | Oreo Milkshake', 99, 'المشروبات المثلجة | Ice Drinks', undefined, '/categories/cafes.webp'],
+    ['ميلك شيك جلاكسي | Galaxy Milkshake', 110, 'المشروبات المثلجة | Ice Drinks', undefined, '/categories/cafes.webp'],
+    ['ميلك شيك كيت كات | KitKat Milkshake', 110, 'المشروبات المثلجة | Ice Drinks', undefined, '/categories/cafes.webp'],
+    ['ميلك شيك سنيكرز | Snickers Milkshake', 120, 'المشروبات المثلجة | Ice Drinks', undefined, '/categories/cafes.webp'],
+    ['سموزي | Smoothie', 80, 'المشروبات المثلجة | Ice Drinks', undefined, '/categories/cafes.webp'],
+    ['زبادي | Yogurt', 79, 'المشروبات المثلجة | Ice Drinks', undefined, '/categories/cafes.webp'],
+    [
+      'زبادي فليفر | Flavor Yogurt',
+      96,
+      'المشروبات المثلجة | Ice Drinks',
+      'زبادي فليفر (مانجا - فراولة - باشون - توت أزرق)',
+      '/categories/cafes.webp',
+    ],
+
+    // FRESH JUICE - العصائر الطازجة
+    ['ليمون | Lemon', 60, 'العصائر الطازجة | Fresh Juice', undefined, '/categories/cafes.webp'],
+    ['ليمون نعناع | Lemon Mint', 70, 'العصائر الطازجة | Fresh Juice', undefined, '/categories/cafes.webp'],
+    ['مانجو | Mango', 81, 'العصائر الطازجة | Fresh Juice', undefined, '/categories/cafes.webp'],
+    ['موز | Banana', 75, 'العصائر الطازجة | Fresh Juice', undefined, '/categories/cafes.webp'],
+    ['جوافة | Guava', 70, 'العصائر الطازجة | Fresh Juice', undefined, '/categories/cafes.webp'],
+    ['فراولة | Strawberry', 75, 'العصائر الطازجة | Fresh Juice', undefined, '/categories/cafes.webp'],
+    ['برتقال | Orange', 75, 'العصائر الطازجة | Fresh Juice', undefined, '/categories/cafes.webp'],
+    ['بطيخ | Watermelon', 70, 'العصائر الطازجة | Fresh Juice', undefined, '/categories/cafes.webp'],
+    ['بلح بالحليب | Dates with Milk', 81, 'العصائر الطازجة | Fresh Juice', undefined, '/categories/cafes.webp'],
+    ['أفوكادو | Avocado', 115, 'العصائر الطازجة | Fresh Juice', undefined, '/categories/cafes.webp'],
+    ['سبيشيال فواكه | Special Fruit Mix', 115, 'العصائر الطازجة | Fresh Juice', undefined, '/categories/cafes.webp'],
+
+    // SOFT DRINK - المشروبات الغازية والطاقة
+    ['باور ميكس | Power Mix', 120, 'المشروبات الغازية والطاقة | Soft Drink'],
+    ['ميكس سوفت | Mix Soft', 84, 'المشروبات الغازية والطاقة | Soft Drink'],
+    ['ريد بول | Red Bull', 100, 'المشروبات الغازية والطاقة | Soft Drink'],
+    ['مشروبات طاقة | Energy Drinks', 60, 'المشروبات الغازية والطاقة | Soft Drink'],
+    ['مشروبات شعير | Malt Drinks', 60, 'المشروبات الغازية والطاقة | Soft Drink'],
+    ['مشروبات غازية | Soft Drinks', 48, 'المشروبات الغازية والطاقة | Soft Drink'],
+    ['مياه معدنية | Mineral Water', 15, 'المشروبات الغازية والطاقة | Soft Drink'],
+
+    // DESSERT - الحلويات
+    ['وافل | Waffle', 90, 'الحلويات | Dessert', undefined, '/categories/sweets.webp'],
+    ['وافل سبيشيال | Special Waffle', 132, 'الحلويات | Dessert', undefined, '/categories/sweets.webp'],
+    ['تشيز كيك | Cheesecake', 105, 'الحلويات | Dessert', undefined, '/categories/sweets.webp'],
+    ['شوكليت كيك | Chocolate Cake', 115, 'الحلويات | Dessert', undefined, '/categories/sweets.webp'],
+    ['مولتن كيك | Molten Cake', 93, 'الحلويات | Dessert', undefined, '/categories/sweets.webp'],
+    ['أم علي | Om Ali', 96, 'الحلويات | Dessert', undefined, '/categories/sweets.webp'],
+    ['آيس كريم | Ice Cream', 96, 'الحلويات | Dessert', undefined, '/categories/sweets.webp'],
+    ['مادنيس | Madness', 105, 'الحلويات | Dessert', undefined, '/categories/sweets.webp'],
+  ]
+);
+
 export const INITIAL_PRODUCTS: Product[] = [
   ...DONER_ALI_PRODUCTS,
   ...PROSTSH_PRODUCTS,
@@ -2399,6 +2678,7 @@ export const INITIAL_PRODUCTS: Product[] = [
   ...TRIPLE_PRODUCTS,
   ...GODFATHER_PRODUCTS,
   ...AL_KHEDEWY_PRODUCTS,
+  ...IY_PRODUCTS,
 ];
 
 export const INITIAL_OFFERS: Offer[] = [

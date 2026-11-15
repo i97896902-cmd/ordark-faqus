@@ -156,6 +156,28 @@ service cloud.firestore {
       ]);
     }
 
+    // Helper: verifies that a user claiming role 'courier' or 'courier_leader' on /users/{uid}
+    // actually has a matching courier document created by the Admin in /couriers/{courierId}
+    function isClaimingOwnCourierDoc(data) {
+      return isSignedIn()
+        && ('courierId' in data)
+        && data.courierId is string
+        && data.courierId.size() >= 3
+        && data.courierId.size() <= 120
+        && exists(/databases/$(database)/documents/couriers/$(data.courierId))
+        && (
+          get(/databases/$(database)/documents/couriers/$(data.courierId)).data.email == request.auth.token.email ||
+          (request.auth.token.email is string &&
+            get(/databases/$(database)/documents/couriers/$(data.courierId)).data.email == request.auth.token.email.lower())
+        )
+        && ('role' in data)
+        && (
+          data.role == 'courier' ||
+          (data.role == 'courier_leader' &&
+            get(/databases/$(database)/documents/couriers/$(data.courierId)).data.isLeader == true)
+        );
+    }
+
     // ===============================================================
     // Users Collection: Owner read/update only; role, walletBalance, courierId protected
     // ===============================================================
@@ -166,21 +188,33 @@ service cloud.firestore {
         isAdmin() || (
           isOwner(uid)
           && request.resource.data.uid == uid
-          && (!('role' in request.resource.data) || request.resource.data.role == 'customer')
           && (!('walletBalance' in request.resource.data) || request.resource.data.walletBalance == 0)
-          && !('courierId' in request.resource.data)
           && !('strikes' in request.resource.data)
+          && (
+            ((!('role' in request.resource.data) || request.resource.data.role == 'customer')
+              && !('courierId' in request.resource.data))
+            || isClaimingOwnCourierDoc(request.resource.data)
+          )
         )
       ) && isValidUserFields(request.resource.data);
       allow update: if (
         isAdmin() || (
           isOwner(uid)
-          && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
-            'role',
-            'walletBalance',
-            'courierId',
-            'strikes'
-          ])
+          && (
+            !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+              'role',
+              'walletBalance',
+              'courierId',
+              'strikes'
+            ])
+            || (
+              isClaimingOwnCourierDoc(request.resource.data)
+              && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+                'walletBalance',
+                'strikes'
+              ])
+            )
+          )
         )
       ) && isValidUserFields(request.resource.data);
       allow delete: if isAdmin();
@@ -196,11 +230,13 @@ service cloud.firestore {
     // ===============================================================
     match /orders/{orderId} {
       allow get: if isAdmin()
+        || isCourierLeader()
         || (isSignedIn() && resource.data.customerId == request.auth.uid)
         || isAssignedCourier(resource.data)
         || (resource.data.customerId is string && resource.data.customerId.matches('^guest-01[0125][0-9]{8}$'));
       allow list: if (
         isAdmin()
+        || isCourierLeader()
         || (isSignedIn() && resource.data.customerId == request.auth.uid)
         || isAssignedCourier(resource.data)
       ) && hasBoundedQueryLimit();
@@ -306,12 +342,18 @@ service cloud.firestore {
       allow get: if isAdmin() || isCourierLeader() || (
         isCourier() && (request.auth.uid == courierId || request.auth.token.courierId == courierId)
       ) || (
-        isSignedIn() && resource.data.email == request.auth.token.email
+        isSignedIn() && request.auth.token.email is string && (
+          resource.data.email == request.auth.token.email ||
+          resource.data.email == request.auth.token.email.lower()
+        )
       );
       allow list: if (
         isAdmin() ||
         isCourierLeader() ||
-        (isSignedIn() && resource.data.email == request.auth.token.email)
+        (isSignedIn() && request.auth.token.email is string && (
+          resource.data.email == request.auth.token.email ||
+          resource.data.email == request.auth.token.email.lower()
+        ))
       ) && hasBoundedQueryLimit();
       allow create: if isAdmin() && isValidCourierLocationFields(request.resource.data);
       allow delete: if isAdmin();
@@ -319,7 +361,10 @@ service cloud.firestore {
         isAdmin() || (
           (
             (isCourier() && (request.auth.uid == courierId || request.auth.token.courierId == courierId)) ||
-            (isSignedIn() && resource.data.email == request.auth.token.email)
+            (isSignedIn() && request.auth.token.email is string && (
+              resource.data.email == request.auth.token.email ||
+              resource.data.email == request.auth.token.email.lower()
+            ))
           )
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'currentLocation',
@@ -330,6 +375,9 @@ service cloud.firestore {
             'accuracyMeters',
             'isLiveGpsActive',
             'isOnline',
+            'status',
+            'activeOrderId',
+            'activeOrderNumber',
             'lastLocationUpdate',
             'updatedAt',
             'name',

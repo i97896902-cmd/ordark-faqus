@@ -6,7 +6,7 @@ import {
   subscribeCouriers,
   updateCourierLocationAndStatus,
 } from '../../services/courierService';
-import { subscribeAllOrders } from '../../services/orderService';
+import { subscribeCourierOrders } from '../../services/orderService';
 import { useAuth } from '../../context/AuthContext';
 
 export function useCourierPortal(initialCourierId?: string | null) {
@@ -62,37 +62,54 @@ export function useCourierPortal(initialCourierId?: string | null) {
       }
     });
 
-    const unsubOrders = subscribeAllOrders((allOrders) => {
-      setOrders(allOrders);
-    });
+    const targetCourierId = matchedCourier?.id || selectedCourierId || userProfile?.courierId || '';
+    const unsubOrders = subscribeCourierOrders(
+      targetCourierId,
+      canViewAllCouriersLocations,
+      (courierOrders) => {
+        setOrders(courierOrders);
+      }
+    );
 
     return () => {
       unsubCouriers();
       unsubOrders();
     };
-  }, [selectedCourierId, matchedCourier?.id, canViewAllCouriersLocations]);
+  }, [selectedCourierId, matchedCourier?.id, userProfile?.courierId, canViewAllCouriersLocations]);
 
   const isLockedToSingleCourier =
     !canViewAllCouriersLocations || previewLockedCourierMode;
 
+  const resolvedSelfCourier =
+    (matchedCourier
+      ? allCouriers.find((c) => c.id === matchedCourier.id) || matchedCourier
+      : null) ||
+    allCouriers.find(
+      (c) =>
+        (userProfile?.courierId && c.id === userProfile.courierId) ||
+        (currentUser?.email &&
+          c.email &&
+          c.email.trim().toLowerCase() === currentUser.email.trim().toLowerCase()) ||
+        (userProfile?.email &&
+          c.email &&
+          c.email.trim().toLowerCase() === userProfile.email.trim().toLowerCase())
+    ) ||
+    null;
+
   // Regular couriers NEVER receive other couriers' records or locations in state
   const couriers = isLockedToSingleCourier
-    ? matchedCourier
-      ? [
-          allCouriers.find((c) => c.id === matchedCourier.id) || matchedCourier,
-        ]
+    ? resolvedSelfCourier
+      ? [resolvedSelfCourier]
       : []
     : allCouriers;
 
   const activeCourier =
     isLockedToSingleCourier
-      ? matchedCourier
-        ? allCouriers.find((c) => c.id === matchedCourier.id) || matchedCourier
-        : null
+      ? resolvedSelfCourier
       : allCouriers.find((c) => c.id === selectedCourierId) ||
-        (matchedCourier
-          ? allCouriers.find((c) => c.id === matchedCourier.id) || matchedCourier
-          : allCouriers[0] || null);
+        resolvedSelfCourier ||
+        allCouriers[0] ||
+        null;
 
   const myActiveOrders = orders.filter(
     (o) =>
