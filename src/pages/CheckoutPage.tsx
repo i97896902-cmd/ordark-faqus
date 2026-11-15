@@ -16,6 +16,7 @@ import {
   createOrder,
   generateOrderNumber,
   normalizeEgyptianPhone,
+  hasUserUsedFirstOrderFreeDelivery,
 } from '../services/orderService';
 import { calculateOrderCashback } from '../services/walletService';
 import { Order } from '../types';
@@ -39,10 +40,10 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     storeId,
     storeName,
     subtotal,
+    baseDeliveryFee,
     deliveryFee,
+    isFirstOrderFreeDeliveryApplied,
     discount,
-    couponCode,
-    total,
     clearCart,
   } = useCart();
   const { currentUser, userProfile, updateProfileDetails } = useAuth();
@@ -72,7 +73,14 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     }
   }, [selectedLocation]);
 
-  const remainingToPay = Math.max(0, total);
+  const phoneAlreadyUsedFirstFree = Boolean(
+    customerPhone.trim().length >= 10 &&
+      hasUserUsedFirstOrderFreeDelivery(currentUser?.uid, customerPhone)
+  );
+  const effectiveFreeDelivery =
+    isFirstOrderFreeDeliveryApplied && !phoneAlreadyUsedFirstFree;
+  const effectiveDeliveryFee = effectiveFreeDelivery ? 0 : baseDeliveryFee ?? deliveryFee;
+  const remainingToPay = Math.max(0, subtotal + effectiveDeliveryFee - discount);
   const expectedCashback = calculateOrderCashback(subtotal);
 
   const handlePlaceOrder = async (e: React.FormEvent) => {
@@ -165,9 +173,8 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
         storeName: storeName || 'متجر أوردرك',
         items: mappedOrderItems,
         subtotal,
-        deliveryFee,
+        deliveryFee: effectiveDeliveryFee,
         discount,
-        couponCode: couponCode || undefined,
         cashbackAmount: expectedCashback,
         total: remainingToPay,
         paymentMethod: 'cash_on_delivery',
@@ -408,6 +415,15 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
 
         {/* End Column: Signature Kitchen Order Ticket + Confirm Action */}
         <div className="lg:col-span-5 space-y-4">
+          {effectiveFreeDelivery && (
+            <div className="p-3.5 rounded-[12px] bg-brand-light border border-brand text-[13px] font-bold text-brand flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>
+                توصيل مجاني مفعّل تلقائياً لأول أوردر لك (لمرة واحدة فقط)
+              </span>
+            </div>
+          )}
+
           <KitchenOrderTicket
             mode="checkout"
             order={{
@@ -423,7 +439,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                 product: it.product,
               })),
               subtotal,
-              deliveryFee,
+              deliveryFee: effectiveDeliveryFee,
               discount,
               total: remainingToPay,
               customerPhone: customerPhone || undefined,

@@ -8,6 +8,7 @@ import {
   Bike,
   Clock,
   Banknote,
+  RefreshCw,
 } from 'lucide-react';
 import {
   ORDER_STATUS_LABELS,
@@ -38,6 +39,8 @@ interface OrdersToolbarAndKpiProps {
   setSearchQuery: (q: string) => void;
   soundMuted: boolean;
   setSoundMuted: React.Dispatch<React.SetStateAction<boolean>>;
+  isRefreshing?: boolean;
+  onRefreshOrders?: () => void;
 }
 
 export const OrdersToolbarAndKpi: React.FC<OrdersToolbarAndKpiProps> = ({
@@ -49,6 +52,8 @@ export const OrdersToolbarAndKpi: React.FC<OrdersToolbarAndKpiProps> = ({
   setSearchQuery,
   soundMuted,
   setSoundMuted,
+  isRefreshing,
+  onRefreshOrders,
 }) => {
   return (
     <>
@@ -156,6 +161,18 @@ export const OrdersToolbarAndKpi: React.FC<OrdersToolbarAndKpiProps> = ({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            {onRefreshOrders && (
+              <button
+                type="button"
+                onClick={onRefreshOrders}
+                disabled={isRefreshing}
+                aria-label="تحديث الطلبات الآن"
+                className="min-h-[40px] px-3.5 py-1.5 rounded-[8px] border border-[#E5EAE7] bg-[#F5F7F6] hover:bg-white text-ink text-[13px] font-bold flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
+              >
+                <RefreshCw className={`w-4 h-4 text-brand ${isRefreshing ? 'animate-spin' : ''}`} />
+                <span>تحديث</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setSoundMuted((m) => !m)}

@@ -1,6 +1,6 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
-import { getFirestore, doc, getDocFromServer, disableNetwork } from 'firebase/firestore';
+import { getFirestore, doc, getDocFromServer } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
 import { getAnalytics, isSupported, Analytics } from 'firebase/analytics';
 import { initializeAppCheck, ReCaptchaV3Provider, getToken, AppCheck } from 'firebase/app-check';
@@ -98,13 +98,7 @@ async function verifyFirestoreConnectivity() {
     isFirestoreAvailable = true;
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);
-    if (
-      msg.includes('Cloud Firestore API has not been used') ||
-      msg.includes('firestore.googleapis.com')
-    ) {
-      isFirestoreAvailable = false;
-      disableNetwork(db).catch(() => {});
-    } else if (msg.includes('the client is offline')) {
+    if (msg.includes('the client is offline')) {
       isFirestoreAvailable = false;
     } else {
       isFirestoreAvailable = true;

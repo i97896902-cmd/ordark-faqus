@@ -10,10 +10,17 @@ import { subscribeAllOrders } from '../../services/orderService';
 import { useAuth } from '../../context/AuthContext';
 
 export function useCourierPortal(initialCourierId?: string | null) {
-  const { isAdmin, matchedCourier, userProfile, currentUser, loginWithGoogle } = useAuth();
-  const [couriers, setCouriers] = useState<DeliveryCourier[]>([]);
+  const {
+    isAdmin,
+    isCourierLeader,
+    matchedCourier,
+    userProfile,
+    currentUser,
+    loginWithGoogle,
+  } = useAuth();
+  const [allCouriers, setAllCouriers] = useState<DeliveryCourier[]>([]);
   const [selectedCourierId, setSelectedCourierId] = useState<string>(
-    matchedCourier?.id || initialCourierId || 'courier-1'
+    matchedCourier?.id || initialCourierId || ''
   );
   const [previewLockedCourierMode, setPreviewLockedCourierMode] = useState<boolean>(false);
   const [orders, setOrders] = useState<Order[]>([]);
@@ -29,23 +36,28 @@ export function useCourierPortal(initialCourierId?: string | null) {
   const watchIdRef = useRef<number | null>(null);
   const simStepRef = useRef<number>(0);
 
+  // Only the Admin (المدير) and the appointed Courier Leader (القائد) can view all couriers' locations
+  const canViewAllCouriersLocations = Boolean(isAdmin || isCourierLeader);
+
   useEffect(() => {
-    if (matchedCourier) {
+    if (matchedCourier && !canViewAllCouriersLocations) {
       setSelectedCourierId(matchedCourier.id);
-    } else if (initialCourierId) {
+    } else if (initialCourierId && canViewAllCouriersLocations) {
       setSelectedCourierId(initialCourierId);
+    } else if (matchedCourier) {
+      setSelectedCourierId(matchedCourier.id);
     }
-  }, [matchedCourier?.id, initialCourierId]);
+  }, [matchedCourier?.id, initialCourierId, canViewAllCouriersLocations]);
 
   useEffect(() => {
     const unsubCouriers = subscribeCouriers((list) => {
-      setCouriers(list);
-      if (matchedCourier) {
+      setAllCouriers(list);
+      if (matchedCourier && !canViewAllCouriersLocations) {
         setSelectedCourierId(matchedCourier.id);
-      } else {
+      } else if (canViewAllCouriersLocations) {
         const firstCourier = list[0];
         if (firstCourier && !list.some((c) => c.id === selectedCourierId)) {
-          setSelectedCourierId(firstCourier.id);
+          setSelectedCourierId(matchedCourier?.id || firstCourier.id);
         }
       }
     });
@@ -58,15 +70,29 @@ export function useCourierPortal(initialCourierId?: string | null) {
       unsubCouriers();
       unsubOrders();
     };
-  }, [selectedCourierId, matchedCourier?.id]);
+  }, [selectedCourierId, matchedCourier?.id, canViewAllCouriersLocations]);
 
   const isLockedToSingleCourier =
-    Boolean(matchedCourier) && (!isAdmin || previewLockedCourierMode);
+    !canViewAllCouriersLocations || previewLockedCourierMode;
+
+  // Regular couriers NEVER receive other couriers' records or locations in state
+  const couriers = isLockedToSingleCourier
+    ? matchedCourier
+      ? [
+          allCouriers.find((c) => c.id === matchedCourier.id) || matchedCourier,
+        ]
+      : []
+    : allCouriers;
 
   const activeCourier =
-    isLockedToSingleCourier && matchedCourier
-      ? couriers.find((c) => c.id === matchedCourier.id) || matchedCourier
-      : couriers.find((c) => c.id === selectedCourierId) || couriers[0] || null;
+    isLockedToSingleCourier
+      ? matchedCourier
+        ? allCouriers.find((c) => c.id === matchedCourier.id) || matchedCourier
+        : null
+      : allCouriers.find((c) => c.id === selectedCourierId) ||
+        (matchedCourier
+          ? allCouriers.find((c) => c.id === matchedCourier.id) || matchedCourier
+          : allCouriers[0] || null);
 
   const myActiveOrders = orders.filter(
     (o) =>
@@ -224,11 +250,14 @@ export function useCourierPortal(initialCourierId?: string | null) {
 
   return {
     isAdmin,
+    isCourierLeader,
+    canViewAllCouriersLocations,
     matchedCourier,
     userProfile,
     currentUser,
     loginWithGoogle,
     couriers,
+    orders,
     setSelectedCourierId,
     previewLockedCourierMode,
     setPreviewLockedCourierMode,

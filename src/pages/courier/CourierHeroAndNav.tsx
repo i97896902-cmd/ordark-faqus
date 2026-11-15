@@ -12,6 +12,7 @@ import {
   Check,
   Lock,
   Eye,
+  Crown,
 } from 'lucide-react';
 import { DeliveryCourier, CourierStatus, Order } from '../../types';
 
@@ -20,6 +21,8 @@ interface CourierHeroAndNavProps {
   couriers: DeliveryCourier[];
   matchedCourier: DeliveryCourier | null;
   isAdmin: boolean;
+  isCourierLeader: boolean;
+  canViewAllCouriersLocations: boolean;
   isLockedToSingleCourier: boolean;
   previewLockedCourierMode: boolean;
   setPreviewLockedCourierMode: React.Dispatch<React.SetStateAction<boolean>>;
@@ -37,6 +40,8 @@ export const CourierHeroAndNav: React.FC<CourierHeroAndNavProps> = ({
   couriers,
   matchedCourier,
   isAdmin,
+  isCourierLeader,
+  canViewAllCouriersLocations,
   isLockedToSingleCourier,
   previewLockedCourierMode,
   setPreviewLockedCourierMode,
@@ -68,13 +73,15 @@ export const CourierHeroAndNav: React.FC<CourierHeroAndNavProps> = ({
                 <span>
                   {isLockedToSingleCourier
                     ? `صفحتي الخاصة كعامل توصيل — ${activeCourier.name}`
-                    : 'بوابة وصفحات كباتن التوصيل (إدارة المنصة)'}
+                    : isAdmin
+                    ? 'بوابة وصفحات كباتن التوصيل (المدير)'
+                    : 'بوابة قائد المندوبين — متابعة مواقع الكباتن'}
                 </span>
               </h1>
               <p className="text-[13px] text-ink-muted">
                 {isLockedToSingleCourier
-                  ? 'أهلاً بك! هذه واجهتك الخاصة فقط لبث موقعك الجغرافي المباشر وإدارة طلباتك المسندة إليك'
-                  : 'اختر صفحة المندوب لبث موقعه الجغرافي المباشر للإدارة وإدارة مهام التوصيل'}
+                  ? 'أهلاً بك! هذه واجهتك الخاصة فقط لبث موقعك الجغرافي المباشر وإدارة طلباتك المسندة إليك (لا يظهر موقعك لأي طيار آخر)'
+                  : 'اختر صفحة المندوب لمتابعة موقعه الجغرافي المباشر وإدارة مهام التوصيل'}
               </p>
             </div>
           </div>
@@ -82,15 +89,19 @@ export const CourierHeroAndNav: React.FC<CourierHeroAndNavProps> = ({
           <div className="flex items-center flex-wrap gap-2">
             {matchedCourier && (
               <div className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[8px] bg-brand-light text-brand border border-brand text-xs font-bold">
-                <Lock className="w-3.5 h-3.5 text-brand" />
-                <span>حساب الكابتن المربوط:</span>
+                {matchedCourier.isLeader ? (
+                  <Crown className="w-3.5 h-3.5 text-warning" />
+                ) : (
+                  <Lock className="w-3.5 h-3.5 text-brand" />
+                )}
+                <span>{matchedCourier.isLeader ? 'حساب قائد المندوبين:' : 'حساب الكابتن المربوط:'}</span>
                 <span className="font-mono font-bold text-brand" dir="ltr">
                   {matchedCourier.email}
                 </span>
               </div>
             )}
 
-            {isAdmin && matchedCourier && (
+            {canViewAllCouriersLocations && matchedCourier && (
               <button
                 onClick={() => setPreviewLockedCourierMode((prev) => !prev)}
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[8px] bg-ink hover:bg-ink text-white text-xs font-bold transition-all"
@@ -98,7 +109,9 @@ export const CourierHeroAndNav: React.FC<CourierHeroAndNavProps> = ({
                 <Eye className="w-3.5 h-3.5 text-paper" />
                 <span>
                   {previewLockedCourierMode
-                    ? 'إظهار كل الكباتن (وضع المشرف)'
+                    ? isAdmin
+                      ? 'إظهار كل الكباتن (وضع المشرف)'
+                      : 'إظهار كل الكباتن (وضع القائد)'
                     : 'معاينة وضع الكابتن الفردي فقط'}
                 </span>
               </button>
@@ -135,11 +148,15 @@ export const CourierHeroAndNav: React.FC<CourierHeroAndNavProps> = ({
           </div>
         </div>
 
-        {/* Individual Courier Selector Tabs — ONLY shown to Admins */}
-        {!isLockedToSingleCourier && isAdmin && (
+        {/* Individual Courier Selector Tabs — ONLY shown to Admins and Courier Leaders */}
+        {!isLockedToSingleCourier && canViewAllCouriersLocations && (
           <div className="pt-2 border-t border-sand">
             <span className="text-[13px] font-bold text-ink-muted block mb-2">
-              التنقل السريع بين صفحات الكباتن (خاص بالمشرف فقط — {couriers.length} مندوب):
+              {isAdmin
+                ? `التنقل السريع بين صفحات الكباتن (خاص بالمدير والقائد فقط — ${couriers.length} مندوب):`
+                : isCourierLeader
+                ? `متابعة مواقع وحالات المناديب (خاص بقائد المندوبين — ${couriers.length} مندوب):`
+                : ''}
             </span>
             <div className="flex items-center gap-2 overflow-x-auto pb-1.5 no-scrollbar">
               {couriers.map((c) => {
@@ -177,6 +194,9 @@ export const CourierHeroAndNav: React.FC<CourierHeroAndNavProps> = ({
                     <div>
                       <div className="text-xs font-bold flex items-center gap-1.5">
                         <span>{c.name}</span>
+                        {c.isLeader && (
+                          <Crown className="w-3.5 h-3.5 text-warning shrink-0" />
+                        )}
                         <span
                           className={`text-[13px] font-mono px-1.5 py-0.2 rounded ${
                             isSelected ? 'bg-white/15 text-warning' : 'bg-paper text-ink-muted'
@@ -186,7 +206,7 @@ export const CourierHeroAndNav: React.FC<CourierHeroAndNavProps> = ({
                         </span>
                       </div>
                       <div className="text-[13px] truncate max-w-[160px] text-ink-muted">
-                        {c.email || c.currentZone}
+                        {c.currentZone}
                       </div>
                     </div>
                   </button>

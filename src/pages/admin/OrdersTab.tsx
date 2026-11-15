@@ -13,6 +13,8 @@ import { OrderModals } from './orders/OrderModals';
 
 interface OrdersTabProps {
   orders: Order[];
+  isRefreshing?: boolean;
+  handleRefreshOrders?: () => Promise<void>;
   filteredOrders: Order[];
   couriers: DeliveryCourier[];
   todayStats: {
@@ -73,6 +75,8 @@ interface OrdersTabProps {
 
 export const OrdersTab: React.FC<OrdersTabProps> = ({
   orders,
+  isRefreshing,
+  handleRefreshOrders,
   filteredOrders,
   couriers,
   todayStats,
@@ -124,6 +128,8 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
         setSearchQuery={setSearchQuery}
         soundMuted={soundMuted}
         setSoundMuted={setSoundMuted}
+        isRefreshing={isRefreshing}
+        onRefreshOrders={handleRefreshOrders}
       />
 
       {filteredOrders.length === 0 ? (

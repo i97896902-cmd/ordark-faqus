@@ -38,22 +38,20 @@ export const RadarCourierModals: React.FC<RadarCourierModalsProps> = ({ radar })
             <form onSubmit={radar.handleCreateCourier} className="space-y-3.5 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="font-bold text-ink block mb-1">اسم الكابتن *</label>
+                  <label className="font-bold text-ink block mb-1">اسم الكابتن (اختياري)</label>
                   <input
                     type="text"
-                    required
                     value={radar.newName}
                     onChange={(e) => radar.setNewName(e.target.value)}
-                    placeholder="مثال: كابتن محمد عادل"
+                    placeholder="يُجلب تلقائياً من حساب Google أو اكتبه هنا"
                     className="w-full px-3.5 py-2.5 rounded-[8px] border border-sand focus:outline-none focus:border-brand"
                   />
                 </div>
 
                 <div>
-                  <label className="font-bold text-ink block mb-1">رقم الموبايل *</label>
+                  <label className="font-bold text-ink block mb-1">رقم الموبايل (اختياري)</label>
                   <input
                     type="tel"
-                    required
                     value={radar.newPhone}
                     onChange={(e) => radar.setNewPhone(e.target.value)}
                     placeholder="010xxxxxxxx"

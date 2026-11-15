@@ -1,9 +1,10 @@
-import React from 'react';
-import { Bike, Mail } from 'lucide-react';
+import React, { useState } from 'react';
+import { Bike, Mail, Radio, Crown, Lock } from 'lucide-react';
 import { useCourierPortal } from './courier/useCourierPortal';
 import { CourierHeroAndNav } from './courier/CourierHeroAndNav';
 import { CourierGpsAndMapPanel } from './courier/CourierGpsAndMapPanel';
 import { CourierOrdersSection } from './courier/CourierOrdersSection';
+import { AdminCourierRadarTab } from '../components/AdminCourierRadarTab';
 
 interface CourierPortalPageProps {
   initialCourierId?: string | null;
@@ -19,8 +20,9 @@ export const CourierPortalPage: React.FC<CourierPortalPageProps> = ({
   onOpenAuth,
 }) => {
   const portal = useCourierPortal(initialCourierId);
+  const [showLeaderFleetRadar, setShowLeaderFleetRadar] = useState(false);
 
-  if (!portal.isAdmin && !portal.matchedCourier && !initialCourierId) {
+  if (!portal.isAdmin && !portal.matchedCourier) {
     const signedInEmail = portal.currentUser?.email || portal.userProfile?.email;
     return (
       <div className="max-w-xl mx-auto my-8 bg-white rounded-[14px] p-6 sm:p-8 border border-sand text-center space-y-5">
@@ -87,19 +89,105 @@ export const CourierPortalPage: React.FC<CourierPortalPageProps> = ({
 
   if (!portal.activeCourier) {
     return (
-      <div className="p-8 text-center text-ink-muted font-bold">
-        جاري تحميل بيانات الكابتن...
+      <div className="max-w-xl mx-auto my-8 bg-white rounded-[14px] p-6 sm:p-8 border border-sand text-center space-y-4">
+        <div className="w-14 h-14 rounded-[14px] bg-brand-light text-brand flex items-center justify-center mx-auto">
+          <Bike className="w-8 h-8" />
+        </div>
+        <h2 className="text-lg font-bold text-ink">
+          لا يوجد مناديب مسجلين حالياً
+        </h2>
+        <p className="text-xs sm:text-sm text-ink-muted">
+          قم بإضافة إيميل المندوب من لوحة الإدارة (قسم المناديب) ليتم التعرف عليه تلقائياً عند تسجيل الدخول بحساب Google.
+        </p>
+        <div className="flex items-center justify-center gap-3 pt-2">
+          {portal.isAdmin && onNavigateToAdmin && (
+            <button
+              onClick={onNavigateToAdmin}
+              className="px-5 py-2.5 rounded-[10px] bg-brand text-white text-xs sm:text-sm font-bold"
+            >
+              الذهاب للوحة الإدارة لإضافة مندوب
+            </button>
+          )}
+          <button
+            onClick={onBackToHome}
+            className="px-5 py-2.5 rounded-[10px] bg-paper text-ink text-xs sm:text-sm font-bold border border-sand"
+          >
+            العودة للرئيسية
+          </button>
+        </div>
       </div>
     );
   }
 
   return (
     <div className="max-w-5xl mx-auto space-y-6 pb-24">
+      {/* Privacy & Leader Radar Bar */}
+      {portal.canViewAllCouriersLocations && !portal.isLockedToSingleCourier ? (
+        <div className="bg-white rounded-[14px] p-4 border border-brand flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-[10px] bg-warning-light text-warning flex items-center justify-center shrink-0">
+              <Crown className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="text-xs sm:text-sm font-bold text-ink flex items-center gap-2">
+                <span>
+                  {portal.isAdmin
+                    ? 'صلاحية المدير: يمكنك متابعة مواقع جميع المندوبين'
+                    : 'صلاحية قائد المندوبين: يمكنك متابعة مواقع جميع الكباتن لحظياً'}
+                </span>
+              </div>
+              <p className="text-[12px] text-ink-muted">
+                الطيارون العاديون معزولون تماماً ولا يمكن لأي طيار معرفة مكان طيار آخر — فقط المدير والقائد.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowLeaderFleetRadar((prev) => !prev)}
+            className={`px-4 py-2 rounded-[10px] text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+              showLeaderFleetRadar
+                ? 'bg-ink text-white'
+                : 'bg-brand text-white hover:bg-brand-deep'
+            }`}
+          >
+            <Radio className="w-4 h-4" />
+            <span>
+              {showLeaderFleetRadar
+                ? 'إخفاء رادار مواقع المندوبين'
+                : `فتح رادار مواقع كل المندوبين (${portal.couriers.length})`}
+            </span>
+          </button>
+        </div>
+      ) : (
+        <div className="bg-white rounded-[14px] p-3.5 border border-sand flex items-center gap-2.5 text-xs text-ink-muted">
+          <Lock className="w-4 h-4 text-brand shrink-0" />
+          <span>
+            <strong>خصوصية موقعك محمية:</strong> لا يمكن لأي طيار آخر رؤية أو معرفة موقعك الجغرافي — يظهر موقعك فقط للمدير ولقائد المندوبين.
+          </span>
+        </div>
+      )}
+
+      {showLeaderFleetRadar &&
+        portal.canViewAllCouriersLocations &&
+        !portal.isLockedToSingleCourier && (
+          <AdminCourierRadarTab
+            couriers={portal.couriers}
+            orders={portal.orders}
+            onOpenCourierPortal={(courierId) => {
+              portal.setSelectedCourierId(courierId);
+              setShowLeaderFleetRadar(false);
+            }}
+          />
+        )}
+
       <CourierHeroAndNav
         activeCourier={portal.activeCourier}
         couriers={portal.couriers}
         matchedCourier={portal.matchedCourier}
         isAdmin={portal.isAdmin}
+        isCourierLeader={portal.isCourierLeader}
+        canViewAllCouriersLocations={portal.canViewAllCouriersLocations}
         isLockedToSingleCourier={portal.isLockedToSingleCourier}
         previewLockedCourierMode={portal.previewLockedCourierMode}
         setPreviewLockedCourierMode={portal.setPreviewLockedCourierMode}

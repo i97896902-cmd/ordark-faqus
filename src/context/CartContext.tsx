@@ -1,10 +1,18 @@
 import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
-import { Product, CartItem, Store, Offer, PlatformSettings } from '../types';
-import { validateCoupon, getOffers, getInstantOffers } from '../services/offerService';
+import { onAuthStateChanged } from 'firebase/auth';
+import { auth } from '../firebase/config';
+import { Product, CartItem, Store, Offer, PlatformSettings, Order } from '../types';
 import {
   getPlatformSettings,
   PLATFORM_SETTINGS_UPDATED_EVENT,
 } from '../services/adminService';
+import {
+  FIRST_ORDER_FREE_DELIVERY_THRESHOLD,
+  FIRST_ORDER_STATUS_UPDATED_EVENT,
+  ORDER_UPDATED_EVENT,
+  hasUserUsedFirstOrderFreeDelivery,
+  subscribeCustomerOrders,
+} from '../services/orderService';
 
 export interface AddToCartPayload {
   product: Product;
@@ -43,7 +51,11 @@ interface CartContextType {
   storesInCart: CartStoreSummary[];
   isMultiStore: boolean;
   subtotal: number;
+  baseDeliveryFee: number;
   deliveryFee: number;
+  isEligibleForFirstOrderFreeDelivery: boolean;
+  isFirstOrderFreeDeliveryApplied: boolean;
+  amountNeededForFreeDelivery: number;
   discountAmount: number;
   discount: number;
   total: number;
@@ -94,13 +106,47 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   });
 
-  const [appliedCoupon, setAppliedCoupon] = useState<Offer | null>(null);
-  const [couponError, setCouponError] = useState<string | null>(null);
-  const [couponSuccess, setCouponSuccess] = useState<string | null>(null);
   const [isCartDrawerOpen, setIsCartDrawerOpen] = useState(false);
-  const [availableOffers, setAvailableOffers] = useState<Offer[]>(() => getInstantOffers());
   const [multiStoreNotification, setMultiStoreNotification] = useState<string | null>(null);
   const [deliveryBaseFee, setDeliveryBaseFee] = useState<number | undefined>();
+
+  const [currentUid, setCurrentUid] = useState<string | null>(
+    () => auth.currentUser?.uid || null
+  );
+  const [currentPhone, setCurrentPhone] = useState<string | null>(
+    () => auth.currentUser?.phoneNumber || null
+  );
+  const [customerOrders, setCustomerOrders] = useState<Order[]>([]);
+  const [firstOrderCheckTick, setFirstOrderCheckTick] = useState(0);
+
+  useEffect(() => {
+    const unsubAuth = onAuthStateChanged(auth, (user) => {
+      setCurrentUid(user?.uid || null);
+      setCurrentPhone(user?.phoneNumber || null);
+    });
+    return () => unsubAuth();
+  }, []);
+
+  useEffect(() => {
+    const uid = currentUid || 'guest';
+    const unsubOrders = subscribeCustomerOrders(
+      uid,
+      (ordersList) => {
+        setCustomerOrders(ordersList);
+      },
+      currentPhone || undefined
+    );
+
+    const bumpCheck = () => setFirstOrderCheckTick((t) => t + 1);
+    window.addEventListener(ORDER_UPDATED_EVENT, bumpCheck);
+    window.addEventListener(FIRST_ORDER_STATUS_UPDATED_EVENT, bumpCheck);
+
+    return () => {
+      unsubOrders?.();
+      window.removeEventListener(ORDER_UPDATED_EVENT, bumpCheck);
+      window.removeEventListener(FIRST_ORDER_STATUS_UPDATED_EVENT, bumpCheck);
+    };
+  }, [currentUid, currentPhone]);
 
   useEffect(() => {
     const applySettings = (settings: PlatformSettings) => {
@@ -120,7 +166,8 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       applySettings((event as CustomEvent<PlatformSettings>).detail);
     };
     window.addEventListener(PLATFORM_SETTINGS_UPDATED_EVENT, handleSettingsUpdate);
-    return () => window.removeEventListener(PLATFORM_SETTINGS_UPDATED_EVENT, handleSettingsUpdate);
+    return () =>
+      window.removeEventListener(PLATFORM_SETTINGS_UPDATED_EVENT, handleSettingsUpdate);
   }, []);
 
   // Group items by store to get distinct stores in cart
@@ -162,7 +209,9 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!first) return null;
     return {
       id: first.id,
-      name: isMultiStore ? `${first.name} + ${storesInCart.length - 1} متجر آخر` : first.name,
+      name: isMultiStore
+        ? `${first.name} + ${storesInCart.length - 1} متجر آخر`
+        : first.name,
       deliveryFee: first.deliveryFee,
       minOrder: first.minOrder,
       logo: first.logo,
@@ -171,18 +220,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   useEffect(() => {
     localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(items));
-    if (items.length === 0) {
-      setAppliedCoupon(null);
-    }
   }, [items]);
-
-  // Refresh offers lazily in background
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setAvailableOffers(getInstantOffers());
-    }, 1500);
-    return () => clearTimeout(timer);
-  }, []);
 
   const addToCart = (payload: AddToCartPayload): boolean => {
     const { product, store, selectedOptions = [], customerNotes } = payload;
@@ -201,12 +239,18 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     // Calculate options total
-    const optionsCost = selectedOptions.reduce((acc, opt) => acc + (Number(opt.price) || 0), 0);
+    const optionsCost = selectedOptions.reduce(
+      (acc, opt) => acc + (Number(opt.price) || 0),
+      0
+    );
     const unitPrice = Math.max(0, (Number(product.price) || 0) + optionsCost);
     const totalPrice = unitPrice * safeQty;
 
     // Generate unique ID based on options and store
-    const optionsHash = selectedOptions.map((o) => `${o.groupName}:${o.itemName}`).sort().join('|');
+    const optionsHash = selectedOptions
+      .map((o) => `${o.groupName}:${o.itemName}`)
+      .sort()
+      .join('|');
     const cartItemId = `${store.id}_${product.id}_${optionsHash}`;
 
     setItems((prev) => {
@@ -272,70 +316,59 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const removeStoreFromCart = (storeId: string) => {
-    setItems((prev) => prev.filter((item) => (item.store?.id || item.product.storeId) !== storeId));
+    setItems((prev) =>
+      prev.filter((item) => (item.store?.id || item.product.storeId) !== storeId)
+    );
   };
 
   const clearCart = () => {
     setItems([]);
-    setAppliedCoupon(null);
     localStorage.removeItem(CART_STORAGE_KEY);
     localStorage.removeItem(LEGACY_CART_STORAGE_KEY);
   };
 
   const subtotal = items.reduce((acc, item) => acc + item.totalPrice, 0);
 
-  // Multi-store delivery fee calculation:
-  // - 0 stores: 0 EGP
-  // - 1 store: that store's delivery fee
-  // - Multiple stores: Base highest delivery fee + 10 EGP per additional store!
-  const deliveryFee = useMemo(() => {
+  // Base delivery fee before first-order free delivery check
+  const baseDeliveryFee = useMemo(() => {
     if (storesInCart.length === 0) return 0;
-    if (storesInCart.length === 1) return deliveryBaseFee ?? storesInCart[0]?.deliveryFee ?? 0;
+    if (storesInCart.length === 1) {
+      return deliveryBaseFee ?? storesInCart[0]?.deliveryFee ?? 0;
+    }
 
-    const maxBaseFee = deliveryBaseFee ?? Math.max(...storesInCart.map((s) => s.deliveryFee));
+    const maxBaseFee =
+      deliveryBaseFee ?? Math.max(...storesInCart.map((s) => s.deliveryFee));
     const extraStoresCount = storesInCart.length - 1;
     return maxBaseFee + extraStoresCount * 10;
   }, [storesInCart, deliveryBaseFee]);
 
-  // Calculate discount if coupon applied
-  let discountAmount = 0;
-  if (appliedCoupon && subtotal >= appliedCoupon.minOrder) {
-    if (appliedCoupon.discountPercent === 100) {
-      discountAmount = deliveryFee; // covers delivery
-    } else {
-      discountAmount = (subtotal * appliedCoupon.discountPercent) / 100;
-      if (appliedCoupon.maxDiscount && discountAmount > appliedCoupon.maxDiscount) {
-        discountAmount = appliedCoupon.maxDiscount;
-      }
-    }
-    discountAmount = Math.round(discountAmount);
-  }
+  const isEligibleForFirstOrderFreeDelivery = useMemo(() => {
+    // Re-evaluate whenever auth, customerOrders, or firstOrderCheckTick changes
+    void firstOrderCheckTick;
+    return !hasUserUsedFirstOrderFreeDelivery(currentUid, currentPhone, customerOrders);
+  }, [currentUid, currentPhone, customerOrders, firstOrderCheckTick]);
 
-  const total = Math.max(0, subtotal + deliveryFee - discountAmount);
+  const isFirstOrderFreeDeliveryApplied =
+    items.length > 0 &&
+    isEligibleForFirstOrderFreeDelivery &&
+    subtotal > 0 &&
+    subtotal >= FIRST_ORDER_FREE_DELIVERY_THRESHOLD;
+
+  const amountNeededForFreeDelivery = isEligibleForFirstOrderFreeDelivery
+    ? Math.max(0, FIRST_ORDER_FREE_DELIVERY_THRESHOLD - subtotal)
+    : 0;
+
+  const deliveryFee = isFirstOrderFreeDeliveryApplied ? 0 : baseDeliveryFee;
+
+  const discountAmount = 0;
+  const total = Math.max(0, subtotal + deliveryFee);
   const totalItemsCount = items.reduce((acc, item) => acc + item.quantity, 0);
 
-  const applyPromoCode = async (code: string): Promise<boolean> => {
-    setCouponError(null);
-    setCouponSuccess(null);
-
-    const offers = availableOffers.length > 0 ? availableOffers : await getOffers();
-    const res = validateCoupon(code, subtotal, offers);
-
-    if (res.valid && res.offer) {
-      setAppliedCoupon(res.offer);
-      setCouponSuccess(res.message);
-      return true;
-    } else {
-      setCouponError(res.message);
-      return false;
-    }
+  const applyPromoCode = async (): Promise<boolean> => {
+    return false;
   };
 
-  const removePromoCode = () => {
-    setAppliedCoupon(null);
-    setCouponError(null);
-    setCouponSuccess(null);
-  };
+  const removePromoCode = () => {};
 
   return (
     <CartContext.Provider
@@ -347,15 +380,19 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         storesInCart,
         isMultiStore,
         subtotal,
+        baseDeliveryFee,
         deliveryFee,
+        isEligibleForFirstOrderFreeDelivery,
+        isFirstOrderFreeDeliveryApplied,
+        amountNeededForFreeDelivery,
         discountAmount,
         discount: discountAmount,
         total,
         totalItemsCount,
-        appliedCoupon,
-        couponCode: appliedCoupon?.code || null,
-        couponError,
-        couponSuccess,
+        appliedCoupon: null,
+        couponCode: null,
+        couponError: null,
+        couponSuccess: null,
         isCartDrawerOpen,
         setIsCartDrawerOpen,
         addToCart,

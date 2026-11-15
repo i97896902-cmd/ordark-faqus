@@ -15,6 +15,15 @@ import { DeliveryCourier, CourierStatus, Order } from '../types';
 import { normalizeOrder, verifyOrderDeliveryPin } from './orderService';
 
 const COLLECTION_NAME = 'couriers';
+const COURIERS_STORAGE_KEY = 'orderak_couriers_v2';
+const DELETED_COURIER_IDS_KEY = 'orderak_deleted_courier_ids_v1';
+
+export const LEGACY_DEMO_COURIER_IDS = new Set([
+  'courier-1',
+  'courier-2',
+  'courier-3',
+  'courier-4',
+]);
 
 export interface FaqousZoneLandmark {
   id: string;
@@ -84,98 +93,77 @@ export const FAQOUS_ZONES: FaqousZoneLandmark[] = [
   },
 ];
 
-export const INITIAL_COURIERS: DeliveryCourier[] = [
-  {
-    id: 'courier-1',
-    code: 'CAP-101',
-    name: 'كابتن محمود الشناوي',
-    phone: '01034034220',
-    email: 'mahmoud.cap101@gmail.com',
-    vehicleType: 'motorcycle',
-    vehicleDescription: 'موتوسيكل هوجان 250 أسود',
-    plateNumber: 'ش ر ق 4512',
-    status: 'available',
-    currentZone: 'شارع الدروس - ميدان التحرير',
-    latitude: 30.7328,
-    longitude: 31.7981,
-    speedKmh: 28,
-    accuracyMeters: 8,
-    isLiveGpsActive: true,
-    completedDeliveriesCount: 148,
-    totalEarnings: 2960,
-    rating: 4.9,
-    lastLocationUpdate: new Date().toISOString(),
-    createdAt: '2026-01-15T10:00:00.000Z',
-  },
-  {
-    id: 'courier-2',
-    code: 'CAP-102',
-    name: 'كابتن أحمد السيد الشرقاوي',
-    phone: '01012345678',
-    email: 'ahmed.cap102@gmail.com',
-    vehicleType: 'scooter',
-    vehicleDescription: 'سكوتر حوا مارينو أحمر سريع',
-    plateNumber: 'ش ر ق 8821',
-    status: 'busy',
-    currentZone: 'حي المنشية الجديدة',
-    latitude: 30.7362,
-    longitude: 31.8015,
-    speedKmh: 34,
-    accuracyMeters: 6,
-    isLiveGpsActive: true,
-    completedDeliveriesCount: 112,
-    totalEarnings: 2240,
-    rating: 4.8,
-    lastLocationUpdate: new Date().toISOString(),
-    createdAt: '2026-02-01T12:00:00.000Z',
-  },
-  {
-    id: 'courier-3',
-    code: 'CAP-103',
-    name: 'كابتن مصطفى عبد الرحمن',
-    phone: '01287654321',
-    email: 'mostafa.cap103@gmail.com',
-    vehicleType: 'motorcycle',
-    vehicleDescription: 'موتوسيكل دايون 4 أزرق',
-    plateNumber: 'ش ر ق 3190',
-    status: 'available',
-    currentZone: 'الساحة الشعبية - وسط البلد',
-    latitude: 30.7295,
-    longitude: 31.8022,
-    speedKmh: 0,
-    accuracyMeters: 10,
-    isLiveGpsActive: true,
-    completedDeliveriesCount: 94,
-    totalEarnings: 1880,
-    rating: 4.9,
-    lastLocationUpdate: new Date().toISOString(),
-    createdAt: '2026-02-10T09:30:00.000Z',
-  },
-  {
-    id: 'courier-4',
-    code: 'CAP-104',
-    name: 'كابتن كريم فوزي',
-    phone: '01122334455',
-    email: 'karim.cap104@gmail.com',
-    vehicleType: 'motorcycle',
-    vehicleDescription: 'موتوسيكل بوكسر هندي أسود',
-    plateNumber: 'ش ر ق 6044',
-    status: 'available',
-    currentZone: 'شارع أحمد حلمي - المحطة',
-    latitude: 30.7308,
-    longitude: 31.7945,
-    speedKmh: 22,
-    accuracyMeters: 12,
-    isLiveGpsActive: false,
-    completedDeliveriesCount: 67,
-    totalEarnings: 1340,
-    rating: 4.7,
-    lastLocationUpdate: new Date().toISOString(),
-    createdAt: '2026-03-01T14:00:00.000Z',
-  },
-];
+// All demo couriers removed — couriers are now added exclusively by the Admin via email
+export const INITIAL_COURIERS: DeliveryCourier[] = [];
 
-let latestCouriersState: DeliveryCourier[] = [...INITIAL_COURIERS];
+function loadDeletedCourierIds(): Set<string> {
+  const base = new Set<string>(LEGACY_DEMO_COURIER_IDS);
+  if (typeof window === 'undefined') return base;
+  try {
+    const raw = localStorage.getItem(DELETED_COURIER_IDS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        parsed.forEach((id) => {
+          if (typeof id === 'string') base.add(id);
+        });
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return base;
+}
+
+function saveDeletedCourierIds(ids: Set<string>): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(DELETED_COURIER_IDS_KEY, JSON.stringify(Array.from(ids)));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+const deletedCourierIds = loadDeletedCourierIds();
+
+function loadStoredCouriers(): DeliveryCourier[] {
+  if (typeof window === 'undefined') return [...INITIAL_COURIERS];
+  try {
+    const raw = localStorage.getItem(COURIERS_STORAGE_KEY);
+    if (!raw) return [...INITIAL_COURIERS];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [...INITIAL_COURIERS];
+    return parsed.filter(
+      (c: DeliveryCourier) => c && c.id && !deletedCourierIds.has(c.id)
+    );
+  } catch {
+    return [...INITIAL_COURIERS];
+  }
+}
+
+function persistCouriersToStorage(list: DeliveryCourier[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(COURIERS_STORAGE_KEY, JSON.stringify(list));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+let latestCouriersState: DeliveryCourier[] = loadStoredCouriers();
+const courierListeners = new Set<(couriers: DeliveryCourier[]) => void>();
+
+function notifyCourierListeners(): void {
+  persistCouriersToStorage(latestCouriersState);
+  const snapshot = [...latestCouriersState];
+  courierListeners.forEach((listener) => {
+    try {
+      listener(snapshot);
+    } catch {
+      // ignore listener errors
+    }
+  });
+}
 
 export function findCourierByEmail(
   email?: string | null,
@@ -184,8 +172,11 @@ export function findCourierByEmail(
   if (!email) return null;
   const cleanEmail = email.toLowerCase().trim();
   if (!cleanEmail) return null;
-  const source = couriersList && couriersList.length > 0 ? couriersList : latestCouriersState;
-  return source.find((c) => c.email && c.email.toLowerCase().trim() === cleanEmail) || null;
+  const source =
+    couriersList && couriersList.length > 0 ? couriersList : latestCouriersState;
+  return (
+    source.find((c) => c.email && c.email.toLowerCase().trim() === cleanEmail) || null
+  );
 }
 
 export function resolveFaqousZoneFromCoords(lat: number, lng: number): string {
@@ -223,27 +214,51 @@ export function getInstantCouriers(): DeliveryCourier[] {
 export function subscribeCouriers(
   onUpdate: (couriers: DeliveryCourier[]) => void
 ): Unsubscribe {
-  onUpdate(latestCouriersState);
+  courierListeners.add(onUpdate);
+  onUpdate([...latestCouriersState]);
 
   const q = query(collection(db, COLLECTION_NAME), limit(50));
-  return onSnapshot(
+  const firestoreUnsub = onSnapshot(
     q,
     (snapshot) => {
-      if (snapshot.empty) {
-        onUpdate(latestCouriersState);
-        return;
-      }
-      const list = snapshot.docs.map((d) => ({
-        ...(d.data() as DeliveryCourier),
-        id: d.id,
-      }));
-      latestCouriersState = list;
-      onUpdate(list);
+      const firestoreList: DeliveryCourier[] = [];
+      snapshot.docs.forEach((d) => {
+        if (LEGACY_DEMO_COURIER_IDS.has(d.id) || deletedCourierIds.has(d.id)) {
+          // Purge legacy demo couriers or explicitly deleted couriers from Firestore
+          deleteDoc(doc(db, COLLECTION_NAME, d.id)).catch(() => {});
+          return;
+        }
+        firestoreList.push({
+          ...(d.data() as DeliveryCourier),
+          id: d.id,
+        });
+      });
+
+      // Merge local unsynced couriers (that aren't deleted) with Firestore couriers
+      const byId = new Map<string, DeliveryCourier>();
+      latestCouriersState.forEach((localCourier) => {
+        if (!deletedCourierIds.has(localCourier.id)) {
+          byId.set(localCourier.id, localCourier);
+        }
+      });
+      firestoreList.forEach((remoteCourier) => {
+        if (!deletedCourierIds.has(remoteCourier.id)) {
+          byId.set(remoteCourier.id, remoteCourier);
+        }
+      });
+
+      latestCouriersState = Array.from(byId.values());
+      notifyCourierListeners();
     },
     () => {
-      onUpdate(latestCouriersState);
+      onUpdate([...latestCouriersState]);
     }
   );
+
+  return () => {
+    courierListeners.delete(onUpdate);
+    firestoreUnsub();
+  };
 }
 
 export function subscribeSingleCourier(
@@ -253,10 +268,15 @@ export function subscribeSingleCourier(
   const initial = latestCouriersState.find((c) => c.id === courierId) || null;
   onUpdate(initial);
 
-  return onSnapshot(
+  const localListener = (list: DeliveryCourier[]) => {
+    onUpdate(list.find((c) => c.id === courierId) || null);
+  };
+  courierListeners.add(localListener);
+
+  const firestoreUnsub = onSnapshot(
     doc(db, COLLECTION_NAME, courierId),
     (docSnap) => {
-      if (docSnap.exists()) {
+      if (docSnap.exists() && !deletedCourierIds.has(docSnap.id)) {
         onUpdate({ ...(docSnap.data() as DeliveryCourier), id: docSnap.id });
       } else {
         onUpdate(latestCouriersState.find((c) => c.id === courierId) || null);
@@ -266,6 +286,11 @@ export function subscribeSingleCourier(
       onUpdate(latestCouriersState.find((c) => c.id === courierId) || null);
     }
   );
+
+  return () => {
+    courierListeners.delete(localListener);
+    firestoreUnsub();
+  };
 }
 
 export async function saveCourier(courier: DeliveryCourier): Promise<DeliveryCourier> {
@@ -277,12 +302,152 @@ export async function saveCourier(courier: DeliveryCourier): Promise<DeliveryCou
     createdAt: courier.createdAt || new Date().toISOString(),
   });
 
+  deletedCourierIds.delete(updated.id);
+  saveDeletedCourierIds(deletedCourierIds);
+
+  const existingIndex = latestCouriersState.findIndex(
+    (c) =>
+      c.id === updated.id ||
+      (cleanEmail && c.email && c.email.toLowerCase().trim() === cleanEmail)
+  );
+  if (existingIndex >= 0) {
+    latestCouriersState = latestCouriersState.map((c, idx) =>
+      idx === existingIndex ? { ...c, ...updated, id: c.id } : c
+    );
+  } else {
+    latestCouriersState = [...latestCouriersState, updated];
+  }
+  notifyCourierListeners();
+
   try {
     await setDoc(doc(db, COLLECTION_NAME, updated.id), updated, { merge: true });
   } catch (error) {
     logFirestoreWarning(error, OperationType.WRITE, `${COLLECTION_NAME}/${updated.id}`);
   }
   return updated;
+}
+
+export async function addCourierByEmail(
+  email: string,
+  extra?: {
+    name?: string;
+    phone?: string;
+    vehicleDescription?: string;
+    plateNumber?: string;
+    zoneName?: string;
+    isLeader?: boolean;
+  }
+): Promise<DeliveryCourier> {
+  const cleanEmail = email.toLowerCase().trim();
+  if (!cleanEmail || !cleanEmail.includes('@')) {
+    throw new Error('يرجى إدخال بريد إلكتروني صحيح لحساب جوجل');
+  }
+
+  const existing = findCourierByEmail(cleanEmail);
+  if (existing) {
+    const merged: DeliveryCourier = {
+      ...existing,
+      name: extra?.name?.trim() || existing.name,
+      phone: extra?.phone?.trim() || existing.phone,
+      email: cleanEmail,
+      vehicleDescription: extra?.vehicleDescription?.trim() || existing.vehicleDescription,
+      isLeader: extra?.isLeader !== undefined ? extra.isLeader : existing.isLeader,
+    };
+    return saveCourier(merged);
+  }
+
+  const emailPrefix = cleanEmail.split('@')[0]?.replace(/[._-]+/g, ' ').trim() || 'جديد';
+  const defaultName = extra?.name?.trim()
+    ? extra.name.trim().startsWith('كابتن')
+      ? extra.name.trim()
+      : `كابتن ${extra.name.trim()}`
+    : `كابتن ${emailPrefix}`;
+
+  const zoneObj =
+    FAQOUS_ZONES.find((z) => z.name === extra?.zoneName) ||
+    FAQOUS_ZONES[0] || {
+      name: 'شارع الدروس - ميدان التحرير',
+      latitude: 30.7328,
+      longitude: 31.7981,
+    };
+
+  const created: DeliveryCourier = {
+    id: `courier-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    code: `CAP-${101 + latestCouriersState.length}`,
+    name: defaultName,
+    phone: extra?.phone?.trim() || '01000000000',
+    email: cleanEmail,
+    isLeader: Boolean(extra?.isLeader),
+    vehicleType: 'motorcycle',
+    vehicleDescription: extra?.vehicleDescription?.trim() || 'موتوسيكل توصيل',
+    plateNumber: extra?.plateNumber?.trim() || 'ش ر ق 1111',
+    status: 'available',
+    currentZone: zoneObj.name,
+    latitude: zoneObj.latitude,
+    longitude: zoneObj.longitude,
+    speedKmh: 0,
+    accuracyMeters: 10,
+    isLiveGpsActive: false,
+    completedDeliveriesCount: 0,
+    totalEarnings: 0,
+    rating: 5.0,
+    lastLocationUpdate: new Date().toISOString(),
+    createdAt: new Date().toISOString(),
+  };
+
+  return saveCourier(created);
+}
+
+export async function setCourierLeaderRole(
+  courierId: string,
+  isLeader: boolean
+): Promise<DeliveryCourier | null> {
+  const existing = latestCouriersState.find((c) => c.id === courierId);
+  if (!existing) return null;
+
+  return saveCourier({
+    ...existing,
+    isLeader,
+    lastLocationUpdate: new Date().toISOString(),
+  });
+}
+
+export async function syncCourierGoogleProfile(
+  email?: string | null,
+  googleDisplayName?: string | null,
+  googlePhone?: string | null
+): Promise<DeliveryCourier | null> {
+  if (!email) return null;
+  const matched = findCourierByEmail(email);
+  if (!matched) return null;
+
+  const cleanEmailPrefix = email.toLowerCase().trim().split('@')[0]?.replace(/[._-]+/g, ' ').trim() || '';
+  const hasPlaceholderName =
+    !matched.name ||
+    matched.name === `كابتن ${cleanEmailPrefix}` ||
+    matched.name.includes('@');
+
+  const nextName =
+    hasPlaceholderName && googleDisplayName?.trim()
+      ? googleDisplayName.trim().startsWith('كابتن')
+        ? googleDisplayName.trim()
+        : `كابتن ${googleDisplayName.trim()}`
+      : matched.name;
+
+  const nextPhone =
+    (!matched.phone || matched.phone === '01000000000') && googlePhone?.trim()
+      ? googlePhone.trim()
+      : matched.phone;
+
+  if (nextName !== matched.name || nextPhone !== matched.phone) {
+    return saveCourier({
+      ...matched,
+      name: nextName,
+      phone: nextPhone,
+    });
+  }
+
+  return matched;
 }
 
 export async function updateCourierEmailAndDetails(
@@ -293,6 +458,7 @@ export async function updateCourierEmailAndDetails(
     phone?: string;
     vehicleDescription?: string;
     plateNumber?: string;
+    isLeader?: boolean;
   }
 ): Promise<void> {
   const existing = latestCouriersState.find((c) => c.id === courierId);
@@ -329,6 +495,13 @@ export async function updateCourierLocationAndStatus(
     ...updates,
     lastLocationUpdate: now,
   });
+
+  if (existing) {
+    latestCouriersState = latestCouriersState.map((c) =>
+      c.id === courierId ? { ...c, ...payload } : c
+    );
+    notifyCourierListeners();
+  }
 
   const targetOrderId = activeOrder?.id || existing?.activeOrderId;
   const isOrderActiveForTracking =
@@ -407,6 +580,19 @@ export async function assignCourierToOrder(
     updatedAt: now,
   });
 
+  latestCouriersState = latestCouriersState.map((c) =>
+    c.id === courier.id
+      ? {
+          ...c,
+          status: 'busy',
+          activeOrderId: order.id,
+          activeOrderNumber: order.orderNumber,
+          lastLocationUpdate: now,
+        }
+      : c
+  );
+  notifyCourierListeners();
+
   try {
     await setDoc(doc(db, 'orders', order.id), orderUpdate, { merge: true });
     await setDoc(
@@ -466,9 +652,34 @@ export async function completeOrderByCourier(
 }
 
 export async function deleteCourierById(courierId: string): Promise<void> {
+  deletedCourierIds.add(courierId);
+  saveDeletedCourierIds(deletedCourierIds);
+
+  latestCouriersState = latestCouriersState.filter((c) => c.id !== courierId);
+  notifyCourierListeners();
+
   try {
     await deleteDoc(doc(db, COLLECTION_NAME, courierId));
   } catch (error) {
     logFirestoreWarning(error, OperationType.DELETE, `${COLLECTION_NAME}/${courierId}`);
   }
+}
+
+export async function clearAllCouriers(): Promise<void> {
+  const idsToRemove = latestCouriersState.map((c) => c.id);
+  idsToRemove.forEach((id) => deletedCourierIds.add(id));
+  saveDeletedCourierIds(deletedCourierIds);
+
+  latestCouriersState = [];
+  notifyCourierListeners();
+
+  await Promise.all(
+    idsToRemove.map(async (id) => {
+      try {
+        await deleteDoc(doc(db, COLLECTION_NAME, id));
+      } catch {
+        // ignore
+      }
+    })
+  );
 }

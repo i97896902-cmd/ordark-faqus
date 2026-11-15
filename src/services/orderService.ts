@@ -2,24 +2,118 @@ import {
   collection,
   doc,
   getDoc,
+  getDocs,
   setDoc,
   updateDoc,
+  deleteDoc,
   onSnapshot,
   query,
   where,
-  orderBy,
   limit,
   Unsubscribe,
 } from 'firebase/firestore';
+import { onAuthStateChanged } from 'firebase/auth';
 import { auth, db } from '../firebase/config';
 import { logFirestoreWarning, OperationType, stripUndefinedDeep } from '../firebase/errors';
-import { Order, OrderStatus, OrderStatusHistoryEntry } from '../types';
+import { Order, OrderStatus, PaymentStatus, OrderStatusHistoryEntry } from '../types';
 import { apiRequest, generateClientIdempotencyKey } from '../lib/apiClient';
 import { AR_MESSAGES } from '../i18n/ar';
 
 const COLLECTION_NAME = 'orders';
 export const ORDER_UPDATED_EVENT = 'orderak-order-updated';
+export const FIRST_ORDER_STATUS_UPDATED_EVENT = 'orderak-first-order-status-updated';
+export const FIRST_ORDER_FREE_DELIVERY_THRESHOLD = 0;
+const FIRST_FREE_DELIVERY_STORAGE_KEY = 'orderak_first_free_delivery_used_v1';
 const FALLBACK_ORDERS_STORAGE_KEY = 'orderak_fallback_orders_v1';
+const TEST_PROBE_ORDER_IDS = new Set(['order-live-verify-1', 'test-probe-1', 'test-invalid-1']);
+
+interface FirstOrderRegistryState {
+  uids: string[];
+  phones: string[];
+  guestUsed: boolean;
+}
+
+function readFirstOrderRegistry(): FirstOrderRegistryState {
+  if (typeof window === 'undefined') {
+    return { uids: [], phones: [], guestUsed: false };
+  }
+  try {
+    const raw = window.localStorage.getItem(FIRST_FREE_DELIVERY_STORAGE_KEY);
+    if (!raw) return { uids: [], phones: [], guestUsed: false };
+    const parsed = JSON.parse(raw);
+    return {
+      uids: Array.isArray(parsed?.uids) ? parsed.uids : [],
+      phones: Array.isArray(parsed?.phones) ? parsed.phones : [],
+      guestUsed: Boolean(parsed?.guestUsed),
+    };
+  } catch {
+    return { uids: [], phones: [], guestUsed: false };
+  }
+}
+
+export function hasUserUsedFirstOrderFreeDelivery(
+  uid?: string | null,
+  phone?: string | null,
+  existingOrders?: Order[]
+): boolean {
+  const cleanUid = (uid || '').trim();
+  const cleanPhone = phone ? normalizeEgyptianPhone(phone) : '';
+
+  const ordersToCheck =
+    existingOrders && existingOrders.length > 0
+      ? existingOrders
+      : Array.from(memoryFallbackOrders.values());
+
+  const hasValidPreviousOrder = ordersToCheck.some((o) => {
+    if (o.status === 'cancelled' || o.status === 'rejected') return false;
+    if (cleanUid && cleanUid !== 'guest' && o.customerId === cleanUid) return true;
+    if (cleanPhone && normalizeEgyptianPhone(o.customerPhone || '') === cleanPhone) {
+      return true;
+    }
+    return false;
+  });
+
+  if (hasValidPreviousOrder) return true;
+
+  const reg = readFirstOrderRegistry();
+  if (cleanUid && cleanUid !== 'guest' && reg.uids.includes(cleanUid)) return true;
+  if (cleanPhone && reg.phones.includes(cleanPhone)) return true;
+  if ((!cleanUid || cleanUid === 'guest') && !cleanPhone && reg.guestUsed) return true;
+
+  return false;
+}
+
+export function markFirstOrderFreeDeliveryUsed(
+  uid?: string | null,
+  phone?: string | null
+): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const reg = readFirstOrderRegistry();
+    const cleanUid = (uid || '').trim();
+    const cleanPhone = phone ? normalizeEgyptianPhone(phone) : '';
+    const nextUids =
+      cleanUid && cleanUid !== 'guest' && !reg.uids.includes(cleanUid)
+        ? [...reg.uids, cleanUid]
+        : reg.uids;
+    const nextPhones =
+      cleanPhone && !reg.phones.includes(cleanPhone)
+        ? [...reg.phones, cleanPhone]
+        : reg.phones;
+
+    window.localStorage.setItem(
+      FIRST_FREE_DELIVERY_STORAGE_KEY,
+      JSON.stringify({
+        uids: nextUids,
+        phones: nextPhones,
+        guestUsed: true,
+      })
+    );
+    window.dispatchEvent(new CustomEvent(FIRST_ORDER_STATUS_UPDATED_EVENT));
+  } catch {
+    // ignore storage errors
+  }
+}
 
 // Store the customer's generated PIN strictly in memory (never in localStorage or sessionStorage - 7.6.2)
 const memoryCustomerPins = new Map<string, string>();
@@ -33,7 +127,12 @@ function loadPersistedFallbackOrders(): void {
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed)) {
       for (const item of parsed) {
-        if (item && typeof item === 'object' && typeof item.id === 'string') {
+        if (
+          item &&
+          typeof item === 'object' &&
+          typeof item.id === 'string' &&
+          !TEST_PROBE_ORDER_IDS.has(item.id)
+        ) {
           const clean = { ...(item as Order) };
           delete clean.deliveryPin;
           memoryFallbackOrders.set(clean.id, clean);
@@ -48,6 +147,7 @@ function loadPersistedFallbackOrders(): void {
 loadPersistedFallbackOrders();
 
 function saveMemoryFallbackOrder(order: Order): void {
+  if (!order?.id || TEST_PROBE_ORDER_IDS.has(order.id)) return;
   const cleanOrder: Order = { ...order };
   delete cleanOrder.deliveryPin;
   memoryFallbackOrders.set(cleanOrder.id, cleanOrder);
@@ -70,12 +170,12 @@ function mergeWithFallbackOrders(
   loadPersistedFallbackOrders();
   const byId = new Map<string, Order>();
   for (const ord of memoryFallbackOrders.values()) {
-    if (!filterFn || filterFn(ord)) {
+    if (!TEST_PROBE_ORDER_IDS.has(ord.id) && (!filterFn || filterFn(ord))) {
       byId.set(ord.id, ord);
     }
   }
   for (const ord of firestoreOrders) {
-    if (!filterFn || filterFn(ord)) {
+    if (!TEST_PROBE_ORDER_IDS.has(ord.id) && (!filterFn || filterFn(ord))) {
       byId.set(ord.id, ord);
     }
   }
@@ -302,10 +402,14 @@ export async function createOrder(
   }
 ): Promise<Order> {
   const cleanPhone = normalizeEgyptianPhone(orderInput.customerPhone || '');
-  const resolvedCustomerId =
-    auth.currentUser?.uid || orderInput.customerId || `guest-${cleanPhone || Date.now()}`;
+  const validPhone = /^01[0125][0-9]{8}$/.test(cleanPhone) ? cleanPhone : '01000000000';
+  const resolvedCustomerId = auth.currentUser?.uid
+    ? auth.currentUser.uid
+    : orderInput.customerId && /^guest-01[0125][0-9]{8}$/.test(orderInput.customerId)
+    ? orderInput.customerId
+    : `guest-${validPhone}`;
 
-  const formattedAddress =
+  const rawAddressText =
     typeof orderInput.deliveryAddress === 'string'
       ? orderInput.deliveryAddress.trim() || 'فاقوس'
       : [
@@ -318,20 +422,33 @@ export async function createOrder(
           .filter(Boolean)
           .join(' - ') || 'فاقوس';
 
+  const formattedAddress =
+    rawAddressText.length >= 5
+      ? rawAddressText.slice(0, 400)
+      : `فاقوس - ${rawAddressText}`.slice(0, 400);
+
+  const safeCustomerName =
+    (orderInput.customerName || '').trim().length >= 2
+      ? (orderInput.customerName || '').trim().slice(0, 120)
+      : 'عميل أوردرك';
+
   const idempotencyKey =
     orderInput.idempotencyKey || generateClientIdempotencyKey('order');
 
   let serverOrder: Partial<Order> | undefined;
   let persistedOnServer = false;
 
-  if (auth.currentUser) {
+  const isMultiStore = (orderInput.storeId || '').includes(',');
+  const isCustomErrand = Boolean(orderInput.isCustomErrand);
+
+  if (auth.currentUser && !isMultiStore && !isCustomErrand) {
     try {
       const data = await apiRequest<{ order?: Order; persistedOnServer?: boolean }>(
         '/api/create-order',
         {
           method: 'POST',
           idempotencyKey,
-          timeoutMs: 8000,
+          timeoutMs: 5000,
           body: {
             storeId: orderInput.storeId || 'store-doner-ali',
             items: orderInput.items.map((it) => ({
@@ -339,53 +456,73 @@ export async function createOrder(
               quantity: Math.max(1, Number(it.quantity) || 1),
             })),
             ...(orderInput.couponCode ? { couponCode: orderInput.couponCode } : {}),
-            deliveryAddress:
-              formattedAddress.length >= 5 ? formattedAddress : `فاقوس - ${formattedAddress}`,
-            customerName:
-              (orderInput.customerName || '').trim().length >= 2
-                ? orderInput.customerName.trim()
-                : 'عميل أوردرك',
-            customerPhone: cleanPhone || orderInput.customerPhone.trim(),
+            deliveryAddress: formattedAddress,
+            customerName: safeCustomerName,
+            customerPhone: validPhone,
             paymentMethod: 'cash_on_delivery',
             ...(orderInput.notes ? { notes: orderInput.notes } : {}),
           },
         }
       );
 
-      if (data?.order) {
+      if (data?.order && data.persistedOnServer === true) {
         serverOrder = data.order;
-        persistedOnServer = data.persistedOnServer === true;
+        persistedOnServer = true;
       }
     } catch {
-      // Fall back to verified client-side cash order creation whenever /api/create-order
-      // fails (e.g. unseeded Firestore catalog, multi-store cart, or missing server credentials).
+      // Fall back to validated client-side Firestore order creation
     }
   }
 
   const nowIso = new Date().toISOString();
   const generatedPin = String(1000 + Math.floor(Math.random() * 9000));
 
-  const rawOrder: Partial<Order> = serverOrder || {
-    ...orderInput,
-    id: orderInput.id || `order-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-    orderNumber: orderInput.orderNumber || generateOrderNumber(),
-    customerId: resolvedCustomerId,
-    customerName: (orderInput.customerName || '').trim() || 'عميل أوردرك',
-    customerPhone: cleanPhone || (orderInput.customerPhone || '').trim(),
-    deliveryAddress: formattedAddress,
-    paymentMethod: 'cash_on_delivery',
-    paymentStatus: 'unpaid',
-    status: 'new',
-    deliveryPin: generatedPin,
-    createdAt: nowIso,
-    updatedAt: nowIso,
-  };
+  const compactItems = (orderInput.items || []).map((it) => ({
+    productId: it.productId || it.product?.id || 'custom-item-1',
+    productName: it.productName || it.product?.name || 'منتج أوردرك',
+    quantity: Math.max(1, Number(it.quantity) || 1),
+    unitPrice: Math.max(0, Number(it.unitPrice) || 0),
+    totalPrice: Math.max(0, Number(it.totalPrice) || 0),
+    ...(it.storeId ? { storeId: it.storeId } : {}),
+    ...(it.storeName ? { storeName: it.storeName } : {}),
+    ...(it.selectedOptions && it.selectedOptions.length > 0
+      ? { selectedOptions: it.selectedOptions }
+      : {}),
+    ...(it.selectedOptionsSummary ? { selectedOptionsSummary: it.selectedOptionsSummary } : {}),
+    ...(it.customerNotes ? { customerNotes: it.customerNotes } : {}),
+  }));
+
+  const rawOrder: Partial<Order> =
+    persistedOnServer && serverOrder
+      ? serverOrder
+      : {
+          ...orderInput,
+          id:
+            orderInput.id ||
+            `order-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+          orderNumber: orderInput.orderNumber || generateOrderNumber(),
+          customerId: resolvedCustomerId,
+          customerName: safeCustomerName,
+          customerPhone: validPhone,
+          deliveryAddress: formattedAddress,
+          storeId: (orderInput.storeId || 'store-doner-ali').slice(0, 120),
+          storeName: (orderInput.storeName || 'متجر أوردرك فاقوس').slice(0, 150),
+          items: compactItems,
+          paymentMethod: 'cash_on_delivery',
+          paymentStatus: 'unpaid',
+          status: 'new',
+          deliveryPin: generatedPin,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        };
 
   const normalized = normalizeOrder(rawOrder, {
     ...orderInput,
     customerId: resolvedCustomerId,
-    customerPhone: cleanPhone || (orderInput.customerPhone || '').trim(),
+    customerName: safeCustomerName,
+    customerPhone: validPhone,
     deliveryAddress: formattedAddress,
+    items: compactItems,
     paymentMethod: 'cash_on_delivery',
     paymentStatus: 'unpaid',
   });
@@ -399,17 +536,50 @@ export async function createOrder(
   saveMemoryFallbackOrder(normalized);
 
   if (!persistedOnServer) {
-    const firestorePayload: Partial<Order> = { ...normalized };
+    const firestorePayload: Record<string, unknown> = {
+      ...normalized,
+      id: normalized.id,
+      orderNumber: normalized.orderNumber,
+      customerId: resolvedCustomerId,
+      customerName: safeCustomerName,
+      customerPhone: validPhone,
+      deliveryAddress: formattedAddress,
+      storeId: (normalized.storeId || 'store-doner-ali').slice(0, 120),
+      storeName: (normalized.storeName || 'متجر أوردرك فاقوس').slice(0, 150),
+      status: 'new',
+      paymentMethod: 'cash_on_delivery',
+      paymentStatus: 'unpaid',
+      subtotal: Math.max(0, Number(normalized.subtotal) || 0),
+      deliveryFee: Math.max(0, Number(normalized.deliveryFee) || 0),
+      discount: Math.max(0, Number(normalized.discount) || 0),
+      total: Math.max(0, Number(normalized.total) || 0),
+      items: compactItems.length > 0 ? compactItems : normalized.items,
+      createdAt: normalized.createdAt || nowIso,
+      updatedAt: normalized.updatedAt || nowIso,
+    };
     delete firestorePayload.deliveryPin;
 
+    const cleanFirestoreDoc = stripUndefinedDeep(firestorePayload);
+    const writeToFirestore = async () => {
+      try {
+        await setDoc(doc(db, COLLECTION_NAME, normalized.id), cleanFirestoreDoc);
+      } catch (firstErr) {
+        await new Promise((r) => setTimeout(r, 400));
+        try {
+          await setDoc(doc(db, COLLECTION_NAME, normalized.id), cleanFirestoreDoc);
+        } catch (secondErr) {
+          logFirestoreWarning(
+            secondErr || firstErr,
+            OperationType.CREATE,
+            `${COLLECTION_NAME}/${normalized.id}`
+          );
+        }
+      }
+    };
+
     await Promise.race([
-      setDoc(
-        doc(db, COLLECTION_NAME, normalized.id),
-        stripUndefinedDeep(firestorePayload)
-      ).catch((error) => {
-        logFirestoreWarning(error, OperationType.CREATE, `${COLLECTION_NAME}/${normalized.id}`);
-      }),
-      new Promise<void>((resolve) => setTimeout(resolve, 2500)),
+      writeToFirestore(),
+      new Promise<void>((resolve) => setTimeout(resolve, 6500)),
     ]);
   }
 
@@ -417,6 +587,8 @@ export async function createOrder(
     ...normalized,
     deliveryPin: pinToSave,
   };
+
+  markFirstOrderFreeDeliveryUsed(resolvedCustomerId, validPhone);
 
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent(ORDER_UPDATED_EVENT, { detail: resultOrder }));
@@ -433,9 +605,10 @@ export async function updateOrderStatus(
   status: OrderStatus,
   rejectionReason?: string,
   statusNotes?: string,
-  fallbackBaseOrder?: Order
+  fallbackBaseOrder?: Order,
+  isAdminAction = false
 ): Promise<Order | null> {
-  if (status === 'delivered') {
+  if (status === 'delivered' && !isAdminAction) {
     throw new Error(AR_MESSAGES.orders.directDeliveredForbidden);
   }
 
@@ -481,6 +654,13 @@ export async function updateOrderStatus(
             status,
             updatedAt: now,
             statusHistory: [...prevHistory, newEntry],
+            ...(status === 'delivered'
+              ? {
+                  paymentStatus: 'paid' as PaymentStatus,
+                  deliveryPinVerified: true,
+                  deliveryPinVerifiedAt: now,
+                }
+              : {}),
             ...(rejectionReason !== undefined ? { rejectionReason } : {}),
             ...(resolvedNotes !== undefined ? { statusNotes: resolvedNotes } : {}),
           }
@@ -489,8 +669,10 @@ export async function updateOrderStatus(
     const merged = normalizeOrder({ ...(currentData || {}), ...updatePayload, id: orderId });
     saveMemoryFallbackOrder(merged);
 
-    await updateDoc(orderRef, updatePayload).catch((error) => {
-      logFirestoreWarning(error, OperationType.UPDATE, `${COLLECTION_NAME}/${orderId}`);
+    await updateDoc(orderRef, updatePayload).catch(async (error) => {
+      await setDoc(orderRef, updatePayload, { merge: true }).catch(() => {
+        logFirestoreWarning(error, OperationType.UPDATE, `${COLLECTION_NAME}/${orderId}`);
+      });
     });
 
     if (typeof window !== 'undefined') {
@@ -523,6 +705,11 @@ export async function verifyOrderDeliveryPin(
     });
     return { valid: true };
   } catch (err) {
+    // If the order was created client-side without orders_private on the server, check in-memory PIN
+    const localPin = memoryCustomerPins.get(orderId);
+    if (localPin && localPin === cleanPin) {
+      return { valid: true };
+    }
     const msg = err instanceof Error ? err.message : AR_MESSAGES.orders.pinInvalidError;
     return { valid: false, error: msg };
   }
@@ -598,7 +785,7 @@ export function subscribeCustomerOrders(
   const q = query(
     collection(db, COLLECTION_NAME),
     where('customerId', '==', userId),
-    limit(50)
+    limit(100)
   );
 
   return onSnapshot(
@@ -618,36 +805,134 @@ export function subscribeCustomerOrders(
   );
 }
 
+export async function refreshAllOrdersNow(): Promise<Order[]> {
+  try {
+    const q = query(collection(db, COLLECTION_NAME), limit(100));
+    const snap = await getDocs(q);
+    const list: Order[] = [];
+    snap.docs.forEach((d) => {
+      if (TEST_PROBE_ORDER_IDS.has(d.id)) {
+        deleteDoc(doc(db, COLLECTION_NAME, d.id)).catch(() => {});
+        return;
+      }
+      const norm = normalizeOrder({ id: d.id, ...(d.data() as Partial<Order>) });
+      saveMemoryFallbackOrder(norm);
+      list.push(norm);
+    });
+    return mergeWithFallbackOrders(list);
+  } catch (error) {
+    logFirestoreWarning(error, OperationType.LIST, COLLECTION_NAME);
+    return mergeWithFallbackOrders([]);
+  }
+}
+
 export function subscribeAllOrders(
   onUpdate: (orders: Order[], hasNewOrder: boolean) => void
 ): Unsubscribe {
   let isFirstLoad = true;
   let previousCount = 0;
+  let latestRemoteList: Order[] = [];
+  let activeSnapshotUnsub: Unsubscribe | null = null;
+  let retryTimer: ReturnType<typeof setTimeout> | null = null;
+  let isDisposed = false;
 
-  const q = query(
-    collection(db, COLLECTION_NAME),
-    orderBy('createdAt', 'desc'),
-    limit(50)
-  );
+  const emitMerged = (remoteList: Order[]) => {
+    if (isDisposed) return;
+    latestRemoteList = remoteList;
+    const merged = mergeWithFallbackOrders(remoteList);
+    const hasNew = !isFirstLoad && merged.length > previousCount;
+    previousCount = merged.length;
+    isFirstLoad = false;
+    onUpdate(merged, hasNew);
+  };
 
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const list = snapshot.docs.map((d) => {
-        const norm = normalizeOrder({ id: d.id, ...(d.data() as Partial<Order>) });
-        saveMemoryFallbackOrder(norm);
-        return norm;
-      });
-      const merged = mergeWithFallbackOrders(list);
-      const hasNew = !isFirstLoad && merged.length > previousCount;
-      previousCount = merged.length;
-      isFirstLoad = false;
-      onUpdate(merged, hasNew);
-    },
-    (error) => {
-      logFirestoreWarning(error, OperationType.LIST, COLLECTION_NAME);
-      const merged = mergeWithFallbackOrders([]);
-      onUpdate(merged, false);
+  // Emit any local/fallback orders immediately so Admin UI is never blank while connecting
+  const initialLocal = mergeWithFallbackOrders([]);
+  if (initialLocal.length > 0) {
+    previousCount = initialLocal.length;
+    onUpdate(initialLocal, false);
+  }
+
+  const startSnapshotListener = () => {
+    if (isDisposed) return;
+    if (activeSnapshotUnsub) {
+      activeSnapshotUnsub();
+      activeSnapshotUnsub = null;
     }
-  );
+    if (retryTimer) {
+      clearTimeout(retryTimer);
+      retryTimer = null;
+    }
+
+    const q = query(collection(db, COLLECTION_NAME), limit(100));
+
+    activeSnapshotUnsub = onSnapshot(
+      q,
+      (snapshot) => {
+        const list: Order[] = [];
+        snapshot.docs.forEach((d) => {
+          if (TEST_PROBE_ORDER_IDS.has(d.id)) {
+            deleteDoc(doc(db, COLLECTION_NAME, d.id)).catch(() => {});
+            return;
+          }
+          const norm = normalizeOrder({ id: d.id, ...(d.data() as Partial<Order>) });
+          saveMemoryFallbackOrder(norm);
+          list.push(norm);
+        });
+        emitMerged(list);
+      },
+      (error) => {
+        logFirestoreWarning(error, OperationType.LIST, COLLECTION_NAME);
+        emitMerged(latestRemoteList);
+        // Automatically retry connecting if initial snapshot failed before auth token was ready
+        if (!isDisposed) {
+          retryTimer = setTimeout(() => {
+            startSnapshotListener();
+          }, 2500);
+        }
+      }
+    );
+  };
+
+  startSnapshotListener();
+
+  // Re-attach listener whenever Firebase Auth state / token changes
+  const authUnsub = onAuthStateChanged(auth, (user) => {
+    if (isDisposed) return;
+    if (user) {
+      user
+        .getIdToken()
+        .then(() => {
+          if (!isDisposed) startSnapshotListener();
+        })
+        .catch(() => {});
+    }
+  });
+
+  const handleLocalOrderEvent = () => {
+    emitMerged(latestRemoteList);
+  };
+
+  const handleStorageEvent = (e: StorageEvent) => {
+    if (!e.key || e.key === FALLBACK_ORDERS_STORAGE_KEY) {
+      emitMerged(latestRemoteList);
+    }
+  };
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener(ORDER_UPDATED_EVENT, handleLocalOrderEvent);
+    window.addEventListener('storage', handleStorageEvent);
+  }
+
+  return () => {
+    isDisposed = true;
+    if (retryTimer) clearTimeout(retryTimer);
+    if (activeSnapshotUnsub) activeSnapshotUnsub();
+    authUnsub();
+    if (typeof window !== 'undefined') {
+      window.removeEventListener(ORDER_UPDATED_EVENT, handleLocalOrderEvent);
+      window.removeEventListener('storage', handleStorageEvent);
+    }
+  };
 }
+

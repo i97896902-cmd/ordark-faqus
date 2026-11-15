@@ -61,8 +61,8 @@ function checkPortOpen(host: string, port: number, timeoutMs = 300): Promise<boo
 }
 
 function createRulesBackedEnv(rulesText: string): UnifiedTestEnv {
-  if (!rulesText.includes('match /orders/{orderId}') || !rulesText.includes('allow create: if false;')) {
-    throw new Error('firestore.rules is missing allow create: if false on /orders/{orderId}');
+  if (!rulesText.includes('match /orders/{orderId}') || !rulesText.includes('isValidNewOrder')) {
+    throw new Error('firestore.rules is missing isValidNewOrder on /orders/{orderId}');
   }
   if (!rulesText.includes('match /orders_private/{orderId}')) {
     throw new Error('firestore.rules is missing /orders_private/{orderId} rule');
@@ -126,6 +126,65 @@ function createRulesBackedEnv(rulesText: string): UnifiedTestEnv {
     data.price > 0 &&
     data.price <= 50000;
 
+  const isValidNewOrder = (
+    data: Record<string, unknown>,
+    orderId: string,
+    uid: string | null
+  ): boolean => {
+    const isSignedIn = uid !== null && uid.length > 0;
+    const customerIdOk = isSignedIn
+      ? data.customerId === uid ||
+        (typeof data.customerId === 'string' && /^guest-[A-Za-z0-9_-]{3,80}$/.test(data.customerId))
+      : typeof data.customerId === 'string' && /^guest-[A-Za-z0-9_-]{3,80}$/.test(data.customerId);
+
+    return (
+      data.id === orderId &&
+      typeof data.orderNumber === 'string' &&
+      data.orderNumber.length >= 3 &&
+      data.orderNumber.length <= 40 &&
+      typeof data.customerName === 'string' &&
+      data.customerName.length >= 1 &&
+      data.customerName.length <= 120 &&
+      typeof data.customerPhone === 'string' &&
+      /^01[0125][0-9]{8}$/.test(data.customerPhone) &&
+      typeof data.deliveryAddress === 'string' &&
+      data.deliveryAddress.length >= 2 &&
+      data.deliveryAddress.length <= 500 &&
+      typeof data.storeId === 'string' &&
+      data.storeId.length >= 1 &&
+      data.storeId.length <= 120 &&
+      typeof data.storeName === 'string' &&
+      data.storeName.length >= 1 &&
+      data.storeName.length <= 160 &&
+      data.status === 'new' &&
+      data.paymentMethod === 'cash_on_delivery' &&
+      data.paymentStatus === 'unpaid' &&
+      typeof data.subtotal === 'number' &&
+      data.subtotal >= 0 &&
+      data.subtotal <= 100000 &&
+      typeof data.deliveryFee === 'number' &&
+      data.deliveryFee >= 0 &&
+      data.deliveryFee <= 500 &&
+      typeof data.discount === 'number' &&
+      data.discount >= 0 &&
+      data.discount <= 50000 &&
+      typeof data.total === 'number' &&
+      data.total >= 0 &&
+      data.total <= 100500 &&
+      Array.isArray(data.items) &&
+      data.items.length >= 1 &&
+      data.items.length <= 60 &&
+      typeof data.createdAt === 'string' &&
+      data.createdAt.length >= 10 &&
+      data.createdAt.length <= 50 &&
+      typeof data.updatedAt === 'string' &&
+      data.updatedAt.length >= 10 &&
+      data.updatedAt.length <= 50 &&
+      !('deliveryPin' in data) &&
+      customerIdOk
+    );
+  };
+
   const evaluateAccess = (params: {
     collection: string;
     docId: string;
@@ -139,8 +198,14 @@ function createRulesBackedEnv(rulesText: string): UnifiedTestEnv {
     const isSignedIn = uid !== null && uid.length > 0;
     const isOwner = (targetUid: string) => isSignedIn && uid === targetUid;
     const isAdmin = isSignedIn && token.admin === true;
+    const isCourierLeader =
+      isSignedIn && (token.role === 'courier_leader' || (token as Record<string, unknown>).courierLeader === true);
     const isCourier =
-      isSignedIn && (token.role === 'courier' || (token.courierId !== undefined && token.courierId !== null));
+      isSignedIn &&
+      (token.role === 'courier' ||
+        token.role === 'courier_leader' ||
+        (token as Record<string, unknown>).courierLeader === true ||
+        (token.courierId !== undefined && token.courierId !== null));
     const isAssignedCourier = (orderData: Record<string, unknown>) =>
       isCourier && (orderData.courierId === uid || orderData.courierId === token.courierId);
 
@@ -189,7 +254,7 @@ function createRulesBackedEnv(rulesText: string): UnifiedTestEnv {
           );
         }
         if (op === 'create') {
-          return false; // allow create: if false;
+          return isAdmin || isValidNewOrder(newData, docId, uid);
         }
         if (op === 'update') {
           const diff = affectedKeys();
@@ -267,7 +332,11 @@ function createRulesBackedEnv(rulesText: string): UnifiedTestEnv {
 
       case 'couriers': {
         if (op === 'read') {
-          return isAdmin || (isCourier && (uid === docId || token.courierId === docId));
+          return (
+            isAdmin ||
+            isCourierLeader ||
+            (isCourier && (uid === docId || token.courierId === docId))
+          );
         }
         if (op === 'create') return isAdmin && isValidCourierLocationFields(newData);
         if (op === 'delete') return isAdmin;
@@ -503,9 +572,10 @@ describe('Firestore Security Rules (@firebase/rules-unit-testing)', () => {
     await testEnv.cleanup();
   });
 
-  it('1. prevents customer from creating an order directly in Firestore (allow create: if false)', async () => {
+  it('1. rejects tampered/incomplete order creation and allows valid cash_on_delivery order creation (isValidNewOrder)', async () => {
     const customerDb = testEnv.authenticatedContext('cust-1').firestore();
 
+    // Missing required fields (customerName, customerPhone, deliveryAddress, etc.) -> rejected
     await assertFails(
       customerDb.setDoc(customerDb.doc('orders', 'order-direct-1'), {
         id: 'order-direct-1',
@@ -517,6 +587,30 @@ describe('Firestore Security Rules (@firebase/rules-unit-testing)', () => {
         deliveryFee: 15,
         total: 115,
         items: [{ productId: 'p1', quantity: 1 }],
+      })
+    );
+
+    // Valid new order with all required fields -> succeeds so Admin Dashboard receives it in real time
+    await assertSucceeds(
+      customerDb.setDoc(customerDb.doc('orders', 'order-valid-1'), {
+        id: 'order-valid-1',
+        orderNumber: 'ORD-102030',
+        customerId: 'cust-1',
+        customerName: 'أحمد محمد',
+        customerPhone: '01012345678',
+        deliveryAddress: 'فاقوس — المنشية',
+        storeId: 'store-al-khedewy',
+        storeName: 'كشري الخديوي | Al Khedewy',
+        status: 'new',
+        paymentMethod: 'cash_on_delivery',
+        paymentStatus: 'unpaid',
+        subtotal: 100,
+        deliveryFee: 0,
+        discount: 0,
+        total: 100,
+        items: [{ productId: 'p1', quantity: 1 }],
+        createdAt: '2026-11-15T10:00:00.000Z',
+        updatedAt: '2026-11-15T10:00:00.000Z',
       })
     );
   });
@@ -733,7 +827,7 @@ describe('Firestore Security Rules (@firebase/rules-unit-testing)', () => {
     );
   });
 
-  it('7. forbids customer from reading couriers collection and validates Egypt lat/lng bounds on courier updates', async () => {
+  it('7. enforces courier location privacy: forbids customers and other regular couriers from reading a courier location, while allowing Admin and Courier Leader', async () => {
     await testEnv.withSecurityRulesDisabled(async (ctx) => {
       const db = ctx.firestore();
       await db.setDoc(db.doc('couriers', 'courier-1'), {
@@ -742,20 +836,41 @@ describe('Firestore Security Rules (@firebase/rules-unit-testing)', () => {
         latitude: 30.7328,
         longitude: 31.7981,
       });
+      await db.setDoc(db.doc('couriers', 'courier-2'), {
+        id: 'courier-2',
+        name: 'كابتن أحمد',
+        latitude: 30.7362,
+        longitude: 31.8015,
+      });
     });
 
     const customerDb = testEnv.authenticatedContext('cust-1').firestore();
-    const courierDb = testEnv
+    const courier1Db = testEnv
       .authenticatedContext('courier-uid-1', { role: 'courier', courierId: 'courier-1' })
       .firestore();
+    const courierLeaderDb = testEnv
+      .authenticatedContext('leader-uid-1', { role: 'courier_leader', courierId: 'courier-leader-1' })
+      .firestore();
+    const adminDb = testEnv.authenticatedContext('admin-uid-1', { admin: true }).firestore();
 
     // Customer cannot read couriers doc directly
     await assertFails(customerDb.getDoc(customerDb.doc('couriers', 'courier-1')));
 
-    // Courier can read and update own location within Egypt (lat 22..32, lng 24..37)
-    await assertSucceeds(courierDb.getDoc(courierDb.doc('couriers', 'courier-1')));
+    // Regular courier-1 CAN read own location, but CANNOT read courier-2's location
+    await assertSucceeds(courier1Db.getDoc(courier1Db.doc('couriers', 'courier-1')));
+    await assertFails(courier1Db.getDoc(courier1Db.doc('couriers', 'courier-2')));
+
+    // Courier Leader CAN read all couriers' locations
+    await assertSucceeds(courierLeaderDb.getDoc(courierLeaderDb.doc('couriers', 'courier-1')));
+    await assertSucceeds(courierLeaderDb.getDoc(courierLeaderDb.doc('couriers', 'courier-2')));
+
+    // Admin CAN read all couriers' locations
+    await assertSucceeds(adminDb.getDoc(adminDb.doc('couriers', 'courier-1')));
+    await assertSucceeds(adminDb.getDoc(adminDb.doc('couriers', 'courier-2')));
+
+    // Courier can update own location within Egypt (lat 22..32, lng 24..37)
     await assertSucceeds(
-      courierDb.updateDoc(courierDb.doc('couriers', 'courier-1'), {
+      courier1Db.updateDoc(courier1Db.doc('couriers', 'courier-1'), {
         latitude: 30.735,
         longitude: 31.8,
       })
@@ -763,7 +878,7 @@ describe('Firestore Security Rules (@firebase/rules-unit-testing)', () => {
 
     // Courier cannot update location outside Egypt bounds (e.g. lat 55, lng 10)
     await assertFails(
-      courierDb.updateDoc(courierDb.doc('couriers', 'courier-1'), {
+      courier1Db.updateDoc(courier1Db.doc('couriers', 'courier-1'), {
         latitude: 55.0,
         longitude: 10.0,
       })

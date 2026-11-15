@@ -58,30 +58,6 @@ export const HOME_CATEGORY_TILES: HomeCategoryTile[] = [
     value: 'بيتزا',
     fallbackLucide: 'pizza',
   },
-  {
-    id: 'fast-food',
-    name: 'وجبات سريعة',
-    iconPath: '/categories/fast-food.webp',
-    filterType: 'tag',
-    value: 'وجبات سريعة',
-    fallbackLucide: 'drumstick',
-  },
-  {
-    id: 'drinks',
-    name: 'مشروبات',
-    iconPath: '/categories/drinks.webp',
-    filterType: 'tag',
-    value: 'مشروبات',
-    fallbackLucide: 'cup-soda',
-  },
-  {
-    id: 'healthy',
-    name: 'أكل صحي',
-    iconPath: '/categories/healthy.webp',
-    filterType: 'tag',
-    value: 'أكل صحي',
-    fallbackLucide: 'salad',
-  },
 ];
 
 export const STORE_PREDEFINED_TAGS: string[] = [

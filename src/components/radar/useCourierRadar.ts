@@ -63,21 +63,26 @@ export function useCourierRadar(couriers: DeliveryCourier[], orders: Order[]) {
 
   const handleCreateCourier = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newName.trim() || !newPhone.trim()) return;
+    const cleanEmail = newEmail.trim().toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes('@')) return;
     setIsSavingCourier(true);
 
     try {
       const zone = FAQOUS_ZONES.find((z) => z.id === newZoneId) ?? FAQOUS_ZONES[0];
       const nextIndex = couriers.length + 101;
-      const cleanEmail = newEmail.trim().toLowerCase();
+      const emailPrefix =
+        cleanEmail.split('@')[0]?.replace(/[._-]+/g, ' ').trim() || 'جديد';
+      const resolvedName = newName.trim()
+        ? newName.trim().startsWith('كابتن')
+          ? newName.trim()
+          : `كابتن ${newName.trim()}`
+        : `كابتن ${emailPrefix}`;
       const courierObj: DeliveryCourier = {
         id: `courier-${Date.now()}`,
         code: newCode.trim() || `CAP-${nextIndex}`,
-        name: newName.trim().startsWith('كابتن')
-          ? newName.trim()
-          : `كابتن ${newName.trim()}`,
-        phone: newPhone.trim(),
-        email: cleanEmail || undefined,
+        name: resolvedName,
+        phone: newPhone.trim() || '01000000000',
+        email: cleanEmail,
         vehicleType: newVehicleType,
         vehicleDescription: newVehicleDesc.trim() || 'موتوسيكل توصيل سريع',
         plateNumber: newPlateNumber.trim() || undefined,

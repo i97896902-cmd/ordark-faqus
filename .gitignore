@@ -8,6 +8,5 @@ dist-ssr
 .DS_Store
 .vercel
 /data/
-firebase-applet-config.json
 .aistudio/
 .gmp_cache/

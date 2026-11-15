@@ -16,26 +16,43 @@ service cloud.firestore {
       return isSignedIn() && (
         request.auth.token.admin == true ||
         request.auth.token.email == 'ibrahim.m.dev2@gmail.com' ||
-        request.auth.token.email == 'admin@orderak.com'
+        request.auth.token.email == 'admin@orderak.com' ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin')
+      );
+    }
+
+    function isCourierLeader() {
+      return isSignedIn() && (
+        request.auth.token.role == 'courier_leader' ||
+        request.auth.token.courierLeader == true ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'courier_leader')
       );
     }
 
     function isCourier() {
       return isSignedIn() && (
         request.auth.token.role == 'courier' ||
-        request.auth.token.courierId != null
+        request.auth.token.role == 'courier_leader' ||
+        request.auth.token.courierLeader == true ||
+        request.auth.token.courierId != null ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['courier', 'courier_leader'])
       );
     }
 
     function isAssignedCourier(orderData) {
       return isCourier() && (
         orderData.courierId == request.auth.uid ||
-        orderData.courierId == request.auth.token.courierId
+        orderData.courierId == request.auth.token.courierId ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+          orderData.courierId == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.courierId)
       );
     }
 
     function hasBoundedQueryLimit() {
-      return request.query.limit == null || request.query.limit <= 50;
+      return request.query.limit == null || request.query.limit <= 100;
     }
 
     // Field validation helpers (7.3.1)
@@ -105,6 +122,29 @@ service cloud.firestore {
       );
     }
 
+    // Validated creation of a new Cash-on-Delivery order by a customer or guest
+    function isValidNewOrder(data, orderId) {
+      return ('id' in data) && data.id == orderId &&
+        ('orderNumber' in data) && data.orderNumber is string && data.orderNumber.size() >= 4 && data.orderNumber.size() <= 40 &&
+        ('customerId' in data) && data.customerId is string && data.customerId.size() >= 3 && data.customerId.size() <= 128 &&
+        ((isSignedIn() && data.customerId == request.auth.uid) || data.customerId.matches('^guest-01[0125][0-9]{8}$')) &&
+        ('customerName' in data) && data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 120 &&
+        ('customerPhone' in data) && data.customerPhone is string && data.customerPhone.matches('^01[0125][0-9]{8}$') &&
+        ('deliveryAddress' in data) && data.deliveryAddress is string && data.deliveryAddress.size() >= 5 && data.deliveryAddress.size() <= 400 &&
+        ('storeId' in data) && data.storeId is string && data.storeId.size() >= 1 && data.storeId.size() <= 120 &&
+        ('storeName' in data) && data.storeName is string && data.storeName.size() >= 1 && data.storeName.size() <= 150 &&
+        ('status' in data) && data.status == 'new' &&
+        ('paymentMethod' in data) && data.paymentMethod == 'cash_on_delivery' &&
+        ('paymentStatus' in data) && data.paymentStatus == 'unpaid' &&
+        ('subtotal' in data) && data.subtotal is number && data.subtotal >= 0 && data.subtotal <= 100000 &&
+        ('deliveryFee' in data) && data.deliveryFee is number && data.deliveryFee >= 0 && data.deliveryFee <= 500 &&
+        ('total' in data) && data.total is number && data.total >= 0 && data.total <= 100000 &&
+        ('items' in data) && data.items is list && data.items.size() >= 1 && data.items.size() <= 50 &&
+        ('createdAt' in data) && data.createdAt is string && data.createdAt.size() >= 10 && data.createdAt.size() <= 64 &&
+        ('updatedAt' in data) && data.updatedAt is string && data.updatedAt.size() >= 10 && data.updatedAt.size() <= 64 &&
+        !('deliveryPin' in data);
+    }
+
     // Immutable order fields that no client may alter after creation (7.3.2)
     function preservesImmutableOrderFields() {
       return !request.resource.data.diff(resource.data).affectedKeys().hasAny([
@@ -121,13 +161,16 @@ service cloud.firestore {
     match /users/{uid} {
       allow get: if isOwner(uid) || isAdmin();
       allow list: if isAdmin() && hasBoundedQueryLimit();
-      allow create: if isOwner(uid)
-        && request.resource.data.uid == uid
-        && (!('role' in request.resource.data) || request.resource.data.role == 'customer')
-        && (!('walletBalance' in request.resource.data) || request.resource.data.walletBalance == 0)
-        && !('courierId' in request.resource.data)
-        && !('strikes' in request.resource.data)
-        && isValidUserFields(request.resource.data);
+      allow create: if (
+        isAdmin() || (
+          isOwner(uid)
+          && request.resource.data.uid == uid
+          && (!('role' in request.resource.data) || request.resource.data.role == 'customer')
+          && (!('walletBalance' in request.resource.data) || request.resource.data.walletBalance == 0)
+          && !('courierId' in request.resource.data)
+          && !('strikes' in request.resource.data)
+        )
+      ) && isValidUserFields(request.resource.data);
       allow update: if (
         isAdmin() || (
           isOwner(uid)
@@ -148,20 +191,21 @@ service cloud.firestore {
     }
 
     // ===============================================================
-    // Orders Collection: Scoped read, server-only create, immutable core fields
+    // Orders Collection: Scoped read, validated create, immutable core fields
     // ===============================================================
     match /orders/{orderId} {
       allow get: if isAdmin()
         || (isSignedIn() && resource.data.customerId == request.auth.uid)
-        || isAssignedCourier(resource.data);
+        || isAssignedCourier(resource.data)
+        || (resource.data.customerId is string && resource.data.customerId.matches('^guest-01[0125][0-9]{8}$'));
       allow list: if (
         isAdmin()
         || (isSignedIn() && resource.data.customerId == request.auth.uid)
         || isAssignedCourier(resource.data)
       ) && hasBoundedQueryLimit();
 
-      // Order creation is strictly via Admin SDK (/api/create-order)
-      allow create: if false;
+      // Order creation requires full schema validation (cash_on_delivery, unpaid, status == 'new', valid Egyptian phone)
+      allow create: if isAdmin() || isValidNewOrder(request.resource.data, orderId);
 
       allow update: if preservesImmutableOrderFields() && (
         isAdmin()
@@ -255,19 +299,27 @@ service cloud.firestore {
 
     // ===============================================================
     // Couriers Collection: Strictly forbidden to customers (7.3.4);
-    // Admin read/write; Courier updates own location within Egypt bounds (7.3.1)
+    // Admin and Courier Leader read all; regular Courier reads/updates ONLY own location within Egypt bounds (7.3.1)
     // ===============================================================
     match /couriers/{courierId} {
-      allow get: if isAdmin() || (
+      allow get: if isAdmin() || isCourierLeader() || (
         isCourier() && (request.auth.uid == courierId || request.auth.token.courierId == courierId)
+      ) || (
+        isSignedIn() && resource.data.email == request.auth.token.email
       );
-      allow list: if (isAdmin() || isCourier()) && hasBoundedQueryLimit();
+      allow list: if (
+        isAdmin() ||
+        isCourierLeader() ||
+        (isSignedIn() && resource.data.email == request.auth.token.email)
+      ) && hasBoundedQueryLimit();
       allow create: if isAdmin() && isValidCourierLocationFields(request.resource.data);
       allow delete: if isAdmin();
       allow update: if isValidCourierLocationFields(request.resource.data) && (
         isAdmin() || (
-          isCourier()
-          && (request.auth.uid == courierId || request.auth.token.courierId == courierId)
+          (
+            (isCourier() && (request.auth.uid == courierId || request.auth.token.courierId == courierId)) ||
+            (isSignedIn() && resource.data.email == request.auth.token.email)
+          )
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'currentLocation',
             'latitude',
@@ -278,7 +330,9 @@ service cloud.firestore {
             'isLiveGpsActive',
             'isOnline',
             'lastLocationUpdate',
-            'updatedAt'
+            'updatedAt',
+            'name',
+            'phone'
           ])
         )
       );

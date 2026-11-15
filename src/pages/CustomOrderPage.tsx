@@ -5,7 +5,11 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { createOrder, normalizeEgyptianPhone } from '../services/orderService';
+import {
+  createOrder,
+  normalizeEgyptianPhone,
+  hasUserUsedFirstOrderFreeDelivery,
+} from '../services/orderService';
 import { Order, PaymentMethod } from '../types';
 
 interface CustomOrderPageProps {
@@ -59,8 +63,14 @@ export const CustomOrderPage: React.FC<CustomOrderPageProps> = ({
   const isSubmittingRef = React.useRef(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // Delivery fee logic: 15 EGP in city, 25 EGP in nearby villages
-  const deliveryFee = deliveryArea === 'city' ? 15 : 25;
+  const isEligibleForFirstOrderFreeDelivery = !hasUserUsedFirstOrderFreeDelivery(
+    currentUser?.uid,
+    recipientPhone || userProfile?.phoneNumber
+  );
+
+  // Delivery fee logic: 0 EGP for first order in general, otherwise 15 EGP in city, 25 EGP in nearby villages
+  const baseDeliveryFee = deliveryArea === 'city' ? 15 : 25;
+  const deliveryFee = isEligibleForFirstOrderFreeDelivery ? 0 : baseDeliveryFee;
   const parsedBudget = Math.max(0, parseFloat(estimatedBudget) || 0);
   const estimatedTotal = parsedBudget + deliveryFee;
 

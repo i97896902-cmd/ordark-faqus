@@ -21,6 +21,7 @@ import {
   getInstantCouriers,
   subscribeCouriers,
   findCourierByEmail,
+  syncCourierGoogleProfile,
 } from '../services/courierService';
 
 interface AuthContextType {
@@ -29,6 +30,7 @@ interface AuthContextType {
   loading: boolean;
   isAdmin: boolean;
   isCourier: boolean;
+  isCourierLeader: boolean;
   matchedCourier: DeliveryCourier | null;
   couriers: DeliveryCourier[];
   loginWithGoogle: () => Promise<void>;
@@ -75,6 +77,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [couriers, setCouriers] = useState<DeliveryCourier[]>(() => getInstantCouriers());
   const [hasAdminClaim, setHasAdminClaim] = useState<boolean>(false);
   const [hasCourierClaim, setHasCourierClaim] = useState<boolean>(false);
+  const [hasCourierLeaderClaim, setHasCourierLeaderClaim] = useState<boolean>(false);
   const [claimedCourierId, setClaimedCourierId] = useState<string | null>(null);
   const [guestFavorites, setGuestFavorites] = useState<string[]>(() => {
     try {
@@ -123,6 +126,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const resolvedRole: UserRole =
       isEffectiveAdmin
         ? 'admin'
+        : courierMatch?.isLeader
+        ? 'courier_leader'
         : claimCourier || courierMatch
         ? 'courier'
         : 'customer';
@@ -171,13 +176,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const claims = tokenResult?.claims || {};
       const userEmail = (firebaseUser.email || '').toLowerCase().trim();
       const claimAdmin = claims.admin === true || Boolean(userEmail && ADMIN_EMAILS.has(userEmail));
+      const claimCourierLeader =
+        claims.role === 'courier_leader' || claims.courierLeader === true;
       const claimCourier =
-        claims.role === 'courier' || typeof claims.courierId === 'string';
+        claimCourierLeader ||
+        claims.role === 'courier' ||
+        typeof claims.courierId === 'string';
       const claimCourierIdVal =
         typeof claims.courierId === 'string' ? claims.courierId : null;
 
       setHasAdminClaim(claimAdmin);
       setHasCourierClaim(claimCourier);
+      setHasCourierLeaderClaim(claimCourierLeader);
       setClaimedCourierId(claimCourierIdVal);
 
       const userRef = doc(db, 'users', firebaseUser.uid);
@@ -193,6 +203,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const resolvedRole: UserRole =
           claimAdmin || data.role === 'admin'
             ? 'admin'
+            : claimCourierLeader || courierMatch?.isLeader || data.role === 'courier_leader'
+            ? 'courier_leader'
             : claimCourier || courierMatch
             ? 'courier'
             : 'customer';
@@ -524,7 +536,48 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         Boolean(userEmail && ADMIN_EMAILS.has(userEmail)) ||
         userProfile?.role === 'admin')
   );
-  const isCourier = Boolean(currentUser && (hasCourierClaim || matchedCourier));
+  const isCourierLeader = Boolean(
+    currentUser &&
+      (isAdmin ||
+        hasCourierLeaderClaim ||
+        matchedCourier?.isLeader === true ||
+        userProfile?.role === 'courier_leader')
+  );
+  const isCourier = Boolean(
+    currentUser && (hasCourierClaim || hasCourierLeaderClaim || matchedCourier)
+  );
+
+  useEffect(() => {
+    if (!currentUser || !matchedCourier) return;
+    syncCourierGoogleProfile(
+      currentUser.email,
+      currentUser.displayName,
+      currentUser.phoneNumber
+    ).catch(() => {});
+
+    if (!isAdmin) {
+      const targetRole: UserRole = matchedCourier.isLeader ? 'courier_leader' : 'courier';
+      setUserProfile((prev) => {
+        if (!prev) return prev;
+        if (prev.role === targetRole && prev.courierId === matchedCourier.id) {
+          return prev;
+        }
+        return {
+          ...prev,
+          role: targetRole,
+          courierId: matchedCourier.id,
+        };
+      });
+    }
+  }, [
+    currentUser?.uid,
+    currentUser?.email,
+    currentUser?.displayName,
+    currentUser?.phoneNumber,
+    matchedCourier?.id,
+    matchedCourier?.isLeader,
+    isAdmin,
+  ]);
 
   return (
     <AuthContext.Provider
@@ -534,6 +587,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         loading,
         isAdmin,
         isCourier,
+        isCourierLeader,
         matchedCourier,
         couriers,
         loginWithGoogle,

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   X,
   Plus,
@@ -6,9 +6,7 @@ import {
   Trash2,
   ShoppingBag,
   ArrowLeft,
-  Tag,
   Check,
-  AlertCircle,
   Bike,
   Store as StoreIcon,
 } from 'lucide-react';
@@ -25,37 +23,24 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onProceedToCheckout }) =
     storesInCart,
     isMultiStore,
     subtotal,
+    baseDeliveryFee,
     deliveryFee,
-    discountAmount,
+    isEligibleForFirstOrderFreeDelivery,
+    isFirstOrderFreeDeliveryApplied,
     total,
     totalItemsCount,
-    appliedCoupon,
-    couponError,
     isCartDrawerOpen,
     setIsCartDrawerOpen,
     updateQuantity,
     removeStoreFromCart,
     clearCart,
-    applyPromoCode,
-    removePromoCode,
   } = useCart();
 
   const dialogRef = useDialogAccessibility(isCartDrawerOpen, () =>
     setIsCartDrawerOpen(false)
   );
 
-  const [promoInput, setPromoInput] = useState('');
-  const [applying, setApplying] = useState(false);
-
   if (!isCartDrawerOpen) return null;
-
-  const handleApplyPromo = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!promoInput.trim()) return;
-    setApplying(true);
-    await applyPromoCode(promoInput.trim());
-    setApplying(false);
-  };
 
   return (
     <div className="fixed inset-0 z-50 overflow-hidden bg-ink/60">
@@ -230,63 +215,19 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onProceedToCheckout }) =
                   })}
                 </div>
 
-                {/* Promo Code Form */}
-                <div className="pt-2">
-                  {!appliedCoupon ? (
-                    <form onSubmit={handleApplyPromo} className="space-y-1.5">
-                      <label htmlFor="cart-promo-input" className="sr-only">
-                        كود الخصم
-                      </label>
-                      <div className="flex gap-2">
-                        <div className="relative flex-1">
-                          <Tag className="w-4 h-4 text-ink-muted absolute start-3 top-1/2 -translate-y-1/2" />
-                          <input
-                            id="cart-promo-input"
-                            type="text"
-                            value={promoInput}
-                            onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
-                            placeholder="كود الخصم (مثل: FAQOUS20)"
-                            className="w-full ps-9 pe-3 min-h-[44px] bg-paper border border-sand rounded-[8px] text-[15px] uppercase font-mono focus:outline-none focus:border-brand"
-                          />
-                        </div>
-                        <button
-                          type="submit"
-                          disabled={applying || !promoInput.trim()}
-                          className="px-4 min-h-[44px] bg-ink text-white text-[15px] font-semibold rounded-[8px] disabled:opacity-40 shrink-0"
-                        >
-                          {applying ? '...' : 'تطبيق'}
-                        </button>
+                {/* First-Order Free Delivery Banner (for New Users Only, First Order in General) */}
+                {isEligibleForFirstOrderFreeDelivery && isFirstOrderFreeDeliveryApplied && (
+                  <div className="pt-1">
+                    <div className="p-3 bg-brand-light border border-brand rounded-[10px] flex items-center gap-2.5 text-[13px] text-brand font-bold">
+                      <div className="w-7 h-7 rounded-full bg-brand text-white flex items-center justify-center shrink-0">
+                        <Check className="w-4 h-4" />
                       </div>
-                      {couponError && (
-                        <div
-                          role="alert"
-                          className="text-[13px] text-hibiscus flex items-center gap-1 font-medium"
-                        >
-                          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                          <span>{couponError}</span>
-                        </div>
-                      )}
-                    </form>
-                  ) : (
-                    <div className="p-3 bg-brand-light border border-brand rounded-[8px] flex items-center justify-between text-[13px] text-brand font-semibold">
-                      <div className="flex items-center gap-2">
-                        <Check className="w-4 h-4 shrink-0" />
-                        <span>
-                          الكوبون المفعّل:{' '}
-                          <span className="font-mono font-bold">{appliedCoupon.code}</span> (
-                          {appliedCoupon.discountPercent}% خصم)
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={removePromoCode}
-                        className="text-[13px] text-hibiscus underline px-2 py-1"
-                      >
-                        إلغاء
-                      </button>
+                      <span>
+                        مبروك! حصلت على <strong>توصيل مجاني</strong> لأول أوردر لك (لمرة واحدة فقط)
+                      </span>
                     </div>
-                  )}
-                </div>
+                  </div>
+                )}
               </>
             )}
           </div>
@@ -306,16 +247,22 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onProceedToCheckout }) =
                     <span>رسوم التوصيل:</span>
                   </span>
                   <span className="font-bold text-ink tabular-nums">
-                    {deliveryFee === 0 ? 'مجاني' : `${deliveryFee} ج.م`}
+                    {isFirstOrderFreeDeliveryApplied ? (
+                      <span>
+                        {baseDeliveryFee > 0 && (
+                          <span className="line-through text-ink-muted text-[13px] me-1.5">
+                            {baseDeliveryFee} ج.م
+                          </span>
+                        )}
+                        <span className="text-brand">مجاني (أول طلب)</span>
+                      </span>
+                    ) : deliveryFee === 0 ? (
+                      'مجاني'
+                    ) : (
+                      `${deliveryFee} ج.م`
+                    )}
                   </span>
                 </div>
-
-                {discountAmount > 0 && (
-                  <div className="flex justify-between text-hibiscus font-bold tabular-nums">
-                    <span>الخصم:</span>
-                    <span>-{discountAmount} ج.م</span>
-                  </div>
-                )}
 
                 <div className="pt-2 border-t border-sand flex justify-between text-[17px] font-bold text-ink tabular-nums">
                   <span>الإجمالي الكلي:</span>

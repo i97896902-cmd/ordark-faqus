@@ -223,9 +223,9 @@ export const HomePage: React.FC<HomePageProps> = ({
           <div
             role="status"
             aria-label="جاري تحميل الأقسام"
-            className="grid grid-cols-4 lg:grid-cols-8 gap-3.5"
+            className="grid grid-cols-5 gap-3.5"
           >
-            {Array.from({ length: 8 }).map((_, idx) => (
+            {Array.from({ length: 5 }).map((_, idx) => (
               <div
                 key={idx}
                 className="h-[112px] rounded-[16px] bg-tile animate-pulse"
@@ -233,7 +233,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             ))}
           </div>
         ) : (
-          <div className="flex overflow-x-auto snap-x snap-mandatory no-scrollbar gap-3 pb-1 md:grid md:grid-cols-4 lg:grid-cols-8 md:gap-3.5 md:overflow-visible">
+          <div className="flex overflow-x-auto snap-x snap-mandatory no-scrollbar gap-3 pb-1 md:grid md:grid-cols-5 md:gap-3.5 md:overflow-visible">
             {HOME_CATEGORY_TILES.map((tile) => {
               const isSelected = selectedTileId === tile.id;
               return (

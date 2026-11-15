@@ -7,6 +7,7 @@ import {
 } from '../../../types';
 import {
   subscribeAllOrders,
+  refreshAllOrdersNow,
   updateOrderStatus,
   playNewOrderAlertSound,
 } from '../../../services/orderService';
@@ -40,6 +41,7 @@ export function useAdminOrders({
   onActivityLogged,
 }: UseAdminOrdersOptions) {
   const [orders, setOrders] = useState<Order[]>([]);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [queueFilter, setQueueFilter] = useState<OrderQueueFilter>('active');
   const [paymentFilter, setPaymentFilter] = useState<'all' | PaymentStatus>('all');
   const [showFilterPopover, setShowFilterPopover] = useState(false);
@@ -118,7 +120,7 @@ export function useAdminOrders({
     }
   }, [expandedOrderId]);
 
-  // Real-time Firestore subscription
+  // Real-time Firestore subscription + visibilitychange auto-refresh
   useEffect(() => {
     const knownIds = new Set<string>();
     let initialized = false;
@@ -144,7 +146,40 @@ export function useAdminOrders({
       setOrders(allOrders);
     });
 
-    return () => unsub();
+    const handleVisibilityChange = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        refreshAllOrdersNow()
+          .then((fresh) => {
+            fresh.forEach((o) => knownIds.add(o.id));
+            setOrders(fresh);
+          })
+          .catch(() => {});
+      }
+    };
+
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibilityChange);
+    }
+
+    return () => {
+      unsub();
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisibilityChange);
+      }
+    };
+  }, [onNotify]);
+
+  const handleRefreshOrders = useCallback(async () => {
+    setIsRefreshing(true);
+    try {
+      const fresh = await refreshAllOrdersNow();
+      setOrders(fresh);
+      onNotify(`تم تحديث قائمة الطلبات (${fresh.length} طلب)`, 'success');
+    } catch {
+      onNotify('تعذر تحديث الطلبات حالياً. تحقق من الاتصال.', 'error');
+    } finally {
+      setIsRefreshing(false);
+    }
   }, [onNotify]);
 
   // Today's KPI Strip
@@ -298,7 +333,14 @@ export function useAdminOrders({
           )
         );
 
-        const updated = await updateOrderStatus(orderId, newStatus, reason, undefined, targetOrder);
+        const updated = await updateOrderStatus(
+          orderId,
+          newStatus,
+          reason,
+          undefined,
+          targetOrder,
+          true
+        );
         if (updated) {
           setOrders((prev) => prev.map((o) => (o.id === orderId ? updated : o)));
         }
@@ -447,6 +489,8 @@ export function useAdminOrders({
   return {
     orders,
     setOrders,
+    isRefreshing,
+    handleRefreshOrders,
     filteredOrders,
     todayStats,
     queueCounts,

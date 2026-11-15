@@ -77,6 +77,7 @@ export const StoreCard: React.FC<StoreCardProps> = ({ store, onClick }) => {
             height={240}
             loading="lazy"
             decoding="async"
+            referrerPolicy="no-referrer"
             onError={(e) => {
               const target = e.currentTarget;
               if (target.src !== window.location.origin + fallbackImage) {

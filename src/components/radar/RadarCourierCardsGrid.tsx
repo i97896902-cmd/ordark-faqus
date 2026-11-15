@@ -11,11 +11,14 @@ import {
   Search,
   Mail,
   Edit3,
+  Crown,
+  Lock,
 } from 'lucide-react';
 import { DeliveryCourier, CourierStatus, Order } from '../../types';
 import {
   assignCourierToOrder,
   deleteCourierById,
+  setCourierLeaderRole,
 } from '../../services/courierService';
 
 interface RadarCourierCardsGridProps {
@@ -35,7 +38,6 @@ interface RadarCourierCardsGridProps {
 }
 
 export const RadarCourierCardsGrid: React.FC<RadarCourierCardsGridProps> = ({
-  couriers,
   filteredCouriers,
   selectedCourier,
   activeOrdersList,
@@ -115,6 +117,17 @@ export const RadarCourierCardsGrid: React.FC<RadarCourierCardsGridProps> = ({
                         {courier.code}
                       </span>
                       <h4 className="text-sm font-bold text-ink">{courier.name}</h4>
+                      {courier.isLeader ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-warning-light text-warning border border-sand">
+                          <Crown className="w-3 h-3" />
+                          <span>قائد المناديب</span>
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-paper text-ink-muted border border-sand">
+                          <Lock className="w-3 h-3" />
+                          <span>يرى موقعه فقط</span>
+                        </span>
+                      )}
                     </div>
                     <p className="text-[13px] text-ink-muted mt-0.5">
                       {courier.vehicleDescription}
@@ -123,21 +136,35 @@ export const RadarCourierCardsGrid: React.FC<RadarCourierCardsGridProps> = ({
                   </div>
                 </div>
 
-                <span
-                  className={`px-2.5 py-1 rounded-full text-[13px] font-bold border shrink-0 ${
-                    courier.status === 'available'
-                      ? 'bg-brand-light text-brand border-brand'
+                <div className="flex flex-col items-end gap-1.5 shrink-0">
+                  <span
+                    className={`px-2.5 py-1 rounded-full text-[13px] font-bold border shrink-0 ${
+                      courier.status === 'available'
+                        ? 'bg-brand-light text-brand border-brand'
+                        : courier.status === 'busy'
+                        ? 'bg-warning-light text-warning border-sand'
+                        : 'bg-paper text-ink-muted border-sand'
+                    }`}
+                  >
+                    {courier.status === 'available'
+                      ? '🟢 متاح للطلبات'
                       : courier.status === 'busy'
-                      ? 'bg-warning-light text-warning border-sand'
-                      : 'bg-paper text-ink-muted border-sand'
-                  }`}
-                >
-                  {courier.status === 'available'
-                    ? '🟢 متاح للطلبات'
-                    : courier.status === 'busy'
-                    ? '🟠 في مهمة توصيل'
-                    : '⚫ استراحة'}
-                </span>
+                      ? '🟠 في مهمة توصيل'
+                      : '⚫ استراحة'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setCourierLeaderRole(courier.id, !courier.isLeader)}
+                    className={`px-2.5 py-1 rounded-[8px] text-[11px] font-bold border flex items-center gap-1 transition-all ${
+                      courier.isLeader
+                        ? 'bg-warning-light text-warning border-sand'
+                        : 'bg-paper hover:bg-brand-light text-ink-muted hover:text-brand border-sand'
+                    }`}
+                  >
+                    <Crown className="w-3 h-3" />
+                    <span>{courier.isLeader ? 'إلغاء القائد' : 'تعيين كقائد'}</span>
+                  </button>
+                </div>
               </div>
 
               <div className="p-3 rounded-[14px] bg-brand-light border border-brand flex items-center justify-between gap-2 flex-wrap">
@@ -296,15 +323,13 @@ export const RadarCourierCardsGrid: React.FC<RadarCourierCardsGridProps> = ({
                     <ExternalLink className="w-4 h-4" />
                   </a>
 
-                  {couriers.length > 1 && (
-                    <button
-                      onClick={() => deleteCourierById(courier.id)}
-                      className="p-2 rounded-[8px] bg-hibiscus-light hover:bg-hibiscus-light text-hibiscus border border-hibiscus transition-colors"
-                      title="حذف المندوب"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  )}
+                  <button
+                    onClick={() => deleteCourierById(courier.id)}
+                    className="p-2 rounded-[8px] bg-hibiscus-light hover:bg-hibiscus-light text-hibiscus border border-hibiscus transition-colors"
+                    title="حذف المندوب"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
                 </div>
               </div>
             </div>

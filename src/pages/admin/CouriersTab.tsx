@@ -12,12 +12,20 @@ import {
   X,
   CheckCircle2,
   Clock,
+  Trash2,
+  Mail,
+  Crown,
+  ShieldCheck,
+  Lock,
 } from 'lucide-react';
 import { DeliveryCourier, CourierStatus, Order } from '../../types';
 import {
   FAQOUS_ZONES,
-  saveCourier,
+  addCourierByEmail,
+  deleteCourierById,
+  clearAllCouriers,
   updateCourierLocationAndStatus,
+  setCourierLeaderRole,
 } from '../../services/courierService';
 import { AdminCourierRadarTab } from '../../components/AdminCourierRadarTab';
 import {
@@ -54,13 +62,22 @@ export const CouriersTab: React.FC<CouriersTabProps> = ({
   const [statusFilter, setStatusFilter] = useState<'all' | CourierStatus>('all');
   const [showAddModal, setShowAddModal] = useState(false);
 
-  // Add Courier Form State
+  // Quick Add by Email state
+  const [quickEmail, setQuickEmail] = useState('');
+  const [quickName, setQuickName] = useState('');
+  const [quickIsLeader, setQuickIsLeader] = useState(false);
+  const [isQuickAdding, setIsQuickAdding] = useState(false);
+
+  // Add Courier Modal Form State
   const [newName, setNewName] = useState('');
   const [newPhone, setNewPhone] = useState('');
   const [newEmail, setNewEmail] = useState('');
+  const [newIsLeader, setNewIsLeader] = useState(false);
   const [newVehicle, setNewVehicle] = useState('موتوسيكل بوكسر');
   const newPlate = 'ش ر ق 1111';
-  const [newZone, setNewZone] = useState(FAQOUS_ZONES[0]?.name || 'شارع الدروس - ميدان التحرير');
+  const [newZone, setNewZone] = useState(
+    FAQOUS_ZONES[0]?.name || 'شارع الدروس - ميدان التحرير'
+  );
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSaving, setIsSaving] = useState(false);
 
@@ -203,12 +220,95 @@ export const CouriersTab: React.FC<CouriersTabProps> = ({
     }
   };
 
+  const handleDeleteCourier = async (courier: DeliveryCourier) => {
+    try {
+      await deleteCourierById(courier.id);
+      recordAdminActivity(
+        'حذف مندوب',
+        `${courier.name} (${courier.email || courier.code})`,
+        actorName
+      );
+      onActivityLogged();
+      onNotify(`تم حذف المندوب «${courier.name}» بنجاح`, 'success');
+    } catch {
+      onNotify('تعذر حذف المندوب.', 'error');
+    }
+  };
+
+  const handleClearAllCouriers = async () => {
+    try {
+      await clearAllCouriers();
+      recordAdminActivity('حذف جميع المناديب', 'تصفير قائمة المناديب', actorName);
+      onActivityLogged();
+      onNotify('تم حذف جميع المناديب بنجاح', 'success');
+    } catch {
+      onNotify('تعذر حذف المناديب.', 'error');
+    }
+  };
+
+  const handleToggleCourierLeader = async (courier: DeliveryCourier) => {
+    const nextIsLeader = !courier.isLeader;
+    try {
+      await setCourierLeaderRole(courier.id, nextIsLeader);
+      recordAdminActivity(
+        nextIsLeader ? 'تعيين قائد للمناديب' : 'إلغاء تعيين قائد المناديب',
+        `${courier.name} (${courier.email || courier.code})`,
+        actorName
+      );
+      onActivityLogged();
+      onNotify(
+        nextIsLeader
+          ? `تم تعيين «${courier.name}» قائداً للمناديب — يمكنه الآن رؤية مواقع جميع المناديب على الرادار ✓`
+          : `تم إلغاء صلاحية القائد عن «${courier.name}» — يرى الآن موقعه فقط كباقي الطيارين`,
+        'success'
+      );
+    } catch {
+      onNotify('تعذر تحديث صلاحية القائد للمندوب.', 'error');
+    }
+  };
+
+  const handleQuickAddByEmail = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanEmail = quickEmail.trim().toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      onNotify('يرجى إدخال بريد جوجل إلكتروني صحيح (مثال: name@gmail.com)', 'error');
+      return;
+    }
+
+    setIsQuickAdding(true);
+    try {
+      const created = await addCourierByEmail(cleanEmail, {
+        name: quickName.trim() || undefined,
+        isLeader: quickIsLeader,
+      });
+      recordAdminActivity(
+        quickIsLeader ? 'إضافة قائد مناديب بالإيميل' : 'إضافة مندوب بالإيميل',
+        `${created.name} (${cleanEmail})`,
+        actorName
+      );
+      onActivityLogged();
+      onNotify(
+        quickIsLeader
+          ? `تم إضافة «${created.name}» كقائد للمناديب بالإيميل (${cleanEmail}) ✓`
+          : `تم إضافة المندوب بالإيميل (${cleanEmail}) — سيتعرف عليه جوجل تلقائياً عند دخوله ✓`,
+        'success'
+      );
+      setQuickEmail('');
+      setQuickName('');
+      setQuickIsLeader(false);
+    } catch {
+      onNotify('تعذر إضافة المندوب بالإيميل.', 'error');
+    } finally {
+      setIsQuickAdding(false);
+    }
+  };
+
   const handleAddCourier = async (e: React.FormEvent) => {
     e.preventDefault();
     const nextErrors: Record<string, string> = {};
-    if (!newName.trim()) nextErrors.name = 'يرجى إدخال اسم الكابتن.';
-    if (!newPhone.trim() || newPhone.trim().length < 10) {
-      nextErrors.phone = 'يرجى إدخال رقم هاتف صحيح.';
+    const cleanEmail = newEmail.trim().toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      nextErrors.email = 'يرجى إدخال البريد الإلكتروني لحساب جوجل (Gmail) للمندوب.';
     }
     if (Object.keys(nextErrors).length > 0) {
       setErrors(nextErrors);
@@ -217,43 +317,31 @@ export const CouriersTab: React.FC<CouriersTabProps> = ({
 
     setIsSaving(true);
     try {
-      const zoneObj =
-        FAQOUS_ZONES.find((z) => z.name === newZone) ||
-        FAQOUS_ZONES[0] || {
-          name: 'شارع الدروس - ميدان التحرير',
-          latitude: 30.7328,
-          longitude: 31.7981,
-        };
-      const created: DeliveryCourier = {
-        id: `courier-${Date.now()}`,
-        code: `CAP-${100 + couriers.length + 1}`,
-        name: newName.trim(),
-        phone: newPhone.trim(),
-        email: newEmail.trim().toLowerCase() || undefined,
-        vehicleType: 'motorcycle',
+      const created = await addCourierByEmail(cleanEmail, {
+        name: newName.trim() || undefined,
+        phone: newPhone.trim() || undefined,
         vehicleDescription: newVehicle.trim() || 'موتوسيكل توصيل',
         plateNumber: newPlate.trim() || 'ش ر ق 0000',
-        status: 'available',
-        currentZone: zoneObj.name,
-        latitude: zoneObj.latitude,
-        longitude: zoneObj.longitude,
-        speedKmh: 0,
-        accuracyMeters: 10,
-        isLiveGpsActive: false,
-        completedDeliveriesCount: 0,
-        totalEarnings: 0,
-        rating: 5.0,
-        lastLocationUpdate: new Date().toISOString(),
-        createdAt: new Date().toISOString(),
-      };
-      await saveCourier(created);
-      recordAdminActivity('إضافة مندوب جديد', created.name, actorName);
+        zoneName: newZone,
+        isLeader: newIsLeader,
+      });
+      recordAdminActivity(
+        newIsLeader ? 'إضافة قائد مناديب جديد' : 'إضافة مندوب جديد',
+        `${created.name} (${cleanEmail})`,
+        actorName
+      );
       onActivityLogged();
-      onNotify(`تم إضافة الكابتن «${created.name}»`, 'success');
+      onNotify(
+        newIsLeader
+          ? `تم إضافة الكابتن «${created.name}» كقائد للمناديب وربطه بإيميل (${cleanEmail})`
+          : `تم إضافة الكابتن «${created.name}» وربطه بإيميل (${cleanEmail})`,
+        'success'
+      );
       setShowAddModal(false);
       setNewName('');
       setNewPhone('');
       setNewEmail('');
+      setNewIsLeader(false);
       setErrors({});
     } catch {
       onNotify('تعذر إضافة المندوب الجديد.', 'error');
@@ -262,11 +350,44 @@ export const CouriersTab: React.FC<CouriersTabProps> = ({
     }
   };
 
+  const leadersCount = useMemo(
+    () => couriers.filter((c) => c.isLeader).length,
+    [couriers]
+  );
+
   return (
     <div className="space-y-4">
+      {/* Privacy & Leader Role Banner */}
+      <div className="bg-white rounded-[14px] border border-sand p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-start gap-3">
+          <div className="w-10 h-10 rounded-[10px] bg-brand-light text-brand flex items-center justify-center shrink-0">
+            <ShieldCheck className="w-5 h-5" />
+          </div>
+          <div className="space-y-0.5">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h3 className="text-[14px] font-bold text-ink">
+                نظام خصوصية المواقع وصلاحية قائد المناديب
+              </h3>
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-brand-light text-brand">
+                عزل تام لمواقع الطيارين
+              </span>
+            </div>
+            <p className="text-[12px] text-ink-muted">
+              لا يمكن لأي طيار عادي معرفة أو رؤية مكان أي طيار آخر نهائياً (يرى موقعه وطلباته فقط). فقط <strong>المدير</strong> و<strong>قائد المناديب المعيّن</strong> يمكنهما رؤية مواقع جميع المناديب على الرادار.
+            </p>
+          </div>
+        </div>
+        <div className="px-3.5 py-2 rounded-[10px] bg-paper border border-sand text-center shrink-0">
+          <div className="text-[11px] text-ink-muted">قادة المناديب المعينون</div>
+          <div className="text-[16px] font-bold font-mono text-brand">
+            {leadersCount} قائد
+          </div>
+        </div>
+      </div>
+
       {/* Top Sub-Tab Switcher: List vs Radar */}
       <div className="bg-white rounded-[14px] border border-sand p-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           <button
             type="button"
             onClick={() => setSubView('list')}
@@ -293,18 +414,89 @@ export const CouriersTab: React.FC<CouriersTabProps> = ({
           </button>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            setErrors({});
-            setShowAddModal(true);
-          }}
-          className="min-h-[44px] px-4 py-2 rounded-[8px] bg-brand hover:bg-brand-deep text-white text-[13px] font-bold flex items-center gap-1.5 transition-colors"
-        >
-          <Plus className="w-4 h-4" />
-          إضافة مندوب
-        </button>
+        <div className="flex items-center gap-2">
+          {couriers.length > 0 && (
+            <button
+              type="button"
+              onClick={handleClearAllCouriers}
+              className="min-h-[44px] px-3.5 py-2 rounded-[8px] bg-hibiscus-soft hover:bg-hibiscus/20 text-hibiscus border border-hibiscus/30 text-[13px] font-bold flex items-center gap-1.5 transition-colors"
+            >
+              <Trash2 className="w-4 h-4" />
+              حذف كل المناديب
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              setErrors({});
+              setShowAddModal(true);
+            }}
+            className="min-h-[44px] px-4 py-2 rounded-[8px] bg-brand hover:bg-brand-deep text-white text-[13px] font-bold flex items-center gap-1.5 transition-colors"
+          >
+            <Plus className="w-4 h-4" />
+            إضافة مندوب بالتفاصيل
+          </button>
+        </div>
       </div>
+
+      {/* Quick Add Courier by Google Email Bar */}
+      <form
+        onSubmit={handleQuickAddByEmail}
+        className="bg-white rounded-[14px] border border-sand p-4 space-y-3"
+      >
+        <div className="flex items-center gap-2">
+          <div className="w-8 h-8 rounded-[8px] bg-brand-light text-brand flex items-center justify-center shrink-0">
+            <Mail className="w-4 h-4" />
+          </div>
+          <div>
+            <h3 className="text-[14px] font-bold text-ink">
+              إضافة مندوب أو قائد مناديب سريعاً من خلال إيميل Google
+            </h3>
+            <p className="text-[12px] text-ink-muted">
+              أدخل بريد Gmail الخاص بالمندوب، وبمجرد تسجيل دخوله بحساب Google سيتعرف عليه النظام تلقائياً ويفتح له بوابة المندوب.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+          <input
+            type="email"
+            dir="ltr"
+            required
+            value={quickEmail}
+            onChange={(e) => setQuickEmail(e.target.value)}
+            placeholder="courier.email@gmail.com"
+            aria-label="البريد الإلكتروني لحساب جوجل للمندوب"
+            className="flex-1 min-h-[44px] bg-paper border border-sand rounded-[8px] px-3.5 py-2 text-[14px] font-mono text-ink text-right focus:outline-none focus:border-brand"
+          />
+          <input
+            type="text"
+            value={quickName}
+            onChange={(e) => setQuickName(e.target.value)}
+            placeholder="اسم المندوب (اختياري - يُجلب من جوجل)"
+            aria-label="اسم المندوب اختياري"
+            className="sm:w-56 min-h-[44px] bg-paper border border-sand rounded-[8px] px-3.5 py-2 text-[14px] text-ink focus:outline-none focus:border-brand"
+          />
+          <label className="min-h-[44px] px-3 py-2 rounded-[8px] bg-paper border border-sand flex items-center gap-2 text-[13px] font-bold text-ink cursor-pointer shrink-0">
+            <input
+              type="checkbox"
+              checked={quickIsLeader}
+              onChange={(e) => setQuickIsLeader(e.target.checked)}
+              className="w-4 h-4 accent-brand"
+            />
+            <Crown className="w-4 h-4 text-amber-600" />
+            <span>قائد للمناديب</span>
+          </label>
+          <button
+            type="submit"
+            disabled={isQuickAdding}
+            className="min-h-[44px] px-5 py-2 rounded-[8px] bg-brand hover:bg-brand-deep text-white text-[14px] font-bold flex items-center justify-center gap-1.5 shrink-0 disabled:opacity-50 transition-colors"
+          >
+            <Plus className="w-4 h-4" />
+            <span>{isQuickAdding ? 'جاري الإضافة...' : 'إضافة بالإيميل'}</span>
+          </button>
+        </div>
+      </form>
 
       {subView === 'radar' ? (
         <AdminCourierRadarTab
@@ -354,10 +546,10 @@ export const CouriersTab: React.FC<CouriersTabProps> = ({
             <div className="bg-white rounded-[14px] border border-sand p-10 text-center space-y-2">
               <Bike className="w-10 h-10 text-ink-muted mx-auto stroke-[1.75]" />
               <p className="text-[17px] font-bold text-ink">
-                لا يوجد مناديب في هذه الحالة
+                لا يوجد مناديب مسجلين حالياً
               </p>
               <p className="text-[13px] text-ink-muted">
-                جرّب اختيار حالة أخرى أو أضف مندوباً جديداً.
+                أضف إيميل Google الخاص بالمندوب في الخانة بالأعلى ليتم التعرف عليه تلقائياً كمندوب عند تسجيل الدخول.
               </p>
             </div>
           ) : (
@@ -384,7 +576,11 @@ export const CouriersTab: React.FC<CouriersTabProps> = ({
                   <article
                     key={courier.id}
                     className={`bg-white rounded-[14px] border p-4 space-y-3 ${
-                      isDelayed ? 'border-hibiscus' : 'border-sand'
+                      isDelayed
+                        ? 'border-hibiscus'
+                        : courier.isLeader
+                        ? 'border-brand ring-1 ring-brand/25'
+                        : 'border-sand'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
@@ -396,6 +592,17 @@ export const CouriersTab: React.FC<CouriersTabProps> = ({
                           <span className="text-[12px] font-mono text-ink-muted">
                             {courier.code}
                           </span>
+                          {courier.isLeader ? (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-warning-light text-warning border border-sand">
+                              <Crown className="w-3.5 h-3.5" />
+                              <span>قائد المناديب (يرى مواقع الكباتن)</span>
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-paper text-ink-muted border border-sand">
+                              <Lock className="w-3 h-3" />
+                              <span>طيار (يرى موقعه فقط)</span>
+                            </span>
+                          )}
                           <span
                             className={`text-[12px] font-bold ${
                               courier.status === 'available'
@@ -408,6 +615,15 @@ export const CouriersTab: React.FC<CouriersTabProps> = ({
                             · {COURIER_STATUS_LABELS[courier.status]}
                           </span>
                         </div>
+                        {courier.email && (
+                          <p
+                            className="text-[12px] font-mono font-bold text-brand mt-1 flex items-center gap-1"
+                            dir="ltr"
+                          >
+                            <Mail className="w-3.5 h-3.5 shrink-0" />
+                            <span>{courier.email}</span>
+                          </p>
+                        )}
                         <p className="text-[13px] text-ink-muted mt-1 flex items-center gap-1">
                           <MapPin className="w-3.5 h-3.5 text-brand shrink-0" />
                           {courier.currentZone} • {courier.vehicleDescription}
@@ -480,9 +696,9 @@ export const CouriersTab: React.FC<CouriersTabProps> = ({
                       </div>
                     )}
 
-                    {/* Quick Status Switcher + Contact Actions */}
+                    {/* Quick Status Switcher + Leader Appointment + Contact + Delete Actions */}
                     <div className="pt-2 border-t border-sand flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1.5 flex-wrap">
                         {(['available', 'busy', 'offline'] as CourierStatus[]).map(
                           (st) => (
                             <button
@@ -499,15 +715,29 @@ export const CouriersTab: React.FC<CouriersTabProps> = ({
                             </button>
                           )
                         )}
+                        <button
+                          type="button"
+                          onClick={() => handleToggleCourierLeader(courier)}
+                          className={`min-h-[40px] px-2.5 py-1 rounded-[8px] text-[12px] font-bold border flex items-center gap-1 transition-colors ${
+                            courier.isLeader
+                              ? 'bg-warning-light text-warning border-sand'
+                              : 'bg-paper text-ink-secondary border-sand hover:text-brand hover:border-brand'
+                          }`}
+                        >
+                          <Crown className="w-3.5 h-3.5" />
+                          <span>
+                            {courier.isLeader ? 'إلغاء تعيين القائد' : 'تعيين كقائد للمناديب'}
+                          </span>
+                        </button>
                       </div>
 
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1.5 flex-wrap">
                         <a
                           href={`tel:${courier.phone}`}
                           aria-label={`اتصال بالمندوب ${courier.name}`}
-                          className="min-h-[44px] px-3 py-2 rounded-[8px] bg-paper hover:bg-sand/60 text-ink text-[13px] font-bold flex items-center gap-1.5 border border-sand"
+                          className="min-h-[40px] px-2.5 py-1.5 rounded-[8px] bg-paper hover:bg-sand/60 text-ink text-[12px] font-bold flex items-center gap-1 border border-sand"
                         >
-                          <Phone className="w-4 h-4 text-brand" />
+                          <Phone className="w-3.5 h-3.5 text-brand" />
                           اتصال
                         </a>
                         <a
@@ -515,19 +745,28 @@ export const CouriersTab: React.FC<CouriersTabProps> = ({
                           target="_blank"
                           rel="noopener noreferrer"
                           aria-label={`واتساب المندوب ${courier.name}`}
-                          className="min-h-[44px] px-3 py-2 rounded-[8px] bg-paper hover:bg-sand/60 text-ink text-[13px] font-bold flex items-center gap-1.5 border border-sand"
+                          className="min-h-[40px] px-2.5 py-1.5 rounded-[8px] bg-paper hover:bg-sand/60 text-ink text-[12px] font-bold flex items-center gap-1 border border-sand"
                         >
-                          <MessageCircle className="w-4 h-4 text-brand" />
+                          <MessageCircle className="w-3.5 h-3.5 text-brand" />
                           واتساب
                         </a>
                         <button
                           type="button"
                           onClick={() => onOpenCourierPortal(courier.id)}
                           aria-label={`فتح شاشة الكابتن ${courier.name}`}
-                          className="min-h-[44px] px-3 py-2 rounded-[8px] bg-paper hover:bg-sand/60 text-ink-secondary hover:text-ink text-[13px] font-bold flex items-center gap-1 border border-sand"
+                          className="min-h-[40px] px-2.5 py-1.5 rounded-[8px] bg-paper hover:bg-sand/60 text-ink-secondary hover:text-ink text-[12px] font-bold flex items-center gap-1 border border-sand"
                         >
-                          <ExternalLink className="w-4 h-4" />
+                          <ExternalLink className="w-3.5 h-3.5" />
                           بوابة المندوب
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteCourier(courier)}
+                          aria-label={`حذف المندوب ${courier.name}`}
+                          className="min-h-[40px] px-2.5 py-1.5 rounded-[8px] bg-hibiscus-soft hover:bg-hibiscus/20 text-hibiscus border border-hibiscus/30 text-[12px] font-bold flex items-center gap-1 transition-colors"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          حذف
                         </button>
                       </div>
                     </div>
@@ -551,7 +790,7 @@ export const CouriersTab: React.FC<CouriersTabProps> = ({
           >
             <div className="flex items-center justify-between pb-3 border-b border-sand">
               <h3 id="add-courier-title" className="text-[17px] font-bold text-ink">
-                إضافة مندوب توصيل جديد
+                إضافة مندوب توصيل جديد بالإيميل
               </h3>
               <button
                 type="button"
@@ -565,62 +804,55 @@ export const CouriersTab: React.FC<CouriersTabProps> = ({
 
             <form onSubmit={handleAddCourier} className="space-y-3">
               <div>
-                <label className="block text-[13px] font-bold text-ink-secondary mb-1">
-                  اسم الكابتن *
-                </label>
-                <input
-                  type="text"
-                  value={newName}
-                  onChange={(e) => {
-                    setNewName(e.target.value);
-                    if (errors.name) setErrors((prev) => ({ ...prev, name: '' }));
-                  }}
-                  placeholder="مثال: كابتن محمد حسن"
-                  className={`w-full min-h-[44px] bg-paper border rounded-[8px] px-3.5 py-2 text-[15px] text-ink ${
-                    errors.name ? 'border-hibiscus' : 'border-sand'
-                  }`}
-                />
-                {errors.name && (
-                  <p className="text-[13px] font-bold text-hibiscus mt-1">
-                    {errors.name}
-                  </p>
-                )}
-              </div>
-
-              <div>
-                <label className="block text-[13px] font-bold text-ink-secondary mb-1">
-                  رقم الموبايل *
-                </label>
-                <input
-                  type="tel"
-                  dir="ltr"
-                  value={newPhone}
-                  onChange={(e) => {
-                    setNewPhone(e.target.value);
-                    if (errors.phone) setErrors((prev) => ({ ...prev, phone: '' }));
-                  }}
-                  placeholder="01012345678"
-                  className={`w-full min-h-[44px] bg-paper border rounded-[8px] px-3.5 py-2 text-[15px] text-ink text-right ${
-                    errors.phone ? 'border-hibiscus' : 'border-sand'
-                  }`}
-                />
-                {errors.phone && (
-                  <p className="text-[13px] font-bold text-hibiscus mt-1">
-                    {errors.phone}
-                  </p>
-                )}
-              </div>
-
-              <div>
-                <label className="block text-[13px] font-bold text-ink-secondary mb-1">
-                  البريد الإلكتروني (لربط حساب المندوب - اختياري)
+                <label className="block text-[13px] font-bold text-brand mb-1">
+                  البريد الإلكتروني لحساب Google (Gmail) للمندوب *
                 </label>
                 <input
                   type="email"
                   dir="ltr"
                   value={newEmail}
-                  onChange={(e) => setNewEmail(e.target.value)}
+                  onChange={(e) => {
+                    setNewEmail(e.target.value);
+                    if (errors.email) setErrors((prev) => ({ ...prev, email: '' }));
+                  }}
                   placeholder="captain@gmail.com"
+                  className={`w-full min-h-[44px] bg-paper border rounded-[8px] px-3.5 py-2 text-[15px] font-mono text-ink text-right ${
+                    errors.email ? 'border-hibiscus' : 'border-brand'
+                  }`}
+                />
+                <p className="text-[12px] text-ink-muted mt-1">
+                  بمجرد تسجيل دخول المندوب بحساب جوجل هذا، يتعرف عليه النظام تلقائياً كمندوب ويفتح له صفحته.
+                </p>
+                {errors.email && (
+                  <p className="text-[13px] font-bold text-hibiscus mt-1">
+                    {errors.email}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-[13px] font-bold text-ink-secondary mb-1">
+                  اسم الكابتن (اختياري — يُجلب تلقائياً من حساب جوجل)
+                </label>
+                <input
+                  type="text"
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  placeholder="مثال: كابتن محمد حسن"
+                  className="w-full min-h-[44px] bg-paper border border-sand rounded-[8px] px-3.5 py-2 text-[15px] text-ink"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[13px] font-bold text-ink-secondary mb-1">
+                  رقم الموبايل (اختياري)
+                </label>
+                <input
+                  type="tel"
+                  dir="ltr"
+                  value={newPhone}
+                  onChange={(e) => setNewPhone(e.target.value)}
+                  placeholder="01012345678"
                   className="w-full min-h-[44px] bg-paper border border-sand rounded-[8px] px-3.5 py-2 text-[15px] text-ink text-right"
                 />
               </div>
@@ -654,6 +886,24 @@ export const CouriersTab: React.FC<CouriersTabProps> = ({
                   </select>
                 </div>
               </div>
+
+              <label className="p-3 rounded-[10px] bg-paper border border-sand flex items-start gap-2.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={newIsLeader}
+                  onChange={(e) => setNewIsLeader(e.target.checked)}
+                  className="w-4 h-4 mt-0.5 accent-brand"
+                />
+                <div className="text-[12px]">
+                  <div className="font-bold text-ink flex items-center gap-1">
+                    <Crown className="w-3.5 h-3.5 text-amber-600" />
+                    <span>تعيين هذا الكابتن كقائد على المندوبين</span>
+                  </div>
+                  <div className="text-ink-muted mt-0.5">
+                    يسمح لقائد المندوبين فقط (مع المدير) برؤية أماكن جميع المناديب على الرادار، بينما لا يرى الطيار العادي سوى موقعه فقط.
+                  </div>
+                </div>
+              </label>
 
               <div className="pt-3 border-t border-sand flex items-center justify-end gap-2">
                 <button

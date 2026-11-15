@@ -1,4 +1,4 @@
-export type UserRole = 'customer' | 'admin' | 'courier';
+export type UserRole = 'customer' | 'admin' | 'courier' | 'courier_leader';
 
 export interface Address {
   id: string;
@@ -170,6 +170,7 @@ export interface DeliveryCourier {
   name: string;
   phone: string;
   email?: string; // Google email address for courier login binding
+  isLeader?: boolean; // Appointed by Admin as Courier Leader (قائد المناديب) who can see all couriers' locations
   avatar?: string;
   vehicleType: 'motorcycle' | 'scooter' | 'bicycle' | 'car';
   vehicleDescription: string; // e.g. "موتوسيكل هوجان 250 أسود"

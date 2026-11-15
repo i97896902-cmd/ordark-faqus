@@ -172,9 +172,9 @@ export const CategoriesPage: React.FC<CategoriesPageProps> = ({
         </button>
       </section>
 
-      {/* All 8 Category Cards Grid */}
+      {/* Category Cards Grid */}
       <section aria-label="قائمة الأقسام">
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3.5">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
           {HOME_CATEGORY_TILES.map((tile) => {
             const isSelected = selectedTileId === tile.id;
             const count = categoryCounts[tile.id] ?? 0;

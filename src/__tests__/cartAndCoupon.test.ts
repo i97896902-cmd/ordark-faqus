@@ -227,6 +227,44 @@ describe('Server Pricing Engine: calculateOrderTotals & Cash-Only Enforcement', 
     expect(resNegative.total).toBe(115);
   });
 
+  it('grants free delivery automatically on the first order in general for a new user only once', () => {
+    // 1. New user with subtotal = 240 EGP -> deliveryFee is 0
+    const firstOrderLarge = calculateOrderTotals({
+      store: { id: 'store-1', name: 'قصر المشويات', deliveryFee: 15 },
+      items: [{ productId: 'prod-1', quantity: 2 }], // 120 * 2 = 240 EGP
+      products: sampleProducts,
+      isFirstOrderEligible: true,
+    });
+    expect(firstOrderLarge.subtotal).toBe(240);
+    expect(firstOrderLarge.baseDeliveryFee).toBe(15);
+    expect(firstOrderLarge.deliveryFee).toBe(0);
+    expect(firstOrderLarge.firstOrderFreeDeliveryApplied).toBe(true);
+    expect(firstOrderLarge.total).toBe(240);
+
+    // 2. New user with smaller subtotal = 100 EGP (first order in general, no minimum threshold) -> deliveryFee is 0
+    const firstOrderGeneral = calculateOrderTotals({
+      store: { id: 'store-1', name: 'قصر المشويات', deliveryFee: 15 },
+      items: [{ productId: 'prod-2', quantity: 1 }], // 100 EGP
+      products: sampleProducts,
+      isFirstOrderEligible: true,
+    });
+    expect(firstOrderGeneral.subtotal).toBe(100);
+    expect(firstOrderGeneral.deliveryFee).toBe(0);
+    expect(firstOrderGeneral.firstOrderFreeDeliveryApplied).toBe(true);
+    expect(firstOrderGeneral.total).toBe(100);
+
+    // 3. Returning user (2nd order) -> normal deliveryFee (15 EGP)
+    const secondOrder = calculateOrderTotals({
+      store: { id: 'store-1', name: 'قصر المشويات', deliveryFee: 15 },
+      items: [{ productId: 'prod-1', quantity: 2 }], // 240 EGP
+      products: sampleProducts,
+      isFirstOrderEligible: false,
+    });
+    expect(secondOrder.deliveryFee).toBe(15);
+    expect(secondOrder.firstOrderFreeDeliveryApplied).toBe(false);
+    expect(secondOrder.total).toBe(255);
+  });
+
   it('rejects order containing a product belonging to a different store', () => {
     expect(() =>
       calculateOrderTotals({
