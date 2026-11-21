@@ -53,7 +53,7 @@
       "destination": "https://ordark-e6c1c.firebaseapp.com/__/auth/:path*"
     },
     {
-      "source": "/((?!api/|__/auth/|assets/|stores/|categories/|hero/|illustrations/|placeholders/|icons/|manifest\\.webmanifest|sw\\.js|workbox-.*|robots\\.txt|sitemap\\.xml|offline\\.html).*)",
+      "source": "/((?!api/|__/auth/|assets/|stores/|categories/|hero/|illustrations/|placeholders/|icons/|manifest\\.webmanifest|sw\\.js|workbox-.*|robots\\.txt|sitemap\\.xml|offline\\.html|favicon\\.ico|favicon\\.svg|apple-touch-icon\\.png|icon\\.svg|pwa-.*\\.png).*)",
       "destination": "/index.html"
     }
   ]

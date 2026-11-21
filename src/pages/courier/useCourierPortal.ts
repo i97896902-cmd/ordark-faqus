@@ -259,7 +259,7 @@ export function useCourierPortal(initialCourierId?: string | null) {
 
   const handleCopyCourierPageLink = () => {
     if (!activeCourier) return;
-    const url = `${window.location.origin}${window.location.pathname}?page=courier_portal&courierId=${activeCourier.id}`;
+    const url = `${window.location.origin}/courier/${encodeURIComponent(activeCourier.id)}`;
     navigator.clipboard?.writeText(url).catch(() => {});
     setCopiedLink(true);
     setTimeout(() => setCopiedLink(false), 3000);

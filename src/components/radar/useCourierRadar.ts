@@ -146,7 +146,7 @@ export function useCourierRadar(couriers: DeliveryCourier[], orders: Order[]) {
   };
 
   const handleCopyCourierUrl = (courierId: string) => {
-    const url = `${window.location.origin}${window.location.pathname}?page=courier_portal&courierId=${courierId}`;
+    const url = `${window.location.origin}/courier/${encodeURIComponent(courierId)}`;
     navigator.clipboard?.writeText(url).catch(() => {});
     setCopiedId(courierId);
     setTimeout(() => setCopiedId(null), 2500);

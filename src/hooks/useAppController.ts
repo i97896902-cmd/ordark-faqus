@@ -1,8 +1,8 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { Store, Order, Offer, OrderStatus, PaymentStatus } from '../types';
-import { getStores, getInstantStores } from '../services/storeService';
+import { getStores, getStoreById, getInstantStores } from '../services/storeService';
 import { getOffers, getInstantOffers } from '../services/offerService';
 import {
   ORDER_UPDATED_EVENT,
@@ -14,36 +14,72 @@ import {
   OrderNotificationItem,
   playOrderNotificationSound,
 } from '../components/CustomerOrderNotificationCenter';
+import {
+  AppRoute,
+  buildRouteUrl,
+  getPageDocumentTitle,
+  isAppHistoryState,
+  parseLocationToRoute,
+  routesEqual,
+  toHistoryState,
+} from '../utils/navigation';
+
+export interface NavigateOptions {
+  store?: Store | null;
+  storeId?: string | null;
+  order?: Order | null;
+  orderId?: string | null;
+  courierId?: string | null;
+  replace?: boolean;
+  scrollTop?: boolean;
+}
+
+function getInitialRoute(): AppRoute {
+  if (typeof window === 'undefined') {
+    return { page: 'home' };
+  }
+  return parseLocationToRoute(window.location.pathname, window.location.search);
+}
 
 export function useAppController() {
   const { userProfile, matchedCourier, isAdmin, isCourier } = useAuth();
+
+  const initialRouteRef = useRef<AppRoute | null>(null);
+  if (!initialRouteRef.current) {
+    initialRouteRef.current = getInitialRoute();
+  }
+  const initialRoute = initialRouteRef.current;
 
   const [stores, setStores] = useState<Store[]>(() => getInstantStores());
   const [offers, setOffers] = useState<Offer[]>(() => getInstantOffers());
   const [catalogLoading, setCatalogLoading] = useState<boolean>(false);
 
-  const [currentPage, setCurrentPage] = useState<string>(() => {
-    if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      if (params.get('page') === 'courier_portal' || params.get('courierId')) {
-        return 'courier_portal';
-      }
-      const requestedPage = params.get('page');
-      if (requestedPage) return requestedPage;
-    }
-    return 'home';
+  const [currentPage, setCurrentPageState] = useState<string>(() => initialRoute.page);
+  const [selectedCourierId, setSelectedCourierId] = useState<string | null>(
+    () => initialRoute.courierId || null
+  );
+  const [selectedStoreId, setSelectedStoreId] = useState<string | null>(
+    () => initialRoute.storeId || null
+  );
+  const [selectedStore, setSelectedStore] = useState<Store | null>(() => {
+    if (!initialRoute.storeId) return null;
+    return getInstantStores().find((s) => s.id === initialRoute.storeId) || null;
   });
+  const [storeRouteLoading, setStoreRouteLoading] = useState<boolean>(
+    () =>
+      initialRoute.page === 'store_detail' &&
+      Boolean(initialRoute.storeId) &&
+      !getInstantStores().some((s) => s.id === initialRoute.storeId)
+  );
 
-  const [selectedCourierId, setSelectedCourierId] = useState<string | null>(() => {
-    if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      return params.get('courierId');
-    }
-    return null;
-  });
-
-  const [selectedStore, setSelectedStore] = useState<Store | null>(null);
+  const [activeTrackingOrderId, setActiveTrackingOrderId] = useState<string | null>(
+    () => initialRoute.orderId || null
+  );
   const [activeTrackingOrder, setActiveTrackingOrder] = useState<Order | null>(null);
+  const [orderRouteLoading, setOrderRouteLoading] = useState<boolean>(
+    () => initialRoute.page === 'order_tracking' && Boolean(initialRoute.orderId)
+  );
+
   const [adminFocusedOrderId, setAdminFocusedOrderId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
@@ -67,6 +103,16 @@ export function useAppController() {
     >
   >({});
 
+  const storesRef = useRef(stores);
+  useEffect(() => {
+    storesRef.current = stores;
+  }, [stores]);
+
+  const customerOrdersRef = useRef(customerOrders);
+  useEffect(() => {
+    customerOrdersRef.current = customerOrders;
+  }, [customerOrders]);
+
   const soundEnabledRef = useRef(soundEnabled);
   useEffect(() => {
     soundEnabledRef.current = soundEnabled;
@@ -77,15 +123,297 @@ export function useAppController() {
     currentPageRef.current = currentPage;
   }, [currentPage]);
 
+  const selectedStoreIdRef = useRef(selectedStoreId);
+  useEffect(() => {
+    selectedStoreIdRef.current = selectedStoreId;
+  }, [selectedStoreId]);
+
+  const selectedCourierIdRef = useRef(selectedCourierId);
+  useEffect(() => {
+    selectedCourierIdRef.current = selectedCourierId;
+  }, [selectedCourierId]);
+
   const activeTrackingOrderIdRef = useRef<string | null>(
-    activeTrackingOrder?.id || null
+    activeTrackingOrder?.id || activeTrackingOrderId || null
   );
   useEffect(() => {
-    activeTrackingOrderIdRef.current = activeTrackingOrder?.id || null;
-  }, [activeTrackingOrder?.id]);
+    activeTrackingOrderIdRef.current =
+      activeTrackingOrder?.id || activeTrackingOrderId || null;
+  }, [activeTrackingOrder?.id, activeTrackingOrderId]);
 
   const lastRedirectedCourierIdRef = useRef<string | null>(null);
   const { addToCart, setIsCartDrawerOpen } = useCart();
+
+  // Tag initial browser history entry via replaceState without pushing an extra entry
+  // so Back from landing page returns cleanly to Google Search or previous site.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const currentUrl =
+      window.location.pathname + window.location.search + window.location.hash;
+    try {
+      window.history.replaceState(toHistoryState(initialRoute), '', currentUrl);
+    } catch {
+      // Ignore History API restrictions in sandboxed environments
+    }
+  }, []);
+
+  // Keep document.title synced with current route so Chrome Back/Forward history dropdown is clear
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.title = getPageDocumentTitle(
+      {
+        page: currentPage,
+        storeId: selectedStoreId,
+        orderId: activeTrackingOrder?.id || activeTrackingOrderId,
+        courierId: selectedCourierId,
+      },
+      selectedStore?.arabicName || selectedStore?.name,
+      activeTrackingOrder?.orderNumber
+    );
+  }, [
+    currentPage,
+    selectedStoreId,
+    selectedStore?.arabicName,
+    selectedStore?.name,
+    activeTrackingOrder?.id,
+    activeTrackingOrder?.orderNumber,
+    activeTrackingOrderId,
+    selectedCourierId,
+  ]);
+
+  const applyRouteState = useCallback(
+    (route: AppRoute, explicitStore?: Store | null, explicitOrder?: Order | null) => {
+      setCurrentPageState(route.page);
+
+      if (route.page === 'store_detail') {
+        const nextStoreId = explicitStore?.id || route.storeId || null;
+        setSelectedStoreId(nextStoreId);
+        if (explicitStore) {
+          setSelectedStore(explicitStore);
+          setStoreRouteLoading(false);
+        } else if (nextStoreId) {
+          const matched = storesRef.current.find((s) => s.id === nextStoreId) || null;
+          setSelectedStore(matched);
+          setStoreRouteLoading(!matched);
+        } else {
+          setSelectedStore(null);
+          setStoreRouteLoading(false);
+        }
+      } else if (route.storeId) {
+        setSelectedStoreId(route.storeId);
+      }
+
+      if (route.page === 'order_tracking') {
+        const nextOrderId = explicitOrder?.id || route.orderId || null;
+        setActiveTrackingOrderId(nextOrderId);
+        if (explicitOrder) {
+          setActiveTrackingOrder(explicitOrder);
+          setOrderRouteLoading(false);
+        } else if (nextOrderId) {
+          const matchedOrder =
+            customerOrdersRef.current.find((o) => o.id === nextOrderId) || null;
+          setActiveTrackingOrder(matchedOrder);
+          setOrderRouteLoading(!matchedOrder);
+        } else {
+          setActiveTrackingOrder(null);
+          setOrderRouteLoading(false);
+        }
+      }
+
+      if (route.page === 'courier_portal') {
+        setSelectedCourierId(route.courierId || null);
+      }
+    },
+    []
+  );
+
+  const navigateTo = useCallback(
+    (nextPage: string, options?: NavigateOptions) => {
+      const resolvedStore =
+        options?.store !== undefined
+          ? options.store
+          : nextPage === 'store_detail'
+          ? selectedStore
+          : null;
+      const resolvedStoreId =
+        options?.storeId !== undefined
+          ? options.storeId
+          : nextPage === 'store_detail'
+          ? resolvedStore?.id || selectedStoreIdRef.current
+          : null;
+
+      const resolvedOrder =
+        options?.order !== undefined
+          ? options.order
+          : nextPage === 'order_tracking'
+          ? activeTrackingOrder
+          : null;
+      const resolvedOrderId =
+        options?.orderId !== undefined
+          ? options.orderId
+          : nextPage === 'order_tracking'
+          ? resolvedOrder?.id || activeTrackingOrderIdRef.current
+          : null;
+
+      const resolvedCourierId =
+        options?.courierId !== undefined
+          ? options.courierId
+          : nextPage === 'courier_portal'
+          ? selectedCourierIdRef.current
+          : null;
+
+      const nextRoute: AppRoute = {
+        page: nextPage,
+        storeId: resolvedStoreId,
+        orderId: resolvedOrderId,
+        courierId: resolvedCourierId,
+      };
+
+      const currentRoute: AppRoute = {
+        page: currentPageRef.current,
+        storeId: currentPageRef.current === 'store_detail' ? selectedStoreIdRef.current : null,
+        orderId:
+          currentPageRef.current === 'order_tracking'
+            ? activeTrackingOrderIdRef.current
+            : null,
+        courierId:
+          currentPageRef.current === 'courier_portal'
+            ? selectedCourierIdRef.current
+            : null,
+      };
+
+      applyRouteState(nextRoute, resolvedStore, resolvedOrder);
+
+      if (typeof window !== 'undefined') {
+        const targetUrl = buildRouteUrl(nextRoute);
+        const currentUrl = window.location.pathname + window.location.search;
+        const isSameRoute = routesEqual(currentRoute, nextRoute) && currentUrl === targetUrl;
+
+        try {
+          if (options?.replace || isSameRoute) {
+            window.history.replaceState(toHistoryState(nextRoute), '', targetUrl);
+          } else {
+            window.history.pushState(toHistoryState(nextRoute), '', targetUrl);
+          }
+        } catch {
+          // Ignore History API restrictions in sandboxed environments
+        }
+
+        if (options?.scrollTop !== false) {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+      }
+    },
+    [applyRouteState, selectedStore, activeTrackingOrder]
+  );
+
+  // Backwards-compatible setter so every existing setCurrentPage(...) call pushes to Browser History
+  const setCurrentPage = useCallback(
+    (nextPage: string) => {
+      navigateTo(nextPage);
+    },
+    [navigateTo]
+  );
+
+  // Sync React state whenever the user clicks Chrome Back / Forward (desktop or mobile swipe-back)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handlePopState = (event: PopStateEvent) => {
+      const nextRoute = isAppHistoryState(event.state)
+        ? {
+            page: event.state.page,
+            storeId: event.state.storeId ?? null,
+            orderId: event.state.orderId ?? null,
+            courierId: event.state.courierId ?? null,
+          }
+        : parseLocationToRoute(window.location.pathname, window.location.search);
+
+      applyRouteState(nextRoute);
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+    };
+  }, [applyRouteState]);
+
+  // Hydrate selectedStore on direct link / browser refresh / popstate to /store/:storeId
+  useEffect(() => {
+    if (currentPage !== 'store_detail' || !selectedStoreId) {
+      setStoreRouteLoading(false);
+      return;
+    }
+
+    if (selectedStore?.id === selectedStoreId) {
+      setStoreRouteLoading(false);
+      return;
+    }
+
+    const fromLoaded = stores.find((s) => s.id === selectedStoreId);
+    if (fromLoaded) {
+      setSelectedStore(fromLoaded);
+      setStoreRouteLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setStoreRouteLoading(true);
+    getStoreById(selectedStoreId)
+      .then((fetched) => {
+        if (cancelled) return;
+        setSelectedStore(fetched);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setSelectedStore(null);
+      })
+      .finally(() => {
+        if (!cancelled) setStoreRouteLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [currentPage, selectedStoreId, selectedStore?.id, stores]);
+
+  // Hydrate activeTrackingOrder on direct link / browser refresh / popstate to /track/:orderId
+  useEffect(() => {
+    if (currentPage !== 'order_tracking' || !activeTrackingOrderId) {
+      setOrderRouteLoading(false);
+      return;
+    }
+
+    if (activeTrackingOrder?.id === activeTrackingOrderId) {
+      setOrderRouteLoading(false);
+      return;
+    }
+
+    const fromOrders = customerOrders.find((o) => o.id === activeTrackingOrderId);
+    if (fromOrders) {
+      setActiveTrackingOrder(fromOrders);
+      setOrderRouteLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setOrderRouteLoading(true);
+    getOrderById(activeTrackingOrderId)
+      .then((fetched) => {
+        if (cancelled) return;
+        setActiveTrackingOrder(fetched);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setActiveTrackingOrder(null);
+      })
+      .finally(() => {
+        if (!cancelled) setOrderRouteLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [currentPage, activeTrackingOrderId, activeTrackingOrder?.id, customerOrders]);
 
   const triggerOrderStatusNotification = (
     updatedOrder: Order,
@@ -216,18 +544,23 @@ export function useAppController() {
   }, [userProfile?.uid, userProfile?.phoneNumber]);
 
   useEffect(() => {
-    const courierKey = matchedCourier?.id || (isCourier ? userProfile?.courierId || userProfile?.uid || 'courier' : null);
+    const courierKey =
+      matchedCourier?.id ||
+      (isCourier ? userProfile?.courierId || userProfile?.uid || 'courier' : null);
     if (courierKey && lastRedirectedCourierIdRef.current !== courierKey) {
       lastRedirectedCourierIdRef.current = courierKey;
-      if (matchedCourier?.id || userProfile?.courierId) {
-        setSelectedCourierId(matchedCourier?.id || userProfile?.courierId || null);
+      const targetCourierId = matchedCourier?.id || userProfile?.courierId || null;
+      if (targetCourierId) {
+        setSelectedCourierId(targetCourierId);
       }
-      setCurrentPage('courier_portal');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      // Only auto-open courier portal when landing on home/profile; don't hijack deep links or push duplicate entries
+      if (currentPageRef.current === 'home' || currentPageRef.current === 'profile') {
+        navigateTo('courier_portal', { courierId: targetCourierId });
+      }
     } else if (!courierKey) {
       lastRedirectedCourierIdRef.current = null;
     }
-  }, [matchedCourier?.id, isCourier, userProfile?.courierId, userProfile?.uid]);
+  }, [matchedCourier?.id, isCourier, userProfile?.courierId, userProfile?.uid, navigateTo]);
 
   const fetchAppCatalog = async () => {
     try {
@@ -268,45 +601,44 @@ export function useAppController() {
     };
   }, [activeTrackingOrder?.id]);
 
-  const handleSelectStore = (store: Store) => {
-    setSelectedStore(store);
-    setCurrentPage('store_detail');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+  const handleSelectStore = useCallback(
+    (store: Store) => {
+      navigateTo('store_detail', { store, storeId: store.id });
+    },
+    [navigateTo]
+  );
 
-  const handleProceedToCheckout = () => {
-    setCurrentPage('checkout');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+  const handleProceedToCheckout = useCallback(() => {
+    navigateTo('checkout');
+  }, [navigateTo]);
 
-  const handleOrderSuccess = (newOrder: Order) => {
-    prevOrderSnapshotsRef.current[newOrder.id] = {
-      status: newOrder.status,
-      paymentStatus: newOrder.paymentStatus,
-      statusNotes: newOrder.statusNotes,
-    };
-    setCustomerOrders((prev) => [newOrder, ...prev.filter((o) => o.id !== newOrder.id)]);
-    setActiveTrackingOrder(newOrder);
-    setAdminFocusedOrderId(newOrder.id);
-    setCurrentPage('order_tracking');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+  const handleOrderSuccess = useCallback(
+    (newOrder: Order) => {
+      prevOrderSnapshotsRef.current[newOrder.id] = {
+        status: newOrder.status,
+        paymentStatus: newOrder.paymentStatus,
+        statusNotes: newOrder.statusNotes,
+      };
+      setCustomerOrders((prev) => [newOrder, ...prev.filter((o) => o.id !== newOrder.id)]);
+      setAdminFocusedOrderId(newOrder.id);
+      navigateTo('order_tracking', { order: newOrder, orderId: newOrder.id });
+    },
+    [navigateTo]
+  );
 
-  const handleTrackOrderFromNotification = async (
-    order: Order,
-    notificationId?: string
-  ) => {
-    if (notificationId) {
-      setOrderNotifications((prev) =>
-        prev.map((n) => (n.id === notificationId ? { ...n, isRead: true } : n))
-      );
-      setActiveToasts((prev) => prev.filter((t) => t.id !== notificationId));
-    }
-    const latest = (await getOrderById(order.id, order)) || order;
-    setActiveTrackingOrder(latest);
-    setCurrentPage('order_tracking');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+  const handleTrackOrderFromNotification = useCallback(
+    async (order: Order, notificationId?: string) => {
+      if (notificationId) {
+        setOrderNotifications((prev) =>
+          prev.map((n) => (n.id === notificationId ? { ...n, isRead: true } : n))
+        );
+        setActiveToasts((prev) => prev.filter((t) => t.id !== notificationId));
+      }
+      const latest = (await getOrderById(order.id, order)) || order;
+      navigateTo('order_tracking', { order: latest, orderId: latest.id });
+    },
+    [navigateTo]
+  );
 
   const handleMarkAllNotificationsRead = () => {
     setOrderNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
@@ -358,10 +690,13 @@ export function useAppController() {
     catalogLoading,
     currentPage,
     setCurrentPage,
+    navigateTo,
     selectedCourierId,
     setSelectedCourierId,
     selectedStore,
+    storeRouteLoading,
     activeTrackingOrder,
+    orderRouteLoading,
     setActiveTrackingOrder,
     adminFocusedOrderId,
     setAdminFocusedOrderId,

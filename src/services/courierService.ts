@@ -30,6 +30,45 @@ export const LEGACY_DEMO_COURIER_IDS = new Set([
   'courier-4',
 ]);
 
+export const DEFAULT_COURIER_EMAIL_DOMAINS = [
+  'courier.orderak.com',
+  'couriers.orderak.com',
+  'delivery.orderak.com',
+  'captain.orderak.com',
+  'orderak-courier.com',
+] as const;
+
+export function getCourierEmailDomains(): string[] {
+  const envRaw =
+    typeof import.meta !== 'undefined' && import.meta.env?.VITE_COURIER_EMAIL_DOMAINS
+      ? String(import.meta.env.VITE_COURIER_EMAIL_DOMAINS)
+      : '';
+  const extra = envRaw
+    .split(',')
+    .map((d) => d.trim().toLowerCase().replace(/^@+/, ''))
+    .filter(Boolean);
+  return Array.from(new Set([...DEFAULT_COURIER_EMAIL_DOMAINS, ...extra]));
+}
+
+export function isCourierEmailDomain(email?: string | null): boolean {
+  if (!email || typeof email !== 'string') return false;
+  const clean = email.trim().toLowerCase();
+  const atIndex = clean.lastIndexOf('@');
+  if (atIndex <= 0 || atIndex === clean.length - 1) return false;
+  const domain = clean.slice(atIndex + 1);
+  return getCourierEmailDomains().includes(domain);
+}
+
+export function buildDeterministicCourierId(email: string): string {
+  const cleanEmail = email.toLowerCase().trim();
+  const deterministicSuffix = cleanEmail
+    .replace(/[^a-z0-9]/g, '_')
+    .replace(/_+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 60);
+  return `courier-${deterministicSuffix || 'user'}`;
+}
+
 export interface FaqousZoneLandmark {
   id: string;
   name: string;
@@ -609,13 +648,8 @@ export async function addCourierByEmail(
       longitude: 31.7981,
     };
 
-  const deterministicSuffix = cleanEmail
-    .replace(/[^a-z0-9]/g, '_')
-    .replace(/_+/g, '_')
-    .slice(0, 60);
-
   const created: DeliveryCourier = {
-    id: `courier-${deterministicSuffix}`,
+    id: buildDeterministicCourierId(cleanEmail),
     code: `CAP-${101 + latestCouriersState.length}`,
     name: defaultName,
     phone: extra?.phone?.trim() || '01000000000',
@@ -639,6 +673,68 @@ export async function addCourierByEmail(
   };
 
   return saveCourier(created);
+}
+
+/**
+ * Ensures a user signing up / logging in with a dedicated courier email domain
+ * has an active courier record in state and Firestore so they are immediately
+ * treated as a courier (never a regular customer).
+ */
+export async function ensureCourierProfileForDomainUser(
+  email?: string | null,
+  displayName?: string | null,
+  phoneNumber?: string | null
+): Promise<DeliveryCourier | null> {
+  if (!email || !isCourierEmailDomain(email)) return null;
+  const cleanEmail = email.toLowerCase().trim();
+  const existing = findCourierByEmail(cleanEmail);
+  if (existing) return existing;
+
+  const emailPrefix = cleanEmail.split('@')[0]?.replace(/[._-]+/g, ' ').trim() || 'جديد';
+  const rawName = displayName?.trim() || emailPrefix;
+  const formattedName = rawName.startsWith('كابتن') ? rawName : `كابتن ${rawName}`;
+  const defaultZone = FAQOUS_ZONES[0] || {
+    name: 'شارع الدروس - ميدان التحرير',
+    latitude: 30.7328,
+    longitude: 31.7981,
+  };
+
+  const courierId = buildDeterministicCourierId(cleanEmail);
+  const created: DeliveryCourier = stripUndefinedDeep({
+    id: courierId,
+    code: `CAP-${101 + latestCouriersState.length}`,
+    name: formattedName,
+    phone: phoneNumber?.trim() || '01000000000',
+    email: cleanEmail,
+    isLeader: false,
+    vehicleType: 'motorcycle',
+    vehicleDescription: 'موتوسيكل توصيل',
+    plateNumber: 'ش ر ق 1111',
+    status: 'available',
+    currentZone: defaultZone.name,
+    latitude: defaultZone.latitude,
+    longitude: defaultZone.longitude,
+    speedKmh: 0,
+    accuracyMeters: 10,
+    isLiveGpsActive: false,
+    completedDeliveriesCount: 0,
+    totalEarnings: 0,
+    rating: 5.0,
+    lastLocationUpdate: new Date().toISOString(),
+    createdAt: new Date().toISOString(),
+  });
+
+  deletedCourierIds.delete(created.id);
+  saveDeletedCourierIds(deletedCourierIds);
+  mergeCouriersIntoState([created]);
+
+  try {
+    await setDoc(doc(db, COLLECTION_NAME, created.id), created, { merge: true });
+  } catch (error) {
+    logFirestoreWarning(error, OperationType.CREATE, `${COLLECTION_NAME}/${created.id}`);
+  }
+
+  return findCourierByEmail(cleanEmail) || created;
 }
 
 export async function setCourierLeaderRole(

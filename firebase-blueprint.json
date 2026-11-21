@@ -10,7 +10,7 @@
         "displayName": { "type": "string", "maxLength": 128 },
         "phoneNumber": { "type": "string", "maxLength": 32 },
         "photoURL": { "type": "string", "maxLength": 500 },
-        "role": { "type": "string", "enum": ["customer", "admin", "courier"] },
+        "role": { "type": "string", "enum": ["customer", "admin", "courier", "courier_leader"] },
         "courierId": { "type": "string", "maxLength": 128 },
         "createdAt": { "type": "string" },
         "updatedAt": { "type": "string" }

@@ -44,23 +44,7 @@ const CategoriesPage = lazy(() =>
   import('../pages/CategoriesPage').then((m) => ({ default: m.CategoriesPage }))
 );
 
-const KNOWN_PAGES = new Set([
-  'home',
-  'store_detail',
-  'checkout',
-  'order_tracking',
-  'profile',
-  'favorites',
-  'orders',
-  'admin_dashboard',
-  'courier_portal',
-  'custom_order',
-  'offers',
-  'support',
-  'join_partner',
-  'about',
-  'categories',
-]);
+import { KNOWN_PAGES } from '../utils/navigation';
 
 interface AppRoutesViewProps {
   ctrl: ReturnType<typeof useAppController>;
@@ -117,41 +101,63 @@ export const AppRoutesView: React.FC<AppRoutesViewProps> = ({ ctrl }) => {
           />
         )}
 
-        {ctrl.currentPage === 'store_detail' && ctrl.selectedStore && (
-          <StoreDetailPage
-            store={ctrl.selectedStore}
-            onBack={() => ctrl.setCurrentPage('home')}
-          />
-        )}
+        {ctrl.currentPage === 'store_detail' &&
+          (ctrl.selectedStore ? (
+            <StoreDetailPage
+              store={ctrl.selectedStore}
+              onBack={() => ctrl.navigateTo('home')}
+            />
+          ) : ctrl.storeRouteLoading ? (
+            <div className="py-16 text-center space-y-3" role="status" aria-live="polite">
+              <div className="flex justify-center animate-pulse">
+                <OrderakLogo size="lg" />
+              </div>
+              <p className="text-[13px] font-bold text-ink-soft">جارٍ تحميل بيانات المتجر...</p>
+            </div>
+          ) : (
+            <NotFoundPage onBackToHome={() => ctrl.navigateTo('home')} />
+          ))}
 
         {ctrl.currentPage === 'checkout' && (
           <CheckoutPage
             onBack={() =>
               ctrl.selectedStore
-                ? ctrl.setCurrentPage('store_detail')
-                : ctrl.setCurrentPage('home')
+                ? ctrl.navigateTo('store_detail', {
+                    store: ctrl.selectedStore,
+                    storeId: ctrl.selectedStore.id,
+                  })
+                : ctrl.navigateTo('home')
             }
             onOrderSuccess={ctrl.handleOrderSuccess}
             onOpenAuth={() => ctrl.setIsAuthModalOpen(true)}
           />
         )}
 
-        {ctrl.currentPage === 'order_tracking' && ctrl.activeTrackingOrder && (
-          <OrderTrackingPage
-            initialOrder={ctrl.activeTrackingOrder}
-            onBackToHome={() => ctrl.setCurrentPage('home')}
-            onReorder={ctrl.handleReorder}
-            onSwitchToAdminForOrder={
-              ctrl.isAdmin
-                ? (ord) => {
-                    ctrl.setAdminFocusedOrderId(ord.id);
-                    ctrl.setCurrentPage('admin_dashboard');
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  }
-                : undefined
-            }
-          />
-        )}
+        {ctrl.currentPage === 'order_tracking' &&
+          (ctrl.activeTrackingOrder ? (
+            <OrderTrackingPage
+              initialOrder={ctrl.activeTrackingOrder}
+              onBackToHome={() => ctrl.navigateTo('home')}
+              onReorder={ctrl.handleReorder}
+              onSwitchToAdminForOrder={
+                ctrl.isAdmin
+                  ? (ord) => {
+                      ctrl.setAdminFocusedOrderId(ord.id);
+                      ctrl.navigateTo('admin_dashboard');
+                    }
+                  : undefined
+              }
+            />
+          ) : ctrl.orderRouteLoading ? (
+            <div className="py-16 text-center space-y-3" role="status" aria-live="polite">
+              <div className="flex justify-center animate-pulse">
+                <OrderakLogo size="lg" />
+              </div>
+              <p className="text-[13px] font-bold text-ink-soft">جارٍ تحميل بيانات الطلب...</p>
+            </div>
+          ) : (
+            <NotFoundPage onBackToHome={() => ctrl.navigateTo('home')} />
+          ))}
 
         {(ctrl.currentPage === 'profile' ||
           ctrl.currentPage === 'favorites' ||
@@ -162,14 +168,12 @@ export const AppRoutesView: React.FC<AppRoutesViewProps> = ({ ctrl }) => {
             justUpdatedOrderId={ctrl.justUpdatedOrderId}
             onSelectStore={ctrl.handleSelectStore}
             onTrackOrder={(ord) => {
-              ctrl.setActiveTrackingOrder(ord);
-              ctrl.setCurrentPage('order_tracking');
+              ctrl.navigateTo('order_tracking', { order: ord, orderId: ord.id });
             }}
             onReorder={ctrl.handleReorder}
             onOpenAuth={() => ctrl.setIsAuthModalOpen(true)}
             onOpenCourierPortal={() => {
-              ctrl.setCurrentPage('courier_portal');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
+              ctrl.navigateTo('courier_portal');
             }}
           />
         )}
@@ -181,14 +185,10 @@ export const AppRoutesView: React.FC<AppRoutesViewProps> = ({ ctrl }) => {
               onRefreshStores={ctrl.fetchAppCatalog}
               initialExpandedOrderId={ctrl.adminFocusedOrderId}
               onTrackOrderAsCustomer={(ord) => {
-                ctrl.setActiveTrackingOrder(ord);
-                ctrl.setCurrentPage('order_tracking');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
+                ctrl.navigateTo('order_tracking', { order: ord, orderId: ord.id });
               }}
               onOpenCourierPortal={(courierId) => {
-                ctrl.setSelectedCourierId(courierId);
-                ctrl.setCurrentPage('courier_portal');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
+                ctrl.navigateTo('courier_portal', { courierId });
               }}
             />
           ) : (

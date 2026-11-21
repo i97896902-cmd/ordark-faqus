@@ -29,6 +29,7 @@ import {
   OrderNotificationItem,
 } from './CustomerOrderNotificationCenter';
 import { Order } from '../types';
+import { buildRouteUrl, isPlainLeftClick } from '../utils/navigation';
 
 interface NavbarProps {
   onSearchChange?: (q: string) => void;
@@ -91,8 +92,9 @@ export const Navbar: React.FC<NavbarProps> = ({
           {/* Right / Start Side: Logo + Desktop Links */}
           <div className="flex items-center gap-3 xl:gap-5 shrink-0">
             <a
-              href="/?page=home"
+              href={buildRouteUrl({ page: 'home' })}
               onClick={(e) => {
+                if (!isPlainLeftClick(e)) return;
                 e.preventDefault();
                 onNavigate('home');
               }}
@@ -106,8 +108,9 @@ export const Navbar: React.FC<NavbarProps> = ({
             <div className="hidden lg:flex items-center gap-1.5 xl:gap-2">
               {/* 1. الرئيسية */}
               <a
-                href="/?page=home"
+                href={buildRouteUrl({ page: 'home' })}
                 onClick={(e) => {
+                  if (!isPlainLeftClick(e)) return;
                   e.preventDefault();
                   onNavigate('home');
                 }}
@@ -143,8 +146,9 @@ export const Navbar: React.FC<NavbarProps> = ({
 
               {/* 3. العروض */}
               <a
-                href="/?page=offers"
+                href={buildRouteUrl({ page: 'offers' })}
                 onClick={(e) => {
+                  if (!isPlainLeftClick(e)) return;
                   e.preventDefault();
                   onNavigate('offers');
                 }}
@@ -161,8 +165,9 @@ export const Navbar: React.FC<NavbarProps> = ({
 
               {/* 4. من نحن */}
               <a
-                href="/?page=about"
+                href={buildRouteUrl({ page: 'about' })}
                 onClick={(e) => {
+                  if (!isPlainLeftClick(e)) return;
                   e.preventDefault();
                   onNavigate('about');
                 }}

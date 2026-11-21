@@ -21,6 +21,7 @@ import {
 import { Store, Offer } from '../types';
 import { HeroBanners } from '../components/HeroBanners';
 import { StoreCard } from '../components/StoreCard';
+import { buildRouteUrl, isPlainLeftClick } from '../utils/navigation';
 import {
   HOME_CATEGORY_TILES,
   HomeCategoryTile,
@@ -442,8 +443,9 @@ export const HomePage: React.FC<HomePageProps> = ({
               </p>
               <div className="pt-1.5">
                 <a
-                  href={`/?page=${FAST_DELIVERY_CARD_CONFIG.targetPage}`}
+                  href={buildRouteUrl({ page: FAST_DELIVERY_CARD_CONFIG.targetPage })}
                   onClick={(e) => {
+                    if (!isPlainLeftClick(e)) return;
                     e.preventDefault();
                     onNavigate(FAST_DELIVERY_CARD_CONFIG.targetPage);
                   }}

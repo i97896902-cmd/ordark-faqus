@@ -32,12 +32,19 @@ service cloud.firestore {
       );
     }
 
+    function isCourierEmailDomain() {
+      return isSignedIn() &&
+        request.auth.token.email is string &&
+        request.auth.token.email.lower().matches('^[^@\\s]+@(courier\\.orderak\\.com|couriers\\.orderak\\.com|delivery\\.orderak\\.com|captain\\.orderak\\.com|orderak-courier\\.com)$');
+    }
+
     function isCourier() {
       return isSignedIn() && (
         request.auth.token.role == 'courier' ||
         request.auth.token.role == 'courier_leader' ||
         request.auth.token.courierLeader == true ||
         request.auth.token.courierId != null ||
+        isCourierEmailDomain() ||
         (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
           get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['courier', 'courier_leader'])
       );
@@ -178,6 +185,18 @@ service cloud.firestore {
         );
     }
 
+    // Helper: verifies that a user signing up with a dedicated courier email domain
+    // may claim role 'courier' (never 'admin' or 'courier_leader') on /users/{uid}
+    function isClaimingDomainCourierRole(data) {
+      return isCourierEmailDomain()
+        && ('role' in data)
+        && data.role == 'courier'
+        && (
+          !('courierId' in data) ||
+          (data.courierId is string && data.courierId.size() >= 3 && data.courierId.size() <= 120)
+        );
+    }
+
     // ===============================================================
     // Users Collection: Owner read/update only; role, walletBalance, courierId protected
     // ===============================================================
@@ -194,6 +213,7 @@ service cloud.firestore {
             ((!('role' in request.resource.data) || request.resource.data.role == 'customer')
               && !('courierId' in request.resource.data))
             || isClaimingOwnCourierDoc(request.resource.data)
+            || isClaimingDomainCourierRole(request.resource.data)
           )
         )
       ) && isValidUserFields(request.resource.data);
@@ -208,7 +228,7 @@ service cloud.firestore {
               'strikes'
             ])
             || (
-              isClaimingOwnCourierDoc(request.resource.data)
+              (isClaimingOwnCourierDoc(request.resource.data) || isClaimingDomainCourierRole(request.resource.data))
               && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
                 'walletBalance',
                 'strikes'
@@ -355,7 +375,15 @@ service cloud.firestore {
           resource.data.email == request.auth.token.email.lower()
         ))
       ) && hasBoundedQueryLimit();
-      allow create: if isAdmin() && isValidCourierLocationFields(request.resource.data);
+      allow create: if isValidCourierLocationFields(request.resource.data) && (
+        isAdmin() || (
+          isCourierEmailDomain()
+          && ('email' in request.resource.data)
+          && request.resource.data.email is string
+          && request.resource.data.email.lower() == request.auth.token.email.lower()
+          && (!('isLeader' in request.resource.data) || request.resource.data.isLeader == false)
+        )
+      );
       allow delete: if isAdmin();
       allow update: if isValidCourierLocationFields(request.resource.data) && (
         isAdmin() || (

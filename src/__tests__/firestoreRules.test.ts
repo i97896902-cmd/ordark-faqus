@@ -205,12 +205,19 @@ function createRulesBackedEnv(rulesText: string): UnifiedTestEnv {
         token.email === 'admin@orderak.com');
     const isCourierLeader =
       isSignedIn && (token.role === 'courier_leader' || (token as Record<string, unknown>).courierLeader === true);
+    const isCourierEmailDomain =
+      isSignedIn &&
+      typeof token.email === 'string' &&
+      /^[^@\s]+@(courier\.orderak\.com|couriers\.orderak\.com|delivery\.orderak\.com|captain\.orderak\.com|orderak-courier\.com)$/i.test(
+        token.email
+      );
     const isCourier =
       isSignedIn &&
       (token.role === 'courier' ||
         token.role === 'courier_leader' ||
         (token as Record<string, unknown>).courierLeader === true ||
-        (token.courierId !== undefined && token.courierId !== null));
+        (token.courierId !== undefined && token.courierId !== null) ||
+        isCourierEmailDomain);
     const isAssignedCourier = (orderData: Record<string, unknown>) =>
       isCourier && (orderData.courierId === uid || orderData.courierId === token.courierId);
 
@@ -244,6 +251,21 @@ function createRulesBackedEnv(rulesText: string): UnifiedTestEnv {
       );
     };
 
+    const isClaimingDomainCourierRole = (data: Record<string, unknown>): boolean => {
+      if (!isCourierEmailDomain) return false;
+      if (data.role !== 'courier') return false;
+      if ('courierId' in data) {
+        if (
+          typeof data.courierId !== 'string' ||
+          data.courierId.length < 1 ||
+          data.courierId.length > 120
+        ) {
+          return false;
+        }
+      }
+      return true;
+    };
+
     switch (collection) {
       case 'users': {
         if (op === 'read') return isOwner(docId) || isAdmin;
@@ -255,7 +277,8 @@ function createRulesBackedEnv(rulesText: string): UnifiedTestEnv {
             !('strikes' in newData) &&
             isValidUserFields(newData) &&
             (((!('role' in newData) || newData.role === 'customer') && !('courierId' in newData)) ||
-              isClaimingOwnCourierDoc(newData))
+              isClaimingOwnCourierDoc(newData) ||
+              isClaimingDomainCourierRole(newData))
           );
         }
         if (op === 'update') {
@@ -266,7 +289,7 @@ function createRulesBackedEnv(rulesText: string): UnifiedTestEnv {
           return (
             !diff.some((k) => ['role', 'walletBalance', 'courierId', 'strikes'].includes(k)) ||
             (!diff.some((k) => ['walletBalance', 'strikes'].includes(k)) &&
-              isClaimingOwnCourierDoc(newData))
+              (isClaimingOwnCourierDoc(newData) || isClaimingDomainCourierRole(newData)))
           );
         }
         if (op === 'delete') return isAdmin;
@@ -372,7 +395,17 @@ function createRulesBackedEnv(rulesText: string): UnifiedTestEnv {
             isOwnCourierEmail
           );
         }
-        if (op === 'create') return isAdmin && isValidCourierLocationFields(newData);
+        if (op === 'create') {
+          return (
+            (isAdmin && isValidCourierLocationFields(newData)) ||
+            (isCourierEmailDomain &&
+              isValidCourierLocationFields(newData) &&
+              typeof newData.email === 'string' &&
+              typeof token.email === 'string' &&
+              newData.email === token.email.toLowerCase() &&
+              (!('isLeader' in newData) || newData.isLeader === false))
+          );
+        }
         if (op === 'delete') return isAdmin;
         if (op === 'update') {
           if (!isValidCourierLocationFields(newData)) return false;
@@ -1075,6 +1108,85 @@ describe('Firestore Security Rules (@firebase/rules-unit-testing)', () => {
         email: 'other@gmail.com',
         role: 'courier',
         courierId: 'courier-captain1',
+        walletBalance: 0,
+      })
+    );
+  });
+
+  it('13. allows users with dedicated courier email domains to claim role="courier" and create own courier profile, while blocking role escalation to admin/courier_leader', async () => {
+    const domainCourierDb = testEnv
+      .authenticatedContext('uid-domain-courier', { email: 'ali.hassan@courier.orderak.com' })
+      .firestore();
+
+    // Allowed: domain courier creates their own courier doc with matching lowercase email & non-leader
+    await assertSucceeds(
+      domainCourierDb.setDoc(domainCourierDb.doc('couriers', 'courier-domain-ali-hassan'), {
+        id: 'courier-domain-ali-hassan',
+        name: 'كابتن علي حسن',
+        email: 'ali.hassan@courier.orderak.com',
+        isLeader: false,
+        status: 'available',
+        latitude: 30.7289,
+        longitude: 31.7975,
+      })
+    );
+
+    // Allowed: domain courier creates /users/{uid} with role='courier'
+    await assertSucceeds(
+      domainCourierDb.setDoc(domainCourierDb.doc('users', 'uid-domain-courier'), {
+        uid: 'uid-domain-courier',
+        displayName: 'كابتن علي حسن',
+        email: 'ali.hassan@courier.orderak.com',
+        role: 'courier',
+        courierId: 'courier-domain-ali-hassan',
+        walletBalance: 0,
+      })
+    );
+
+    // Blocked: domain courier cannot self-promote to admin or courier_leader
+    await assertFails(
+      domainCourierDb.updateDoc(domainCourierDb.doc('users', 'uid-domain-courier'), {
+        role: 'admin',
+      })
+    );
+    await assertFails(
+      domainCourierDb.updateDoc(domainCourierDb.doc('users', 'uid-domain-courier'), {
+        role: 'courier_leader',
+      })
+    );
+
+    // Blocked: domain courier cannot create a courier doc with isLeader: true or another person's email
+    await assertFails(
+      domainCourierDb.setDoc(domainCourierDb.doc('couriers', 'courier-hijack'), {
+        id: 'courier-hijack',
+        name: 'Fake Leader',
+        email: 'ali.hassan@courier.orderak.com',
+        isLeader: true,
+        latitude: 30.7289,
+        longitude: 31.7975,
+      })
+    );
+    await assertFails(
+      domainCourierDb.setDoc(domainCourierDb.doc('couriers', 'courier-other'), {
+        id: 'courier-other',
+        name: 'Other',
+        email: 'someoneelse@courier.orderak.com',
+        isLeader: false,
+        latitude: 30.7289,
+        longitude: 31.7975,
+      })
+    );
+
+    // Blocked: regular gmail user still cannot claim role='courier' without a pre-registered courier doc
+    const regularUserDb = testEnv
+      .authenticatedContext('uid-regular', { email: 'customer@gmail.com' })
+      .firestore();
+    await assertFails(
+      regularUserDb.setDoc(regularUserDb.doc('users', 'uid-regular'), {
+        uid: 'uid-regular',
+        displayName: 'عميل عادي',
+        email: 'customer@gmail.com',
+        role: 'courier',
         walletBalance: 0,
       })
     );

@@ -2,6 +2,7 @@ import React from 'react';
 import { Heart, Star, Bike } from 'lucide-react';
 import { Store } from '../types';
 import { useAuth } from '../context/AuthContext';
+import { buildRouteUrl, isPlainLeftClick } from '../utils/navigation';
 
 interface StoreCardProps {
   store: Store;
@@ -56,8 +57,9 @@ export const StoreCard: React.FC<StoreCardProps> = ({ store, onClick }) => {
     <article className="relative group bg-paper rounded-[16px] border border-sand overflow-hidden hover-card-lift transition-all duration-150">
       {/* Entire Card is a Real <a> Link */}
       <a
-        href={`/?page=store_detail&storeId=${encodeURIComponent(store.id)}`}
+        href={buildRouteUrl({ page: 'store_detail', storeId: store.id })}
         onClick={(e) => {
+          if (!isPlainLeftClick(e)) return;
           e.preventDefault();
           onClick(store);
         }}
