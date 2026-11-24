@@ -52,6 +52,54 @@ export const ORDER_LIMITS = {
   FIRESTORE_LIST_LIMIT: 50,
 } as const;
 
+export const COMPLAINTS_CONTACT = {
+  name: 'م. نجيب خليل',
+  fullName: 'المهندس نجيب خليل',
+  role: 'مسؤول الشكاوى وخدمة العملاء',
+  phone: '01041267062',
+  whatsappUrl: 'https://wa.me/201041267062',
+  telHref: 'tel:01041267062',
+} as const;
+
+export const FAQOUS_DELIVERY_PROMO = {
+  id: 'faqous-10egp-one-day',
+  feeEgp: 10,
+  // 1-day promo starting 2026-11-24 and active through 2026-11-25 23:59:59 Cairo time (UTC+2)
+  startsAtIso: '2026-11-24T00:00:00.000+02:00',
+  expiresAtIso: '2026-11-25T23:59:59.999+02:00',
+  durationLabel: 'لمدة يوم واحد من النهارده',
+  title: 'التوصيل 10 جنيه لأي مكان داخل فاقوس!',
+  subtitle:
+    'عرض خاص لمدة يوم واحد من النهارده — سعر توصيل موحد 10 ج.م لأي مكان داخل فاقوس يُطبّق تلقائياً بدون أكواد.',
+} as const;
+
+export function isFaqousDeliveryPromoActive(nowMs = Date.now()): boolean {
+  const expiresMs = new Date(FAQOUS_DELIVERY_PROMO.expiresAtIso).getTime();
+  return Number.isFinite(expiresMs) && nowMs <= expiresMs;
+}
+
+export function getEffectiveDeliveryFee(
+  storeFee: number | undefined,
+  adminGlobalFee?: number | null,
+  nowMs = Date.now()
+): number {
+  if (
+    adminGlobalFee !== undefined &&
+    adminGlobalFee !== null &&
+    Number.isFinite(Number(adminGlobalFee)) &&
+    Number(adminGlobalFee) >= 0
+  ) {
+    return Number(adminGlobalFee);
+  }
+  if (isFaqousDeliveryPromoActive(nowMs)) {
+    return FAQOUS_DELIVERY_PROMO.feeEgp;
+  }
+  const parsedStore = Number(storeFee);
+  return Number.isFinite(parsedStore) && parsedStore >= 0
+    ? parsedStore
+    : ORDER_LIMITS.DEFAULT_DELIVERY_FEE_EGP;
+}
+
 export const OPEN_ORDER_STATUSES: ReadonlyArray<OrderStatus> = [
   'new',
   'under_review',

@@ -10,8 +10,14 @@ import {
   CheckCircle2,
   AlertTriangle,
   X,
+  Phone,
 } from 'lucide-react';
 import { PlatformSettings } from '../../types';
+import {
+  COMPLAINTS_CONTACT,
+  FAQOUS_DELIVERY_PROMO,
+  isFaqousDeliveryPromoActive,
+} from '../../../shared';
 import {
   DatabaseStats,
   savePlatformSettings,
@@ -368,6 +374,12 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           </p>
         </div>
 
+        {isFaqousDeliveryPromoActive() && (
+          <div className="p-3.5 rounded-[10px] bg-brand-light border border-brand/30 text-[13px] text-brand font-bold">
+            العرض النشط حالياً: التوصيل {FAQOUS_DELIVERY_PROMO.feeEgp} جنيه لأي مكان داخل فاقوس ({FAQOUS_DELIVERY_PROMO.durationLabel}) — يُطبّق تلقائياً عند ترك السعر الموحد فارغاً.
+          </div>
+        )}
+
         <form onSubmit={handleSaveDeliveryFee} className="flex flex-col sm:flex-row sm:items-end gap-3">
           <div className="w-full sm:max-w-xs">
             <label className="block text-[13px] font-bold text-ink-secondary mb-1">
@@ -393,6 +405,33 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             {isSavingDeliveryFee ? 'جاري الحفظ...' : 'حفظ سعر التوصيل'}
           </button>
         </form>
+      </section>
+
+      <section className="bg-white rounded-[14px] border border-sand p-5 space-y-3">
+        <div className="pb-3 border-b border-sand">
+          <h2 className="text-[17px] font-bold text-ink flex items-center gap-2">
+            <Phone className="w-5 h-5 text-brand" />
+            رقم الشكاوى وخدمة العملاء
+          </h2>
+          <p className="text-[13px] text-ink-muted mt-1">
+            بيانات مسؤول الشكاوى الظاهرة للعملاء في مركز المساعدة، التذييل، وصفحة تتبع الطلب
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-[10px] bg-paper border border-sand">
+          <div>
+            <div className="text-[15px] font-bold text-ink">
+              {initialSettings.complaintsContactName || COMPLAINTS_CONTACT.fullName}
+            </div>
+            <div className="text-[13px] text-ink-muted">{COMPLAINTS_CONTACT.role}</div>
+          </div>
+          <a
+            href={COMPLAINTS_CONTACT.telHref}
+            dir="ltr"
+            className="font-mono text-[15px] font-bold text-brand hover:underline"
+          >
+            {initialSettings.complaintsPhone || COMPLAINTS_CONTACT.phone}
+          </a>
+        </div>
       </section>
 
       {/* 2. Operator Activity Log */}

@@ -8,6 +8,7 @@ import {
   Bike,
   ArrowRight,
 } from 'lucide-react';
+import { COMPLAINTS_CONTACT } from '../../shared';
 
 interface AboutPageProps {
   onBackToHome: () => void;
@@ -104,10 +105,16 @@ export const AboutPage: React.FC<AboutPageProps> = ({
             <div className="w-11 h-11 rounded-full bg-paper border border-brand flex items-center justify-center text-brand">
               <Headphones className="w-5 h-5" />
             </div>
-            <h3 className="text-[16px] font-bold text-ink">دعم فني متواصل</h3>
+            <h3 className="text-[16px] font-bold text-ink">دعم فني والشكاوى</h3>
             <p className="text-[14px] text-ink-soft">
-              فريق تشغيل محلي في فاقوس يتابع طلبك لحظة بلحظة ويتواصل معك فوراً عند
-              الحاجة.
+              فريق تشغيل محلي في فاقوس يتابع طلبك لحظة بلحظة. للشكاوى ({COMPLAINTS_CONTACT.name}):{' '}
+              <a
+                href={COMPLAINTS_CONTACT.telHref}
+                dir="ltr"
+                className="font-mono font-bold text-brand hover:underline"
+              >
+                {COMPLAINTS_CONTACT.phone}
+              </a>
             </p>
           </div>
         </div>

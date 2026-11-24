@@ -3,6 +3,7 @@ import { Heart, Star, Bike } from 'lucide-react';
 import { Store } from '../types';
 import { useAuth } from '../context/AuthContext';
 import { buildRouteUrl, isPlainLeftClick } from '../utils/navigation';
+import { FAQOUS_DELIVERY_PROMO, isFaqousDeliveryPromoActive } from '../../shared';
 
 interface StoreCardProps {
   store: Store;
@@ -132,9 +133,22 @@ export const StoreCard: React.FC<StoreCardProps> = ({ store, onClick }) => {
               |
             </span>
             <span>
-              {store.deliveryFee === 0
-                ? 'توصيل مجاني'
-                : `${store.deliveryFee} ج.م`}
+              {isFaqousDeliveryPromoActive() ? (
+                <span className="inline-flex items-center gap-1">
+                  {store.deliveryFee > FAQOUS_DELIVERY_PROMO.feeEgp && (
+                    <span className="line-through text-ink-muted text-[12px]">
+                      {store.deliveryFee} ج.م
+                    </span>
+                  )}
+                  <span className="text-brand font-bold">
+                    {FAQOUS_DELIVERY_PROMO.feeEgp} ج.م
+                  </span>
+                </span>
+              ) : store.deliveryFee === 0 ? (
+                'توصيل مجاني'
+              ) : (
+                `${store.deliveryFee} ج.م`
+              )}
             </span>
           </div>
         </div>

@@ -295,6 +295,8 @@ export interface PlatformSettings {
   wePayNumber?: string;
   walletRecipientName?: string;
   walletInstructions?: string;
+  complaintsContactName?: string;
+  complaintsPhone?: string;
   deliveryBaseFee?: number | null;
   platformOpen?: boolean;
   heroSlides?: HeroSlideConfig[];

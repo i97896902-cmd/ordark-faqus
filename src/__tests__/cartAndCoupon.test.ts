@@ -4,6 +4,14 @@ import { validateCoupon } from '../services/offerService';
 import { calculateCashback } from '../services/walletService';
 import createOrderHandler, { calculateOrderTotals } from '../../api/create-order';
 import { Offer } from '../types';
+import {
+  COMPLAINTS_CONTACT,
+  FAQOUS_DELIVERY_PROMO,
+  isFaqousDeliveryPromoActive,
+} from '../../shared';
+
+const DURING_PROMO_NOW_MS = Date.parse('2026-11-24T18:00:00.000+02:00');
+const POST_PROMO_NOW_MS = Date.parse('2026-12-01T00:00:00.000Z');
 
 vi.mock('../../api/_admin', async () => {
   const actual = await vi.importActual<typeof import('../../api/_admin')>('../../api/_admin');
@@ -128,6 +136,7 @@ describe('Server Pricing Engine: calculateOrderTotals & Cash-Only Enforcement', 
       store: { id: 'store-1', name: 'قصر المشويات', deliveryFee: 0 },
       items: [{ productId: 'prod-1', quantity: 2 }], // subtotal = 240
       products: sampleProducts,
+      nowMs: POST_PROMO_NOW_MS,
       coupon: {
         code: 'FAQOUS25',
         discountType: 'percentage',
@@ -152,6 +161,7 @@ describe('Server Pricing Engine: calculateOrderTotals & Cash-Only Enforcement', 
         { productId: 'prod-2', quantity: 1 },
       ], // subtotal = 220
       products: sampleProducts,
+      nowMs: POST_PROMO_NOW_MS,
       coupon: {
         code: 'FIRST50',
         discountType: 'fixed',
@@ -172,6 +182,7 @@ describe('Server Pricing Engine: calculateOrderTotals & Cash-Only Enforcement', 
       store: { id: 'store-1', name: 'قصر المشويات', deliveryFee: 25 },
       items: [{ productId: 'prod-1', quantity: 2 }], // subtotal = 240
       products: sampleProducts,
+      nowMs: POST_PROMO_NOW_MS,
       coupon: {
         code: 'FREE_DELIVERY',
         discountType: 'free_delivery',
@@ -194,6 +205,7 @@ describe('Server Pricing Engine: calculateOrderTotals & Cash-Only Enforcement', 
       deliveryBaseFee: 12,
       items: [{ productId: 'prod-1', quantity: 1 }],
       products: sampleProducts,
+      nowMs: POST_PROMO_NOW_MS,
       coupon: {
         code: 'FREE_DELIVERY',
         discountType: 'free_delivery',
@@ -209,11 +221,12 @@ describe('Server Pricing Engine: calculateOrderTotals & Cash-Only Enforcement', 
     expect(res.total).toBe(120);
   });
 
-  it('defaults deliveryFee to 15 when store deliveryFee is missing, NaN, or negative', () => {
+  it('defaults deliveryFee to 15 when store deliveryFee is missing, NaN, or negative after 1-day promo expires', () => {
     const resMissing = calculateOrderTotals({
       store: { id: 'store-1', name: 'متجر بدون رسوم محددة', deliveryFee: undefined },
       items: [{ productId: 'prod-2', quantity: 1 }],
       products: sampleProducts,
+      nowMs: POST_PROMO_NOW_MS,
     });
     expect(resMissing.deliveryFee).toBe(15);
     expect(resMissing.total).toBe(115);
@@ -222,18 +235,41 @@ describe('Server Pricing Engine: calculateOrderTotals & Cash-Only Enforcement', 
       store: { id: 'store-1', name: 'متجر برسوم سالبة', deliveryFee: -10 },
       items: [{ productId: 'prod-2', quantity: 1 }],
       products: sampleProducts,
+      nowMs: POST_PROMO_NOW_MS,
     });
     expect(resNegative.deliveryFee).toBe(15);
     expect(resNegative.total).toBe(115);
   });
 
-  it('grants free delivery automatically on the first order in general for a new user only once', () => {
+  it('applies flat 10 EGP delivery promo across Faqous for 1 day and expires automatically afterward', () => {
+    expect(isFaqousDeliveryPromoActive(DURING_PROMO_NOW_MS)).toBe(true);
+    expect(isFaqousDeliveryPromoActive(POST_PROMO_NOW_MS)).toBe(false);
+    expect(FAQOUS_DELIVERY_PROMO.feeEgp).toBe(10);
+
+    const promoOrder = calculateOrderTotals({
+      store: { id: 'store-1', name: 'قصر المشويات', deliveryFee: 15 },
+      items: [{ productId: 'prod-2', quantity: 1 }], // 100 EGP
+      products: sampleProducts,
+      isFirstOrderEligible: true,
+      nowMs: DURING_PROMO_NOW_MS,
+    });
+    expect(promoOrder.deliveryFee).toBe(10);
+    expect(promoOrder.total).toBe(110);
+    expect(promoOrder.firstOrderFreeDeliveryApplied).toBe(false);
+
+    // Complaints contact belongs to Engineer Naguib Khalil
+    expect(COMPLAINTS_CONTACT.phone).toBe('01041267062');
+    expect(COMPLAINTS_CONTACT.fullName).toContain('نجيب خليل');
+  });
+
+  it('grants free delivery automatically on the first order in general for a new user only once (outside 1-day promo)', () => {
     // 1. New user with subtotal = 240 EGP -> deliveryFee is 0
     const firstOrderLarge = calculateOrderTotals({
       store: { id: 'store-1', name: 'قصر المشويات', deliveryFee: 15 },
       items: [{ productId: 'prod-1', quantity: 2 }], // 120 * 2 = 240 EGP
       products: sampleProducts,
       isFirstOrderEligible: true,
+      nowMs: POST_PROMO_NOW_MS,
     });
     expect(firstOrderLarge.subtotal).toBe(240);
     expect(firstOrderLarge.baseDeliveryFee).toBe(15);
@@ -247,6 +283,7 @@ describe('Server Pricing Engine: calculateOrderTotals & Cash-Only Enforcement', 
       items: [{ productId: 'prod-2', quantity: 1 }], // 100 EGP
       products: sampleProducts,
       isFirstOrderEligible: true,
+      nowMs: POST_PROMO_NOW_MS,
     });
     expect(firstOrderGeneral.subtotal).toBe(100);
     expect(firstOrderGeneral.deliveryFee).toBe(0);
@@ -259,6 +296,7 @@ describe('Server Pricing Engine: calculateOrderTotals & Cash-Only Enforcement', 
       items: [{ productId: 'prod-1', quantity: 2 }], // 240 EGP
       products: sampleProducts,
       isFirstOrderEligible: false,
+      nowMs: POST_PROMO_NOW_MS,
     });
     expect(secondOrder.deliveryFee).toBe(15);
     expect(secondOrder.firstOrderFreeDeliveryApplied).toBe(false);

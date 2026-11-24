@@ -14,6 +14,7 @@ import { OfflineIndicator } from './components/OfflineIndicator';
 import { GlobalOrderToastContainer } from './components/CustomerOrderNotificationCenter';
 import { AppRoutesView } from './components/AppRoutesView';
 import { useAppController } from './hooks/useAppController';
+import { COMPLAINTS_CONTACT } from '../shared';
 
 const MainApp: React.FC = () => {
   const ctrl = useAppController();
@@ -95,6 +96,27 @@ const MainApp: React.FC = () => {
           <span className="text-brand font-bold text-[13px]">
             منصة التوصيل المتكاملة في فاقوس - محافظة الشرقية 🇪🇬
           </span>
+        </div>
+        <div className="flex flex-wrap items-center justify-center gap-2 text-[13px] text-ink">
+          <span className="font-bold">
+            رقم الشكاوى ({COMPLAINTS_CONTACT.fullName}):
+          </span>
+          <a
+            href={COMPLAINTS_CONTACT.telHref}
+            dir="ltr"
+            className="font-mono font-bold text-brand hover:underline"
+          >
+            {COMPLAINTS_CONTACT.phone}
+          </a>
+          <span className="text-sand">•</span>
+          <a
+            href={COMPLAINTS_CONTACT.whatsappUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="font-bold text-brand hover:underline"
+          >
+            واتساب الشكاوى
+          </a>
         </div>
         <div className="text-[13px] text-ink-muted font-medium pt-1">
           جميع الحقوق محفوظة © {new Date().getFullYear()} أوردرك فاقوس - Orderak Faqous

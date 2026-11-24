@@ -13,6 +13,10 @@ import {
   hasUserUsedFirstOrderFreeDelivery,
   subscribeCustomerOrders,
 } from '../services/orderService';
+import {
+  FAQOUS_DELIVERY_PROMO,
+  isFaqousDeliveryPromoActive,
+} from '../../shared';
 
 export interface AddToCartPayload {
   product: Product;
@@ -53,6 +57,7 @@ interface CartContextType {
   subtotal: number;
   baseDeliveryFee: number;
   deliveryFee: number;
+  isTenEgpDeliveryPromoActive: boolean;
   isEligibleForFirstOrderFreeDelivery: boolean;
   isFirstOrderFreeDeliveryApplied: boolean;
   amountNeededForFreeDelivery: number;
@@ -118,6 +123,16 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   );
   const [customerOrders, setCustomerOrders] = useState<Order[]>([]);
   const [firstOrderCheckTick, setFirstOrderCheckTick] = useState(0);
+  const [isPromoWindowActive, setIsPromoWindowActive] = useState<boolean>(() =>
+    isFaqousDeliveryPromoActive()
+  );
+
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      setIsPromoWindowActive(isFaqousDeliveryPromoActive());
+    }, 30000);
+    return () => window.clearInterval(interval);
+  }, []);
 
   useEffect(() => {
     const unsubAuth = onAuthStateChanged(auth, (user) => {
@@ -342,6 +357,9 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return maxBaseFee + extraStoresCount * 10;
   }, [storesInCart, deliveryBaseFee]);
 
+  const isTenEgpDeliveryPromoActive =
+    isPromoWindowActive && deliveryBaseFee === undefined;
+
   const isEligibleForFirstOrderFreeDelivery = useMemo(() => {
     // Re-evaluate whenever auth, customerOrders, or firstOrderCheckTick changes
     void firstOrderCheckTick;
@@ -349,16 +367,25 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [currentUid, currentPhone, customerOrders, firstOrderCheckTick]);
 
   const isFirstOrderFreeDeliveryApplied =
+    !isTenEgpDeliveryPromoActive &&
     items.length > 0 &&
     isEligibleForFirstOrderFreeDelivery &&
     subtotal > 0 &&
     subtotal >= FIRST_ORDER_FREE_DELIVERY_THRESHOLD;
 
-  const amountNeededForFreeDelivery = isEligibleForFirstOrderFreeDelivery
-    ? Math.max(0, FIRST_ORDER_FREE_DELIVERY_THRESHOLD - subtotal)
-    : 0;
+  const amountNeededForFreeDelivery =
+    !isTenEgpDeliveryPromoActive && isEligibleForFirstOrderFreeDelivery
+      ? Math.max(0, FIRST_ORDER_FREE_DELIVERY_THRESHOLD - subtotal)
+      : 0;
 
-  const deliveryFee = isFirstOrderFreeDeliveryApplied ? 0 : baseDeliveryFee;
+  const deliveryFee =
+    items.length === 0
+      ? 0
+      : isTenEgpDeliveryPromoActive
+      ? FAQOUS_DELIVERY_PROMO.feeEgp
+      : isFirstOrderFreeDeliveryApplied
+      ? 0
+      : baseDeliveryFee;
 
   const discountAmount = 0;
   const total = Math.max(0, subtotal + deliveryFee);
@@ -382,6 +409,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         subtotal,
         baseDeliveryFee,
         deliveryFee,
+        isTenEgpDeliveryPromoActive,
         isEligibleForFirstOrderFreeDelivery,
         isFirstOrderFreeDeliveryApplied,
         amountNeededForFreeDelivery,

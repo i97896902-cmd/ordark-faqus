@@ -19,10 +19,12 @@ import { createOrderBodySchema, validatePostRequestAndBody } from './_schemas';
 import { SERVER_MESSAGES } from './_messages';
 import {
   COLLECTIONS,
+  FAQOUS_DELIVERY_PROMO,
   IDEMPOTENCY_KEY_REGEX,
   OPEN_ORDER_STATUSES,
   ORDER_LIMITS,
   OrderStatus,
+  isFaqousDeliveryPromoActive,
   sanitizeUserText,
 } from '../shared';
 import {
@@ -244,7 +246,12 @@ export function calculateOrderTotals(params: {
     params.deliveryBaseFee !== null &&
     Number.isFinite(globalFee) &&
     globalFee >= 0;
-  const fee = hasGlobalFee ? globalFee : Number(store.deliveryFee);
+  const promoActive = !hasGlobalFee && isFaqousDeliveryPromoActive(nowMs);
+  const fee = hasGlobalFee
+    ? globalFee
+    : promoActive
+    ? FAQOUS_DELIVERY_PROMO.feeEgp
+    : Number(store.deliveryFee);
   const baseDeliveryFee =
     Number.isFinite(fee) && fee >= 0 ? fee : ORDER_LIMITS.DEFAULT_DELIVERY_FEE_EGP;
   let deliveryFee = baseDeliveryFee;
@@ -284,6 +291,7 @@ export function calculateOrderTotals(params: {
 
   let firstOrderFreeDeliveryApplied = false;
   if (
+    !promoActive &&
     !coupon &&
     isFirstOrderEligible &&
     subtotal > 0 &&

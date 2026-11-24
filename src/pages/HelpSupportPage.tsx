@@ -11,6 +11,7 @@ import {
   ShieldCheck,
   Headphones,
 } from 'lucide-react';
+import { COMPLAINTS_CONTACT } from '../../shared';
 
 interface FAQItem {
   q: string;
@@ -42,7 +43,7 @@ const FAQS: FAQItem[] = [
   {
     category: 'الشكاوى والضمان',
     q: 'ماذا أفعل إذا كان الطلب ينقصه صنف أو غير مطابق؟',
-    a: 'خدمة عملاء أوردرك معك دائماً! يمكنك إرسال شكوى فورية من هذه الصفحة أو عبر الواتساب وسنقوم فوراً بالتواصل مع المتجر وإرسال الصنف الناقص مجاناً أو تعويضك.',
+    a: `خدمة عملاء أوردرك معك دائماً! يمكنك إرسال شكوى فورية من هذه الصفحة أو التواصل مباشرة مع ${COMPLAINTS_CONTACT.fullName} (${COMPLAINTS_CONTACT.role}) على رقم الشكاوى ${COMPLAINTS_CONTACT.phone} (اتصال أو واتساب) وسنقوم فوراً بالتواصل مع المتجر وإرسال الصنف الناقص أو تعويضك.`,
   },
 ];
 
@@ -87,11 +88,13 @@ export const HelpSupportPage: React.FC = () => {
 
       const lower = userText.toLowerCase();
       if (lower.includes('تأخر') || lower.includes('تاخر') || lower.includes('فين الطلب') || lower.includes('أوردر')) {
-        reply = 'نعتذر بشدة عن أي تأخير! يمكنك متابعة موقع المندوب لحظياً من صفحة «سجل طلباتي وتتبعها»، كما يمكنك الاتصال بكابتن التوصيل مباشرة بزر الهاتف في صفحة التتبع.';
+        reply = `نعتذر بشدة عن أي تأخير! يمكنك متابعة موقع المندوب لحظياً من صفحة «سجل طلباتي وتتبعها»، أو التواصل فوراً مع مسؤول الشكاوى ${COMPLAINTS_CONTACT.fullName} على الرقم ${COMPLAINTS_CONTACT.phone}.`;
+      } else if (lower.includes('شكو') || lower.includes('مشكلة') || lower.includes('رقم') || lower.includes('تواصل') || lower.includes('نجيب')) {
+        reply = `رقم الشكاوى المباشر تابع لـ ${COMPLAINTS_CONTACT.fullName}: ${COMPLAINTS_CONTACT.phone} (متاح اتصال مباشر أو واتساب).`;
       } else if (lower.includes('كاش') || lower.includes('فودافون') || lower.includes('انستاباي') || lower.includes('دفع')) {
         reply = 'طريقة الدفع المتاحة في أوردرك فاقوس هي الدفع كاش عند الاستلام فقط لكابتن التوصيل.';
-      } else if (lower.includes('كوبون') || lower.includes('خصم') || lower.includes('كود')) {
-        reply = 'يمكنك استخدام كود FACOUS20 للحصول على خصم 20%، أو كود FREE_DELIVERY للتوصيل المجاني من صفحة العروض!';
+      } else if (lower.includes('كوبون') || lower.includes('خصم') || lower.includes('كود') || lower.includes('توصيل') || lower.includes('عرض')) {
+        reply = 'عرض اليوم الواحد في فاقوس: التوصيل 10 جنيه فقط لأي مكان داخل فاقوس ويُطبّق تلقائياً في السلة بدون أي كود!';
       } else if (lower.includes('شغل') || lower.includes('مندوب') || lower.includes('متجر') || lower.includes('انضم')) {
         reply = 'نسعد بانضمامك! يمكنك التقديم فوراً كمتجر أو كابتن توصيل في فاقوس من صفحة «انضم كشريك».';
       }
@@ -132,7 +135,7 @@ export const HelpSupportPage: React.FC = () => {
       {/* Quick Direct Contact Channels */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <a
-          href="https://wa.me/201012345678"
+          href={COMPLAINTS_CONTACT.whatsappUrl}
           target="_blank"
           rel="noreferrer"
           className="bg-white rounded-[14px] p-5 border border-sand hover:border-brand hover: transition-all flex items-center gap-4 group"
@@ -141,23 +144,27 @@ export const HelpSupportPage: React.FC = () => {
             <MessageCircle className="w-6 h-6" />
           </div>
           <div>
-            <div className="text-xs font-bold text-ink">محادثة واتساب فورية</div>
-            <div className="text-[13px] text-ink-muted">رد فوري من ممثلي خدمة العملاء</div>
-            <div className="text-xs font-mono text-brand font-bold mt-1">01012345678</div>
+            <div className="text-xs font-bold text-ink">واتساب الشكاوى المباشر</div>
+            <div className="text-[13px] text-ink-muted">{COMPLAINTS_CONTACT.fullName}</div>
+            <div dir="ltr" className="text-xs font-mono text-brand font-bold mt-1 text-end">
+              {COMPLAINTS_CONTACT.phone}
+            </div>
           </div>
         </a>
 
         <a
-          href="tel:01012345678"
+          href={COMPLAINTS_CONTACT.telHref}
           className="bg-white rounded-[14px] p-5 border border-sand hover:border-brand hover: transition-all flex items-center gap-4 group"
         >
           <div className="w-12 h-12 rounded-[14px] bg-sky-100 text-sky-700 flex items-center justify-center shrink-0 group-hover:bg-sky-600 group-hover:text-white transition-colors">
             <Phone className="w-6 h-6" />
           </div>
           <div>
-            <div className="text-xs font-bold text-ink">الخط الساخن لفاقوس</div>
-            <div className="text-[13px] text-ink-muted">متاح 24/7 طوال أيام الأسبوع</div>
-            <div className="text-xs font-mono text-sky-700 font-bold mt-1">01012345678</div>
+            <div className="text-xs font-bold text-ink">رقم الشكاوى — {COMPLAINTS_CONTACT.name}</div>
+            <div className="text-[13px] text-ink-muted">اتصال مباشر للشكاوى ومتابعة الطلبات</div>
+            <div dir="ltr" className="text-xs font-mono text-sky-700 font-bold mt-1 text-end">
+              {COMPLAINTS_CONTACT.phone}
+            </div>
           </div>
         </a>
 
@@ -241,23 +248,45 @@ export const HelpSupportPage: React.FC = () => {
             <h2 className="text-base font-bold text-ink">تقديم شكوى أو الإبلاغ عن مشكلة بأوردر</h2>
           </div>
           <p className="text-xs text-ink-muted leading-relaxed">
-            إذا واجهت أي مشكلة في جودة الطعام أو صنف مفقود أو تعامل المندوب، أرسل تفاصيل المشكلة وسيتصل بك مسؤول الجودة خلال 10 دقائق.
+            إذا واجهت أي مشكلة في جودة الطعام أو صنف مفقود أو تعامل المندوب، أرسل تفاصيل المشكلة أو تواصل مباشرة مع{' '}
+            <strong className="text-ink">{COMPLAINTS_CONTACT.fullName}</strong> على رقم الشكاوى{' '}
+            <a
+              href={COMPLAINTS_CONTACT.telHref}
+              dir="ltr"
+              className="font-mono font-bold text-brand underline"
+            >
+              {COMPLAINTS_CONTACT.phone}
+            </a>
+            .
           </p>
 
           {ticketSubmitted ? (
-            <div className="p-6 bg-brand-light border border-brand rounded-[14px] text-center space-y-2">
+            <div className="p-6 bg-brand-light border border-brand rounded-[14px] text-center space-y-2.5">
               <CheckCircle2 className="w-10 h-10 text-brand mx-auto" />
               <div className="text-sm font-bold text-brand">تم استلام شكواك بنجاح!</div>
               <p className="text-xs text-brand">
-                رقم التذكرة: <span className="font-mono font-bold">TCK-FAQ-{Math.floor(1000 + Math.random() * 9000)}</span>. سيتم الاتصال بك هاتفياً لحل المشكلة فوراً.
+                رقم التذكرة: <span className="font-mono font-bold">TCK-FAQ-{Math.floor(1000 + Math.random() * 9000)}</span>. سيتم متابعتها مع {COMPLAINTS_CONTACT.fullName} ({COMPLAINTS_CONTACT.phone}).
               </p>
-              <button
-                type="button"
-                onClick={() => setTicketSubmitted(false)}
-                className="mt-2 text-xs font-bold text-brand underline"
-              >
-                إرسال بلاغ آخر
-              </button>
+              <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                <a
+                  href={`${COMPLAINTS_CONTACT.whatsappUrl}?text=${encodeURIComponent(
+                    `مرحباً ${COMPLAINTS_CONTACT.fullName}، أود متابعة شكوى بخصوص أوردرك فاقوس`
+                  )}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[8px] bg-brand text-white text-xs font-bold"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  <span>إرسال عبر واتساب الشكاوى</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setTicketSubmitted(false)}
+                  className="text-xs font-bold text-brand underline px-2 py-1"
+                >
+                  إرسال بلاغ آخر
+                </button>
+              </div>
             </div>
           ) : (
             <form onSubmit={handleTicketSubmit} className="space-y-3">

@@ -25,6 +25,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onProceedToCheckout }) =
     subtotal,
     baseDeliveryFee,
     deliveryFee,
+    isTenEgpDeliveryPromoActive,
     isEligibleForFirstOrderFreeDelivery,
     isFirstOrderFreeDeliveryApplied,
     total,
@@ -215,18 +216,32 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onProceedToCheckout }) =
                   })}
                 </div>
 
-                {/* First-Order Free Delivery Banner (for New Users Only, First Order in General) */}
-                {isEligibleForFirstOrderFreeDelivery && isFirstOrderFreeDeliveryApplied && (
+                {/* 1-Day 10 EGP Faqous Delivery Promo or First-Order Free Delivery Banner */}
+                {isTenEgpDeliveryPromoActive ? (
                   <div className="pt-1">
                     <div className="p-3 bg-brand-light border border-brand rounded-[10px] flex items-center gap-2.5 text-[13px] text-brand font-bold">
                       <div className="w-7 h-7 rounded-full bg-brand text-white flex items-center justify-center shrink-0">
                         <Check className="w-4 h-4" />
                       </div>
                       <span>
-                        مبروك! حصلت على <strong>توصيل مجاني</strong> لأول أوردر لك (لمرة واحدة فقط)
+                        عرض اليوم فقط! التوصيل <strong>10 ج.م</strong> لأي مكان داخل فاقوس (لمدة يوم واحد)
                       </span>
                     </div>
                   </div>
+                ) : (
+                  isEligibleForFirstOrderFreeDelivery &&
+                  isFirstOrderFreeDeliveryApplied && (
+                    <div className="pt-1">
+                      <div className="p-3 bg-brand-light border border-brand rounded-[10px] flex items-center gap-2.5 text-[13px] text-brand font-bold">
+                        <div className="w-7 h-7 rounded-full bg-brand text-white flex items-center justify-center shrink-0">
+                          <Check className="w-4 h-4" />
+                        </div>
+                        <span>
+                          مبروك! حصلت على <strong>توصيل مجاني</strong> لأول أوردر لك (لمرة واحدة فقط)
+                        </span>
+                      </div>
+                    </div>
+                  )
                 )}
               </>
             )}
@@ -247,7 +262,16 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onProceedToCheckout }) =
                     <span>رسوم التوصيل:</span>
                   </span>
                   <span className="font-bold text-ink tabular-nums">
-                    {isFirstOrderFreeDeliveryApplied ? (
+                    {isTenEgpDeliveryPromoActive ? (
+                      <span>
+                        {baseDeliveryFee > deliveryFee && (
+                          <span className="line-through text-ink-muted text-[13px] me-1.5">
+                            {baseDeliveryFee} ج.م
+                          </span>
+                        )}
+                        <span className="text-brand">{deliveryFee} ج.م (عرض اليوم)</span>
+                      </span>
+                    ) : isFirstOrderFreeDeliveryApplied ? (
                       <span>
                         {baseDeliveryFee > 0 && (
                           <span className="line-through text-ink-muted text-[13px] me-1.5">

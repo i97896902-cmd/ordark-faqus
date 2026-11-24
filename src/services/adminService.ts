@@ -27,12 +27,28 @@ import { INITIAL_STORES, INITIAL_PRODUCTS, INITIAL_OFFERS } from '../data/initia
 import { normalizeOrder } from './orderService';
 import { getInstantStores, saveLocalStores } from './storeService';
 import { getInstantOffers } from './offerService';
+import {
+  COMPLAINTS_CONTACT,
+  FAQOUS_DELIVERY_PROMO,
+  isFaqousDeliveryPromoActive,
+} from '../../shared';
 
 const SETTINGS_CACHE_KEY = 'orderak_platform_settings_v1';
 export const HERO_BANNERS_UPDATED_EVENT = 'orderak:hero-banners-updated';
 export const PLATFORM_SETTINGS_UPDATED_EVENT = 'orderak:platform-settings-updated';
 
+const PROMO_HERO_SLIDE: HeroSlideConfig = {
+  id: 'hero-slide-promo-10egp',
+  titlePrefix: 'توصيل بـ 10 جنيه',
+  highlight: 'لأي مكان في فاقوس!',
+  subtitle: `${FAQOUS_DELIVERY_PROMO.durationLabel} — سعر توصيل موحد 10 ج.م لأي مكان داخل فاقوس تلقائياً بدون كود`,
+  ctaLabel: 'اكتشف العرض الآن',
+  image: '/hero/burger-combo.png',
+  isActive: true,
+};
+
 export const DEFAULT_HERO_SLIDES: HeroSlideConfig[] = [
+  ...(isFaqousDeliveryPromoActive() ? [PROMO_HERO_SLIDE] : []),
   {
     id: 'hero-slide-1',
     titlePrefix: 'اطلب أكلك',
@@ -71,6 +87,14 @@ export const DEFAULT_HERO_SLIDES: HeroSlideConfig[] = [
   },
 ];
 
+function withActiveDeliveryPromoSlide(slides: HeroSlideConfig[]): HeroSlideConfig[] {
+  const withoutOldPromo = slides.filter((s) => s.id !== PROMO_HERO_SLIDE.id);
+  if (isFaqousDeliveryPromoActive()) {
+    return [PROMO_HERO_SLIDE, ...withoutOldPromo];
+  }
+  return withoutOldPromo.length > 0 ? withoutOldPromo : DEFAULT_HERO_SLIDES;
+}
+
 export function getInstantHeroSlides(): HeroSlideConfig[] {
   try {
     if (typeof window !== 'undefined') {
@@ -78,7 +102,7 @@ export function getInstantHeroSlides(): HeroSlideConfig[] {
       if (cached) {
         const parsed = JSON.parse(cached) as PlatformSettings;
         if (Array.isArray(parsed.heroSlides) && parsed.heroSlides.length > 0) {
-          return parsed.heroSlides;
+          return withActiveDeliveryPromoSlide(parsed.heroSlides);
         }
       }
     }
@@ -185,6 +209,8 @@ export async function getPlatformSettings(): Promise<PlatformSettings> {
     walletRecipientName: 'إدارة أوردرك فاقوس',
     walletInstructions:
       'يرجى تحويل المبلغ بدقة مع كتابة رقم المرجع أو رفع صورة التحويل لسرعة اعتماد الطلب.',
+    complaintsContactName: COMPLAINTS_CONTACT.fullName,
+    complaintsPhone: COMPLAINTS_CONTACT.phone,
     heroSlides: DEFAULT_HERO_SLIDES,
   };
 
@@ -196,9 +222,12 @@ export async function getPlatformSettings(): Promise<PlatformSettings> {
       const merged: PlatformSettings = {
         ...defaultSettings,
         ...data,
+        complaintsContactName:
+          data.complaintsContactName || defaultSettings.complaintsContactName,
+        complaintsPhone: data.complaintsPhone || defaultSettings.complaintsPhone,
         heroSlides:
           Array.isArray(data.heroSlides) && data.heroSlides.length > 0
-            ? data.heroSlides
+            ? withActiveDeliveryPromoSlide(data.heroSlides)
             : defaultSettings.heroSlides,
       };
       try {
@@ -226,9 +255,12 @@ export async function getPlatformSettings(): Promise<PlatformSettings> {
       return {
         ...defaultSettings,
         ...parsed,
+        complaintsContactName:
+          parsed.complaintsContactName || defaultSettings.complaintsContactName,
+        complaintsPhone: parsed.complaintsPhone || defaultSettings.complaintsPhone,
         heroSlides:
           Array.isArray(parsed.heroSlides) && parsed.heroSlides.length > 0
-            ? parsed.heroSlides
+            ? withActiveDeliveryPromoSlide(parsed.heroSlides)
             : defaultSettings.heroSlides,
       };
     }

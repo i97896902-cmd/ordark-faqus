@@ -42,6 +42,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     subtotal,
     baseDeliveryFee,
     deliveryFee,
+    isTenEgpDeliveryPromoActive,
     isFirstOrderFreeDeliveryApplied,
     discount,
     clearCart,
@@ -78,8 +79,14 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
       hasUserUsedFirstOrderFreeDelivery(currentUser?.uid, customerPhone)
   );
   const effectiveFreeDelivery =
-    isFirstOrderFreeDeliveryApplied && !phoneAlreadyUsedFirstFree;
-  const effectiveDeliveryFee = effectiveFreeDelivery ? 0 : baseDeliveryFee ?? deliveryFee;
+    !isTenEgpDeliveryPromoActive &&
+    isFirstOrderFreeDeliveryApplied &&
+    !phoneAlreadyUsedFirstFree;
+  const effectiveDeliveryFee = isTenEgpDeliveryPromoActive
+    ? deliveryFee
+    : effectiveFreeDelivery
+    ? 0
+    : baseDeliveryFee ?? deliveryFee;
   const remainingToPay = Math.max(0, subtotal + effectiveDeliveryFee - discount);
   const expectedCashback = calculateOrderCashback(subtotal);
 
@@ -415,13 +422,22 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
 
         {/* End Column: Signature Kitchen Order Ticket + Confirm Action */}
         <div className="lg:col-span-5 space-y-4">
-          {effectiveFreeDelivery && (
+          {isTenEgpDeliveryPromoActive ? (
             <div className="p-3.5 rounded-[12px] bg-brand-light border border-brand text-[13px] font-bold text-brand flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 shrink-0" />
               <span>
-                توصيل مجاني مفعّل تلقائياً لأول أوردر لك (لمرة واحدة فقط)
+                عرض اليوم فقط مفعّل تلقائياً: التوصيل {effectiveDeliveryFee} ج.م لأي مكان داخل فاقوس (لمدة يوم واحد)
               </span>
             </div>
+          ) : (
+            effectiveFreeDelivery && (
+              <div className="p-3.5 rounded-[12px] bg-brand-light border border-brand text-[13px] font-bold text-brand flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>
+                  توصيل مجاني مفعّل تلقائياً لأول أوردر لك (لمرة واحدة فقط)
+                </span>
+              </div>
+            )
           )}
 
           <KitchenOrderTicket

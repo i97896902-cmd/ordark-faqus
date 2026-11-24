@@ -5,7 +5,9 @@ import type { IncomingMessage, ServerResponse } from 'http';
 import { INITIAL_STORES, INITIAL_PRODUCTS, INITIAL_OFFERS } from '../data/initialData';
 import {
   EGYPT_PHONE_REGEX,
+  FAQOUS_DELIVERY_PROMO,
   ORDER_LIMITS,
+  isFaqousDeliveryPromoActive,
   sanitizeUserText,
   maskPhoneNumber,
 } from '../../shared';
@@ -343,12 +345,15 @@ describe('QA Suite 4: Order Lifecycle, Memory PIN Isolation & Serverless Order E
 
     await createOrderHandler(req as never, res);
 
+    const expectedDeliveryFee = isFaqousDeliveryPromoActive()
+      ? FAQOUS_DELIVERY_PROMO.feeEgp
+      : 15;
     expect(statusCode).toBe(200);
     expect(bodyOut.ok).toBe(true);
     expect(bodyOut.order?.subtotal).toBe(180);
-    expect(bodyOut.order?.deliveryFee).toBe(15);
+    expect(bodyOut.order?.deliveryFee).toBe(expectedDeliveryFee);
     expect(bodyOut.order?.discount).toBe(40);
-    expect(bodyOut.order?.total).toBe(155); // 180 - 40 + 15
+    expect(bodyOut.order?.total).toBe(180 - 40 + expectedDeliveryFee);
     expect(bodyOut.order?.deliveryPin).toMatch(/^\d{4}$/);
   });
 });

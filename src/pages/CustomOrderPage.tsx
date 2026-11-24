@@ -11,6 +11,7 @@ import {
   hasUserUsedFirstOrderFreeDelivery,
 } from '../services/orderService';
 import { Order, PaymentMethod } from '../types';
+import { FAQOUS_DELIVERY_PROMO, isFaqousDeliveryPromoActive } from '../../shared';
 
 interface CustomOrderPageProps {
   onBackToHome: () => void;
@@ -68,9 +69,21 @@ export const CustomOrderPage: React.FC<CustomOrderPageProps> = ({
     recipientPhone || userProfile?.phoneNumber
   );
 
-  // Delivery fee logic: 0 EGP for first order in general, otherwise 15 EGP in city, 25 EGP in nearby villages
-  const baseDeliveryFee = deliveryArea === 'city' ? 15 : 25;
-  const deliveryFee = isEligibleForFirstOrderFreeDelivery ? 0 : baseDeliveryFee;
+  const isTenEgpPromoActive = isFaqousDeliveryPromoActive();
+  // Delivery fee logic: during 1-day promo, 10 EGP inside Faqous city; otherwise 0 EGP for first order, 15 EGP in city, 25 EGP in nearby villages
+  const normalCityFee = 15;
+  const baseDeliveryFee =
+    deliveryArea === 'city'
+      ? isTenEgpPromoActive
+        ? FAQOUS_DELIVERY_PROMO.feeEgp
+        : normalCityFee
+      : 25;
+  const deliveryFee =
+    isTenEgpPromoActive && deliveryArea === 'city'
+      ? FAQOUS_DELIVERY_PROMO.feeEgp
+      : isEligibleForFirstOrderFreeDelivery
+      ? 0
+      : baseDeliveryFee;
   const parsedBudget = Math.max(0, parseFloat(estimatedBudget) || 0);
   const estimatedTotal = parsedBudget + deliveryFee;
 
@@ -330,9 +343,16 @@ export const CustomOrderPage: React.FC<CustomOrderPageProps> = ({
                   : 'border-sand bg-white hover:border-sand text-ink'
               }`}
             >
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-bold">داخل مدينة فاقوس</span>
-                <span className="text-xs font-bold text-brand">15 ج.م</span>
+                {isTenEgpPromoActive ? (
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-brand">
+                    <span className="line-through text-ink-muted font-normal">15 ج.م</span>
+                    <span>{FAQOUS_DELIVERY_PROMO.feeEgp} ج.م (عرض اليوم)</span>
+                  </span>
+                ) : (
+                  <span className="text-xs font-bold text-brand">15 ج.م</span>
+                )}
               </div>
               <div className="text-[13px] text-ink-muted mt-1">
                 شارع الدروس، الجمهورية، المحطة، كفر البلاسي، المنشية، الساحة
@@ -397,7 +417,10 @@ export const CustomOrderPage: React.FC<CustomOrderPageProps> = ({
           </div>
           <div className="flex items-center justify-between text-xs text-ink-muted">
             <span>أجرة توصيل مندوب أوردرك في فاقوس:</span>
-            <span className="font-bold text-brand">{deliveryFee} ج.م</span>
+            <span className="font-bold text-brand">
+              {deliveryFee} ج.م
+              {isTenEgpPromoActive && deliveryArea === 'city' ? ' (عرض اليوم)' : ''}
+            </span>
           </div>
           <div className="pt-2 border-t border-sand flex items-center justify-between text-sm font-bold text-ink">
             <span>الإجمالي التقريبي للدفع للمندوب:</span>

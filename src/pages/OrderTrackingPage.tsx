@@ -20,6 +20,7 @@ import {
 import { LiveCourierTracker } from '../components/LiveCourierTracker';
 import { OrderStatusTimeline } from '../components/OrderStatusTimeline';
 import { KitchenOrderTicket } from '../components/KitchenOrderTicket';
+import { COMPLAINTS_CONTACT } from '../../shared';
 import { useAuth } from '../context/AuthContext';
 
 interface OrderTrackingPageProps {
@@ -237,6 +238,29 @@ export const OrderTrackingPage: React.FC<OrderTrackingPageProps> = ({
                 <span>{cancelling ? 'جارٍ الإلغاء...' : 'إلغاء الطلب'}</span>
               </button>
             )}
+          </div>
+
+          <div className="bg-white rounded-[12px] border border-sand p-3.5 flex flex-wrap items-center justify-between gap-2 text-[13px]">
+            <div className="text-ink">
+              <span className="font-bold">للشكاوى ({COMPLAINTS_CONTACT.name}): </span>
+              <a
+                href={COMPLAINTS_CONTACT.telHref}
+                dir="ltr"
+                className="font-mono font-bold text-brand hover:underline"
+              >
+                {COMPLAINTS_CONTACT.phone}
+              </a>
+            </div>
+            <a
+              href={`${COMPLAINTS_CONTACT.whatsappUrl}?text=${encodeURIComponent(
+                `شكوى بخصوص الطلب رقم ${order.orderNumber}`
+              )}`}
+              target="_blank"
+              rel="noreferrer"
+              className="text-brand font-bold hover:underline"
+            >
+              واتساب الشكاوى
+            </a>
           </div>
         </div>
 
