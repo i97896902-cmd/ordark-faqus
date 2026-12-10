@@ -9,6 +9,8 @@ import {
   DollarSign,
   RefreshCw,
   SlidersHorizontal,
+  Download,
+  Trash2,
 } from 'lucide-react';
 import {
   ORDER_STATUS_LABELS,
@@ -57,6 +59,10 @@ interface OrdersToolbarAndKpiProps {
   setSoundMuted: React.Dispatch<React.SetStateAction<boolean>>;
   isRefreshing?: boolean;
   onRefreshOrders?: () => void;
+  totalOrdersCount?: number;
+  filteredOrdersCount?: number;
+  onExportOrdersExcel?: () => void;
+  onRequestBulkDeleteOrders?: () => void;
 }
 
 export const OrdersToolbarAndKpi: React.FC<OrdersToolbarAndKpiProps> = ({
@@ -70,6 +76,10 @@ export const OrdersToolbarAndKpi: React.FC<OrdersToolbarAndKpiProps> = ({
   setSoundMuted,
   isRefreshing,
   onRefreshOrders,
+  totalOrdersCount = 0,
+  filteredOrdersCount = 0,
+  onExportOrdersExcel,
+  onRequestBulkDeleteOrders,
 }) => {
   const [showFilters, setShowFilters] = useState(false);
   const filtersVisible = showFilters || Boolean(searchQuery.trim()) || queueFilter !== 'active';
@@ -151,7 +161,33 @@ export const OrdersToolbarAndKpi: React.FC<OrdersToolbarAndKpiProps> = ({
               الأقدم الأول — كل طلب فيه زرار واحد بس
             </span>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {onExportOrdersExcel && (
+                <button
+                  type="button"
+                  onClick={onExportOrdersExcel}
+                  disabled={totalOrdersCount === 0}
+                  aria-label="تصدير الطلبات إلى ملف Excel"
+                  className="min-h-[34px] px-2.5 py-1 rounded-[10px] border border-[#0B6B4C]/30 bg-[#E8F5EF] hover:bg-[#D8EDE3] text-[#0B6B4C] text-[12px] font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                >
+                  <Download className="w-3.5 h-3.5 shrink-0" />
+                  <span>تصدير Excel</span>
+                </button>
+              )}
+
+              {onRequestBulkDeleteOrders && (
+                <button
+                  type="button"
+                  onClick={onRequestBulkDeleteOrders}
+                  disabled={filteredOrdersCount === 0}
+                  aria-label="حذف الطلبات المعروضة"
+                  className="min-h-[34px] px-2.5 py-1 rounded-[10px] border border-[#F3D1D5] bg-white hover:bg-[#FDF0F1] text-[#C82333] text-[12px] font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                >
+                  <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>حذف الطلبات</span>
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={() => setShowFilters((v) => !v)}

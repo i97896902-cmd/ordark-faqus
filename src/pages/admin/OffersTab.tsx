@@ -11,8 +11,10 @@ import { Offer, Order, HeroSlideConfig } from '../../types';
 import {
   DEFAULT_HERO_SLIDES,
   HERO_BANNERS_UPDATED_EVENT,
+  createDefaultHeroSlide,
   getInstantHeroSlides,
   getPlatformSettings,
+  normalizeHeroSlides,
   saveHeroSlides,
 } from '../../services/adminService';
 import { recordAdminActivity } from './adminConstants';
@@ -84,15 +86,7 @@ export const OffersTab: React.FC<OffersTabProps> = ({
   };
 
   const handleAddHeroSlide = () => {
-    const newSlide: HeroSlideConfig = {
-      id: `hero-slide-${Date.now()}`,
-      titlePrefix: 'توصيل مجاني',
-      highlight: 'لأول طلب !',
-      subtitle: 'توصيل مجاني تلقائياً لأول أوردر بشكل عام لكل مستخدم جديد',
-      ctaLabel: 'اطلب الآن',
-      image: '/hero/burger-combo.png',
-      isActive: true,
-    };
+    const newSlide = createDefaultHeroSlide();
     setHeroSlides((prev) => {
       const next = [...prev, newSlide];
       setActiveHeroIdx(next.length - 1);
@@ -118,17 +112,11 @@ export const OffersTab: React.FC<OffersTabProps> = ({
     e.preventDefault();
     setIsSavingHero(true);
     try {
-      const cleaned = heroSlides.map((s, idx) => ({
-        id: s.id || `hero-slide-${idx + 1}`,
-        titlePrefix: s.titlePrefix.trim() || 'اطلب أكلك',
-        highlight: s.highlight.trim() || 'المفضل !',
-        subtitle:
-          s.subtitle.trim() ||
-          'توصيل مجاني تلقائياً لأول أوردر بشكل عام لكل مستخدم جديد',
-        ctaLabel: s.ctaLabel.trim() || 'اطلب الآن',
-        image: s.image?.trim() || '/hero/burger-combo.png',
-        isActive: true,
-      }));
+      const cleaned = normalizeHeroSlides(
+        heroSlides,
+        'اطلب من أفضل مطاعم ومتاجر فاقوس وتابع طلبك لحظة بلحظة',
+        'اطلب الآن'
+      );
       await saveHeroSlides(cleaned);
       setHeroSlides(cleaned);
       recordAdminActivity(
@@ -147,7 +135,7 @@ export const OffersTab: React.FC<OffersTabProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* 1. Automatic First-Order Free Delivery Policy Card */}
+      {/* 1. Admin Delivery Pricing Policy Card */}
       <section className="bg-white rounded-[14px] border border-sand p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-start gap-3">
           <div className="w-11 h-11 rounded-[10px] bg-brand-light text-brand flex items-center justify-center shrink-0">
@@ -156,20 +144,20 @@ export const OffersTab: React.FC<OffersTabProps> = ({
           <div className="space-y-1">
             <div className="flex items-center gap-2 flex-wrap">
               <h2 className="text-[16px] font-bold text-ink">
-                العرض التلقائي المفعّل: توصيل مجاني لأول أوردر بشكل عام لكل مستخدم جديد
+                سياسة التوصيل: يُحدد السعر بواسطة الإدارة بعد تأكيد الطلب
               </h2>
               <span className="px-2.5 py-0.5 rounded-full text-[12px] font-bold bg-brand-light text-brand">
-                مفعّل تلقائياً بدون كوبونات
+                تسعير مرن لكل طلب
               </span>
             </div>
             <p className="text-[13px] text-ink-muted">
-              تم إلغاء نظام أكواد الكوبونات نهائياً — يحصل كل مستخدم جديد تلقائياً على توصيل مجاني لأول طلب له بشكل عام (بدون حد أدنى وبقيمة توصيل 0 ج.م لمرة واحدة فقط).
+              لا يظهر سعر التوصيل للعملاء أثناء التصفح أو الدفع — تحدّد الإدارة سعر التوصيل المناسب عند تأكيد الطلب، ويمكن تقديم توصيل مجاني (0 ج.م) لأي طلب مباشرة من لوحة الطلبات.
             </p>
           </div>
         </div>
 
         <div className="bg-paper rounded-[10px] border border-sand px-4 py-3 text-center shrink-0">
-          <div className="text-[12px] text-ink-muted">طلبات استفادت بالتوصيل المجاني</div>
+          <div className="text-[12px] text-ink-muted">طلبات بتوصيل مجاني (0 ج.م)</div>
           <div className="text-[20px] font-bold font-mono text-brand mt-0.5">
             {freeDeliveryOrdersCount} طلب
           </div>
@@ -244,7 +232,7 @@ export const OffersTab: React.FC<OffersTabProps> = ({
                 </div>
                 <p className="text-[13px] text-paper/90">
                   {currentHeroSlide.subtitle ||
-                    'توصيل مجاني لأول أوردر بشكل عام لكل مستخدم جديد'}
+                    'اطلب من أفضل مطاعم ومتاجر فاقوس وتابع طلبك لحظة بلحظة'}
                 </p>
               </div>
               <span className="self-start sm:self-center px-4 py-2 rounded-full bg-amber text-brand-deep text-[13px] font-extrabold shrink-0">
@@ -295,7 +283,7 @@ export const OffersTab: React.FC<OffersTabProps> = ({
                   onChange={(e) =>
                     handleUpdateHeroSlideField(activeHeroIdx, 'subtitle', e.target.value)
                   }
-                  placeholder="مثال: توصيل مجاني لأول أوردر بشكل عام لكل مستخدم جديد"
+                  placeholder="مثال: اطلب من أفضل مطاعم ومتاجر فاقوس وتابع طلبك لحظة بلحظة"
                   className="w-full min-h-[44px] bg-paper border border-sand rounded-[8px] px-3.5 py-2 text-[14px] text-ink"
                 />
               </div>

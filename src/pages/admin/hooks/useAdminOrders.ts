@@ -8,12 +8,16 @@ import {
   subscribeAllOrders,
   refreshAllOrdersNow,
   updateOrderStatus,
+  deleteOrderById,
+  deleteOrdersBulk,
   playNewOrderAlertSound,
 } from '../../../services/orderService';
 import {
   updateOrderPaymentStatus,
   modifyOrderDetails,
+  confirmOrderAndSetDeliveryFee,
 } from '../../../services/adminService';
+import { exportOrdersToExcelCsv } from '../../../utils/excelExport';
 import { awardOrderCashback } from '../../../services/walletService';
 import {
   ORDER_STATUS_LABELS,
@@ -84,6 +88,17 @@ export function useAdminOrders({
 
   // Receipt Image Preview Modal
   const [previewImage, setPreviewImage] = useState<string | null>(null);
+
+  // Accept / Set Delivery Fee Modal state
+  const [acceptingOrderWithFee, setAcceptingOrderWithFee] = useState<Order | null>(null);
+  const [acceptDeliveryFeeInput, setAcceptDeliveryFeeInput] = useState<string>('');
+  const [acceptFeeNotesInput, setAcceptFeeNotesInput] = useState<string>('');
+  const [isConfirmingOrderFee, setIsConfirmingOrderFee] = useState(false);
+
+  // Delete Order(s) Confirmation Modal state
+  const [deletingOrder, setDeletingOrder] = useState<Order | null>(null);
+  const [confirmBulkDeleteOpen, setConfirmBulkDeleteOpen] = useState(false);
+  const [isDeletingOrders, setIsDeletingOrders] = useState(false);
 
   // Tick every 30s to keep waiting-time minutes accurate
   const [, setNowTick] = useState(0);
@@ -487,6 +502,139 @@ export function useAdminOrders({
     onActivityLogged,
   ]);
 
+  const handleOpenAcceptWithFee = useCallback((order: Order) => {
+    setAcceptingOrderWithFee(order);
+    setAcceptDeliveryFeeInput(
+      order.deliveryFeeSetByAdmin ? String(order.deliveryFee ?? 0) : ''
+    );
+    setAcceptFeeNotesInput('');
+  }, []);
+
+  const handleConfirmAcceptWithFee = useCallback(async () => {
+    if (!acceptingOrderWithFee) return;
+    const parsedFee = Number(acceptDeliveryFeeInput);
+    if (
+      acceptDeliveryFeeInput.trim() === '' ||
+      !Number.isFinite(parsedFee) ||
+      parsedFee < 0 ||
+      parsedFee > 500
+    ) {
+      onNotify('يرجى إدخال سعر توصيل صحيح (من 0 إلى 500 ج.م).', 'error');
+      return;
+    }
+
+    setIsConfirmingOrderFee(true);
+    try {
+      const updated = await confirmOrderAndSetDeliveryFee(
+        acceptingOrderWithFee.id,
+        parsedFee,
+        {
+          notes: acceptFeeNotesInput.trim() || undefined,
+          fallbackBaseOrder: acceptingOrderWithFee,
+        }
+      );
+      if (updated) {
+        setOrders((prev) =>
+          prev.map((o) => (o.id === acceptingOrderWithFee.id ? updated : o))
+        );
+      }
+      recordAdminActivity(
+        `تأكيد الطلب وتحديد التوصيل (${parsedFee} ج.م)`,
+        `#${acceptingOrderWithFee.orderNumber} (${acceptingOrderWithFee.customerName})`,
+        actorName
+      );
+      onActivityLogged();
+      setAcceptingOrderWithFee(null);
+      setAcceptDeliveryFeeInput('');
+      setAcceptFeeNotesInput('');
+      onNotify(
+        `تم تأكيد الطلب وتحديد رسوم التوصيل (${parsedFee} ج.م) وإظهارها للعميل`,
+        'success'
+      );
+    } catch {
+      onNotify('تعذر تأكيد الطلب وتحديد سعر التوصيل.', 'error');
+    } finally {
+      setIsConfirmingOrderFee(false);
+    }
+  }, [
+    acceptingOrderWithFee,
+    acceptDeliveryFeeInput,
+    acceptFeeNotesInput,
+    actorName,
+    onActivityLogged,
+    onNotify,
+  ]);
+
+  const handleExportOrdersExcel = useCallback(() => {
+    const targetOrders = filteredOrders.length > 0 ? filteredOrders : orders;
+    if (targetOrders.length === 0) {
+      onNotify('لا توجد طلبات متاحة للتصدير حالياً.', 'error');
+      return;
+    }
+    exportOrdersToExcelCsv(targetOrders);
+    recordAdminActivity(
+      'تصدير شيت Excel للطلبات',
+      `${targetOrders.length} طلب`,
+      actorName
+    );
+    onActivityLogged();
+    onNotify(`تم تصدير ${targetOrders.length} طلب إلى ملف Excel بنجاح`, 'success');
+  }, [filteredOrders, orders, actorName, onActivityLogged, onNotify]);
+
+  const handleConfirmDeleteSingleOrder = useCallback(async () => {
+    if (!deletingOrder) return;
+    setIsDeletingOrders(true);
+    try {
+      const target = deletingOrder;
+      await deleteOrderById(target.id);
+      setOrders((prev) => prev.filter((o) => o.id !== target.id));
+      if (expandedOrderId === target.id) {
+        setExpandedOrderId(null);
+      }
+      recordAdminActivity(
+        'حذف طلب نهائياً',
+        `#${target.orderNumber} (${target.customerName})`,
+        actorName
+      );
+      onActivityLogged();
+      setDeletingOrder(null);
+      onNotify(`تم حذف الطلب #${target.orderNumber} بنجاح`, 'success');
+    } catch {
+      onNotify('تعذر حذف الطلب. حاول مرة أخرى.', 'error');
+    } finally {
+      setIsDeletingOrders(false);
+    }
+  }, [deletingOrder, expandedOrderId, actorName, onActivityLogged, onNotify]);
+
+  const handleConfirmDeleteBulkOrders = useCallback(async () => {
+    const targetIds = filteredOrders.map((o) => o.id);
+    if (targetIds.length === 0) {
+      setConfirmBulkDeleteOpen(false);
+      return;
+    }
+    setIsDeletingOrders(true);
+    try {
+      const count = await deleteOrdersBulk(targetIds);
+      const idSet = new Set(targetIds);
+      setOrders((prev) => prev.filter((o) => !idSet.has(o.id)));
+      if (expandedOrderId && idSet.has(expandedOrderId)) {
+        setExpandedOrderId(null);
+      }
+      recordAdminActivity(
+        'حذف مجموعة طلبات',
+        `${count} طلب`,
+        actorName
+      );
+      onActivityLogged();
+      setConfirmBulkDeleteOpen(false);
+      onNotify(`تم حذف ${count} طلب بنجاح`, 'success');
+    } catch {
+      onNotify('تعذر حذف الطلبات المحددة.', 'error');
+    } finally {
+      setIsDeletingOrders(false);
+    }
+  }, [filteredOrders, expandedOrderId, actorName, onActivityLogged, onNotify]);
+
   return {
     orders,
     setOrders,
@@ -525,9 +673,26 @@ export function useAdminOrders({
     isSavingOrderEdit,
     previewImage,
     setPreviewImage,
+    acceptingOrderWithFee,
+    setAcceptingOrderWithFee,
+    acceptDeliveryFeeInput,
+    setAcceptDeliveryFeeInput,
+    acceptFeeNotesInput,
+    setAcceptFeeNotesInput,
+    isConfirmingOrderFee,
+    deletingOrder,
+    setDeletingOrder,
+    confirmBulkDeleteOpen,
+    setConfirmBulkDeleteOpen,
+    isDeletingOrders,
     handleUpdateOrderStatus,
     handleUpdatePaymentStatus,
     handleOpenEditOrder,
     handleSaveOrderEdit,
+    handleOpenAcceptWithFee,
+    handleConfirmAcceptWithFee,
+    handleExportOrdersExcel,
+    handleConfirmDeleteSingleOrder,
+    handleConfirmDeleteBulkOrders,
   };
 }

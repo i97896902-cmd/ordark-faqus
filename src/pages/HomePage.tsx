@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import {
   Star,
   ArrowLeft,
@@ -14,15 +14,13 @@ import {
   Drumstick,
   CupSoda,
   Salad,
-  Store as StoreIcon,
-  AlertCircle,
-  X,
+  LucideIcon,
 } from 'lucide-react';
 import { Store, Offer, Product } from '../types';
 import { HeroBanners } from '../components/HeroBanners';
 import { StoreCard } from '../components/StoreCard';
-import { ProductCard } from '../components/ProductCard';
 import { ProductModal } from '../components/ProductModal';
+import { HomeDirectorySection } from '../components/HomeDirectorySection';
 import { INITIAL_PRODUCTS } from '../data/initialData';
 import { getAllProducts } from '../services/productService';
 import { normalizeArabicSearch, searchCatalogProducts } from '../utils/productSearch';
@@ -30,6 +28,7 @@ import { buildRouteUrl, isPlainLeftClick } from '../utils/navigation';
 import {
   HOME_CATEGORY_TILES,
   HomeCategoryTile,
+  HomeFeatureItem,
   doesStoreMatchTile,
   FAST_DELIVERY_CARD_CONFIG,
   HOME_FEATURES_ITEMS,
@@ -47,27 +46,29 @@ interface HomePageProps {
   onNavigate: (page: string) => void;
 }
 
+const CATEGORY_FALLBACK_ICONS: Record<HomeCategoryTile['fallbackLucide'], LucideIcon> = {
+  utensils: Utensils,
+  coffee: Coffee,
+  cake: Cake,
+  'shopping-basket': ShoppingBasket,
+  pizza: Pizza,
+  drumstick: Drumstick,
+  'cup-soda': CupSoda,
+  salad: Salad,
+};
+
+const FEATURE_ICONS: Record<HomeFeatureItem['icon'], LucideIcon> = {
+  star: Star,
+  gift: Gift,
+  headphones: Headphones,
+  shield: ShieldCheck,
+};
+
 const CategoryTileIcon: React.FC<{ tile: HomeCategoryTile }> = ({ tile }) => {
   const [imgFailed, setImgFailed] = useState(false);
 
   if (imgFailed) {
-    const FallbackIcon =
-      tile.fallbackLucide === 'coffee'
-        ? Coffee
-        : tile.fallbackLucide === 'cake'
-        ? Cake
-        : tile.fallbackLucide === 'shopping-basket'
-        ? ShoppingBasket
-        : tile.fallbackLucide === 'pizza'
-        ? Pizza
-        : tile.fallbackLucide === 'drumstick'
-        ? Drumstick
-        : tile.fallbackLucide === 'cup-soda'
-        ? CupSoda
-        : tile.fallbackLucide === 'salad'
-        ? Salad
-        : Utensils;
-
+    const FallbackIcon = CATEGORY_FALLBACK_ICONS[tile.fallbackLucide] ?? Utensils;
     return (
       <div className="w-14 h-14 lg:w-16 lg:h-16 rounded-full bg-mint-soft border border-mint text-brand flex items-center justify-center shrink-0">
         <FallbackIcon className="w-7 h-7" />
@@ -101,13 +102,20 @@ export const HomePage: React.FC<HomePageProps> = ({
   onNavigate,
 }) => {
   const [selectedTileId, setSelectedTileId] = useState<string | null>(null);
-  const [showAllStoresDirectory, setShowAllStoresDirectory] = useState<boolean>(false);
+  const [showAllStoresDirectory, setShowAllStoresDirectory] = useState(false);
   const [allCatalogProducts, setAllCatalogProducts] = useState<Product[]>(INITIAL_PRODUCTS);
   const [selectedSearchProduct, setSelectedSearchProduct] = useState<{
     product: Product;
     store: Store;
   } | null>(null);
-  const hasHydratedProductsRef = React.useRef(false);
+  const hasHydratedProductsRef = useRef(false);
+  const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (!searchQuery.trim() || hasHydratedProductsRef.current) return;
@@ -124,7 +132,6 @@ export const HomePage: React.FC<HomePageProps> = ({
     [stores]
   );
 
-  // Top-Rated Stores (Max 4 on Desktop): Open first, minimum ratingCount >= 10 (with fallback to all active stores if fewer than 4 meet >=10), sorted by ratingScore descending
   const topRatedStores = useMemo(() => {
     const eligible = activeStores.filter((s) => (s.ratingCount ?? 0) >= 10);
     const pool = eligible.length > 0 ? eligible : activeStores;
@@ -157,7 +164,6 @@ export const HomePage: React.FC<HomePageProps> = ({
     [matchingProducts]
   );
 
-  // Filtered stores when a category tile, search query, or "عرض الكل" is active
   const filteredStores = useMemo(() => {
     const q = normalizeArabicSearch(searchQuery);
     return activeStores
@@ -174,8 +180,13 @@ export const HomePage: React.FC<HomePageProps> = ({
             normalizeArabicSearch(t).includes(q)
           );
           const matchCat = normalizeArabicSearch(store.categoryNameAr || '').includes(q);
-          const hasMatchingProducts = productMatchedStoreIds.has(store.id);
-          return matchName || matchDesc || matchTags || matchCat || hasMatchingProducts;
+          return (
+            matchName ||
+            matchDesc ||
+            matchTags ||
+            matchCat ||
+            productMatchedStoreIds.has(store.id)
+          );
         }
         return true;
       })
@@ -190,37 +201,46 @@ export const HomePage: React.FC<HomePageProps> = ({
   const isFilterOrDirectoryActive =
     Boolean(selectedTile) || Boolean(searchQuery.trim()) || showAllStoresDirectory;
 
-  const handleSelectTile = (tileId: string) => {
-    setSelectedTileId((prev) => (prev === tileId ? null : tileId));
-    setShowAllStoresDirectory(true);
-    setTimeout(() => {
+  const scrollToFilteredSection = useCallback(() => {
+    if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
+    scrollTimerRef.current = setTimeout(() => {
       document
         .getElementById('filtered-stores-section')
         ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }, 80);
-  };
+  }, []);
 
-  const handleShowAllStores = () => {
+  const handleSelectTile = useCallback(
+    (tileId: string) => {
+      setSelectedTileId((prev) => (prev === tileId ? null : tileId));
+      setShowAllStoresDirectory(true);
+      scrollToFilteredSection();
+    },
+    [scrollToFilteredSection]
+  );
+
+  const handleShowAllStores = useCallback(() => {
     setSelectedTileId(null);
     onSearchChange('');
     setShowAllStoresDirectory(true);
-    setTimeout(() => {
-      document
-        .getElementById('filtered-stores-section')
-        ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    }, 80);
-  };
+    scrollToFilteredSection();
+  }, [onSearchChange, scrollToFilteredSection]);
+
+  const handleCloseFilter = useCallback(() => {
+    setSelectedTileId(null);
+    onSearchChange('');
+    setShowAllStoresDirectory(false);
+  }, [onSearchChange]);
 
   return (
     <div className="w-full space-y-8 pb-16">
-      {/* 1. Hero Banners Section */}
       <HeroBanners
         offers={offers}
         loading={loading}
         onExploreOffers={() => onNavigate('offers')}
       />
 
-      {/* 2. Browse Categories Section ("تصفح الأقسام") */}
+      {/* Browse Categories Section ("تصفح الأقسام") */}
       <section
         id="home-categories-section"
         aria-labelledby="browse-categories-heading"
@@ -259,10 +279,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             className="grid grid-cols-5 gap-3.5"
           >
             {Array.from({ length: 5 }).map((_, idx) => (
-              <div
-                key={idx}
-                className="h-[112px] rounded-[16px] bg-tile animate-pulse"
-              />
+              <div key={idx} className="h-[112px] rounded-[16px] bg-tile animate-pulse" />
             ))}
           </div>
         ) : (
@@ -276,9 +293,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                   aria-pressed={isSelected}
                   onClick={() => handleSelectTile(tile.id)}
                   className={`snap-start shrink-0 w-[21%] min-w-[78px] md:w-auto min-h-[110px] lg:min-h-[116px] rounded-[16px] p-3 flex flex-col items-center justify-center gap-2 hover-tile-lift active:scale-[.98] transition-all duration-120 cursor-pointer ${
-                    isSelected
-                      ? 'bg-mint-soft ring-2 ring-brand'
-                      : 'bg-tile'
+                    isSelected ? 'bg-mint-soft ring-2 ring-brand' : 'bg-tile'
                   }`}
                 >
                   <CategoryTileIcon tile={tile} />
@@ -292,144 +307,24 @@ export const HomePage: React.FC<HomePageProps> = ({
         )}
       </section>
 
-      {/* Optional Filtered / Directory Stores & Product Search Results */}
       {isFilterOrDirectoryActive && (
-        <section
-          id="filtered-stores-section"
-          aria-labelledby="filtered-stores-heading"
-          className="space-y-6 pt-2"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <h2
-                id="filtered-stores-heading"
-                className="text-[20px] lg:text-[22px] font-extrabold text-ink"
-              >
-                {selectedTile
-                  ? `متاجر قسم «${selectedTile.name}»`
-                  : searchQuery.trim()
-                  ? `نتائج البحث عن «${searchQuery.trim()}»`
-                  : 'جميع المتاجر في فاقوس'}
-              </h2>
-              <span className="text-[14px] font-bold text-ink-soft">
-                {searchQuery.trim()
-                  ? `(${matchingProducts.length} منتج • ${filteredStores.length} متجر)`
-                  : `(${filteredStores.length})`}
-              </span>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedTileId(null);
-                onSearchChange('');
-                setShowAllStoresDirectory(false);
-              }}
-              className="min-h-[44px] px-3.5 py-1.5 rounded-[12px] bg-tile text-ink text-[13px] font-bold inline-flex items-center gap-1.5 active:scale-[.98] transition-transform duration-120 cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-              <span>إغلاق التصفية</span>
-            </button>
-          </div>
-
-          {/* Matching Products Grid (when searching) */}
-          {searchQuery.trim() && matchingProducts.length > 0 && (
-            <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-[17px] font-extrabold text-ink">
-                  المنتجات والوجبات المطابقة ({matchingProducts.length})
-                </h3>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                {matchingProducts.map(({ product, store }) => (
-                  <div key={product.id} className="flex flex-col gap-1.5">
-                    {store && (
-                      <button
-                        type="button"
-                        onClick={() => onSelectStore(store)}
-                        className="self-start text-[12px] font-bold text-brand hover:underline px-1 inline-flex items-center gap-1"
-                      >
-                        <StoreIcon className="w-3.5 h-3.5 shrink-0" />
-                        <span>من: {store.arabicName || store.name}</span>
-                      </button>
-                    )}
-                    <ProductCard
-                      product={product}
-                      onSelect={(p) => {
-                        if (store) {
-                          setSelectedSearchProduct({ product: p, store });
-                        }
-                      }}
-                    />
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {error ? (
-            <div className="rounded-[16px] bg-paper border border-sand p-8 text-center max-w-md mx-auto space-y-3">
-              <AlertCircle className="w-10 h-10 text-badge mx-auto" />
-              <p className="text-[16px] font-bold text-ink">
-                تعذر تحميل المتاجر حالياً
-              </p>
-              <p className="text-[14px] text-ink-soft">{error}</p>
-              {onRetry && (
-                <button
-                  type="button"
-                  onClick={onRetry}
-                  className="min-h-[44px] px-5 py-2 rounded-[12px] bg-brand text-paper text-[14px] font-bold active:scale-[.98] transition-transform duration-120 cursor-pointer"
-                >
-                  إعادة المحاولة
-                </button>
-              )}
-            </div>
-          ) : filteredStores.length === 0 && matchingProducts.length === 0 ? (
-            <div className="rounded-[16px] bg-tile/60 border border-sand p-8 text-center max-w-md mx-auto space-y-3">
-              <StoreIcon className="w-10 h-10 text-ink-soft mx-auto" />
-              <p className="text-[16px] font-bold text-ink">
-                {searchQuery.trim()
-                  ? `لم يتم العثور على منتجات أو متاجر تطابق «${searchQuery.trim()}»`
-                  : 'لا توجد متاجر في هذا القسم الآن'}
-              </p>
-              <p className="text-[14px] text-ink-soft">
-                يمكنك استعراض بقية المتاجر المفتوحة في فاقوس.
-              </p>
-              <button
-                type="button"
-                onClick={handleShowAllStores}
-                className="min-h-[44px] px-5 py-2 rounded-[12px] bg-brand text-paper text-[14px] font-bold active:scale-[.98] transition-transform duration-120 cursor-pointer"
-              >
-                عرض كل المتاجر
-              </button>
-            </div>
-          ) : (
-            filteredStores.length > 0 && (
-              <div className="space-y-3">
-                {searchQuery.trim() && (
-                  <h3 className="text-[17px] font-extrabold text-ink">
-                    المتاجر المطابقة ({filteredStores.length})
-                  </h3>
-                )}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                  {filteredStores.map((store) => (
-                    <StoreCard
-                      key={store.id}
-                      store={store}
-                      onClick={onSelectStore}
-                    />
-                  ))}
-                </div>
-              </div>
-            )
-          )}
-        </section>
+        <HomeDirectorySection
+          selectedTile={selectedTile}
+          searchQuery={searchQuery}
+          matchingProducts={matchingProducts}
+          filteredStores={filteredStores}
+          error={error}
+          onRetry={onRetry}
+          onSelectStore={onSelectStore}
+          onSelectSearchProduct={setSelectedSearchProduct}
+          onShowAllStores={handleShowAllStores}
+          onCloseFilter={handleCloseFilter}
+        />
       )}
 
-      {/* 3. Top-Rated Row (~75% Right) + Fast Delivery Promo Card (~25% Left) */}
+      {/* Top-Rated Row + Fast Delivery Card */}
       <section aria-labelledby="top-rated-heading">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-          {/* Right Column (75% on Desktop): Top-Rated Stores Header + 4 Store Cards */}
           <div className="lg:col-span-9 flex flex-col justify-between space-y-4">
             <div className="flex items-center justify-between gap-4">
               <div className="flex items-center gap-2">
@@ -481,9 +376,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               </div>
             ) : error ? (
               <div className="rounded-[16px] bg-paper border border-sand p-6 text-center space-y-3">
-                <p className="text-[15px] font-bold text-ink">
-                  تعذر تحميل المتاجر حالياً
-                </p>
+                <p className="text-[15px] font-bold text-ink">تعذر تحميل المتاجر حالياً</p>
                 {onRetry && (
                   <button
                     type="button"
@@ -508,12 +401,10 @@ export const HomePage: React.FC<HomePageProps> = ({
             )}
           </div>
 
-          {/* Left Column (25% on Desktop, Full Width on Tablet & Mobile): Fast Delivery Card */}
           <aside
             aria-label="مميزات التوصيل السريع"
             className="lg:col-span-3 rounded-[20px] bg-mint p-5 flex flex-row lg:flex-col xl:flex-row items-center justify-between gap-3 overflow-hidden relative"
           >
-            {/* Right side of Promo Card: Heading, Subtitle, Button */}
             <div className="flex-1 text-start space-y-2 z-10">
               <h3 className="text-[20px] xl:text-[22px] font-extrabold text-ink leading-snug whitespace-pre-line">
                 {FAST_DELIVERY_CARD_CONFIG.title}
@@ -537,7 +428,6 @@ export const HomePage: React.FC<HomePageProps> = ({
               </div>
             </div>
 
-            {/* Left side of Promo Card: Green Scooter Courier Illustration */}
             <div className="w-[125px] sm:w-[145px] lg:w-[138px] xl:w-[142px] shrink-0 flex items-end justify-center">
               <img
                 src={FAST_DELIVERY_CARD_CONFIG.illustrationPath}
@@ -553,22 +443,14 @@ export const HomePage: React.FC<HomePageProps> = ({
         </div>
       </section>
 
-      {/* 4. Features Strip ("شريط المميزات") */}
+      {/* Features Strip */}
       <section
         aria-label="مميزات منصة أوردرك فاقوس"
         className="relative rounded-[20px] bg-mint-soft px-4 py-5 lg:px-8 lg:py-6 overflow-hidden"
       >
         <div className="relative z-10 grid grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-0">
           {HOME_FEATURES_ITEMS.map((item, idx) => {
-            const IconComponent =
-              item.icon === 'star'
-                ? Star
-                : item.icon === 'gift'
-                ? Gift
-                : item.icon === 'headphones'
-                ? Headphones
-                : ShieldCheck;
-
+            const IconComponent = FEATURE_ICONS[item.icon] ?? ShieldCheck;
             return (
               <div
                 key={item.id}
@@ -587,7 +469,6 @@ export const HomePage: React.FC<HomePageProps> = ({
           })}
         </div>
 
-        {/* Bottom-Left Decorative Green Leaf */}
         <svg
           viewBox="0 0 80 70"
           fill="none"
@@ -611,7 +492,6 @@ export const HomePage: React.FC<HomePageProps> = ({
         </svg>
       </section>
 
-      {/* Quick Product Modal from Global Search */}
       <ProductModal
         product={selectedSearchProduct?.product || null}
         store={selectedSearchProduct?.store || null}

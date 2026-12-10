@@ -96,6 +96,8 @@ export function useAppController() {
         status: OrderStatus;
         paymentStatus?: PaymentStatus;
         statusNotes?: string;
+        deliveryFeeSetByAdmin?: boolean;
+        deliveryFee?: number;
       }
     >
   >({});
@@ -403,6 +405,8 @@ export function useAppController() {
       status: OrderStatus;
       paymentStatus?: PaymentStatus;
       statusNotes?: string;
+      deliveryFeeSetByAdmin?: boolean;
+      deliveryFee?: number;
     }
   ) => {
     const statusChanged = prevSnap.status !== updatedOrder.status;
@@ -412,8 +416,13 @@ export function useAppController() {
     const noteChanged =
       Boolean(updatedOrder.statusNotes) &&
       prevSnap.statusNotes !== updatedOrder.statusNotes;
+    const feeSetNow =
+      !prevSnap.deliveryFeeSetByAdmin && Boolean(updatedOrder.deliveryFeeSetByAdmin);
+    const feeUpdated =
+      Boolean(updatedOrder.deliveryFeeSetByAdmin) &&
+      prevSnap.deliveryFee !== updatedOrder.deliveryFee;
 
-    if (!statusChanged && !paymentChanged && !noteChanged) return;
+    if (!statusChanged && !paymentChanged && !noteChanged && !feeSetNow && !feeUpdated) return;
 
     const meta =
       ORDER_STATUS_VISUAL_META[updatedOrder.status] || ORDER_STATUS_VISUAL_META.new;
@@ -421,7 +430,15 @@ export function useAppController() {
     let title = `${meta.label} (${updatedOrder.storeName})`;
     let message = meta.description;
 
-    if (!statusChanged && paymentChanged) {
+    if (feeSetNow || feeUpdated) {
+      const feeText =
+        updatedOrder.deliveryFee === 0 ? 'مجاني (0 ج.م)' : `${updatedOrder.deliveryFee} ج.م`;
+      title =
+        updatedOrder.status === 'accepted' && statusChanged
+          ? `تم قبول الطلب وتحديد التوصيل (${updatedOrder.orderNumber})`
+          : `تم تحديد سعر التوصيل (${updatedOrder.orderNumber})`;
+      message = `سعر التوصيل: ${feeText} — الإجمالي النهائي: ${updatedOrder.total} ج.م`;
+    } else if (!statusChanged && paymentChanged) {
       title =
         updatedOrder.paymentStatus === 'paid'
           ? `تم تأكيد استلام الدفع بنجاح ✓ (${updatedOrder.orderNumber})`
@@ -496,6 +513,8 @@ export function useAppController() {
             status: ord.status,
             paymentStatus: ord.paymentStatus,
             statusNotes: ord.statusNotes,
+            deliveryFeeSetByAdmin: ord.deliveryFeeSetByAdmin,
+            deliveryFee: ord.deliveryFee,
           };
         });
       },
@@ -515,6 +534,8 @@ export function useAppController() {
         status: updated.status,
         paymentStatus: updated.paymentStatus,
         statusNotes: updated.statusNotes,
+        deliveryFeeSetByAdmin: updated.deliveryFeeSetByAdmin,
+        deliveryFee: updated.deliveryFee,
       };
     };
 
@@ -581,6 +602,8 @@ export function useAppController() {
         status: newOrder.status,
         paymentStatus: newOrder.paymentStatus,
         statusNotes: newOrder.statusNotes,
+        deliveryFeeSetByAdmin: newOrder.deliveryFeeSetByAdmin,
+        deliveryFee: newOrder.deliveryFee,
       };
       setCustomerOrders((prev) => [newOrder, ...prev.filter((o) => o.id !== newOrder.id)]);
       setAdminFocusedOrderId(newOrder.id);

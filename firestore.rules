@@ -15,9 +15,11 @@ service cloud.firestore {
     function isAdmin() {
       return isSignedIn() && (
         request.auth.token.admin == true ||
-        request.auth.token.email == 'ibrahim.m.dev2@gmail.com' ||
-        request.auth.token.email == 'lumerecompany@gmail.com' ||
-        request.auth.token.email == 'admin@orderak.com' ||
+        (request.auth.token.email_verified == true && (
+          request.auth.token.email == 'ibrahim.m.dev2@gmail.com' ||
+          request.auth.token.email == 'lumerecompany@gmail.com' ||
+          request.auth.token.email == 'admin@orderak.com'
+        )) ||
         (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
           get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin')
       );
@@ -97,7 +99,8 @@ service cloud.firestore {
         ('paymentMethod' in data) && data.paymentMethod == 'cash_on_delivery' &&
         ('paymentStatus' in data) && data.paymentStatus == 'unpaid' &&
         ('subtotal' in data) && data.subtotal is number && data.subtotal >= 0 && data.subtotal <= 100000 &&
-        ('deliveryFee' in data) && data.deliveryFee is number && data.deliveryFee >= 0 && data.deliveryFee <= 500 &&
+        ('deliveryFee' in data) && data.deliveryFee == 0 &&
+        (!('deliveryFeeSetByAdmin' in data) || data.deliveryFeeSetByAdmin == false) &&
         ('total' in data) && data.total is number && data.total >= 0 && data.total <= 100000 &&
         ('items' in data) && data.items is list && data.items.size() >= 1 && data.items.size() <= 50 &&
         ('createdAt' in data) && data.createdAt is string && data.createdAt.size() >= 10 && data.createdAt.size() <= 64 &&
@@ -131,14 +134,33 @@ service cloud.firestore {
         ));
     }
 
-    // Immutable order fields that no client may alter after creation (7.3.2)
-    function preservesImmutableOrderFields() {
+    // Core identity & timestamp fields that no client (not even admin) may alter after creation
+    function preservesCoreOrderIdentity() {
       return !request.resource.data.diff(resource.data).affectedKeys().hasAny([
         'createdAt',
-        'customerId',
-        'total',
-        'items'
+        'customerId'
       ]);
+    }
+
+    // Pricing & line-item fields locked for non-admin clients after creation (7.3.2)
+    function preservesNonAdminOrderPricing() {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+        'total',
+        'items',
+        'subtotal',
+        'deliveryFee',
+        'deliveryFeeSetByAdmin',
+        'discount'
+      ]);
+    }
+
+    function isValidAdminOrderUpdate(data) {
+      return (!('deliveryFee' in data) || (data.deliveryFee is number && data.deliveryFee >= 0 && data.deliveryFee <= 500)) &&
+        (!('deliveryFeeSetByAdmin' in data) || data.deliveryFeeSetByAdmin is bool) &&
+        (!('subtotal' in data) || (data.subtotal is number && data.subtotal >= 0 && data.subtotal <= 100000)) &&
+        (!('discount' in data) || (data.discount is number && data.discount >= 0 && data.discount <= 50000)) &&
+        (!('total' in data) || (data.total is number && data.total >= 0 && data.total <= 100500)) &&
+        (!('items' in data) || (data.items is list && data.items.size() >= 1 && data.items.size() <= 60));
     }
 
     // ===============================================================
@@ -207,10 +229,11 @@ service cloud.firestore {
       // Order creation requires full schema validation (cash_on_delivery, unpaid, status == 'new', valid Egyptian phone)
       allow create: if isAdmin() || isValidNewOrder(request.resource.data, orderId);
 
-      allow update: if preservesImmutableOrderFields() && (
-        isAdmin()
+      allow update: if preservesCoreOrderIdentity() && (
+        (isAdmin() && isValidAdminOrderUpdate(request.resource.data))
         || (
-          isSignedIn()
+          preservesNonAdminOrderPricing()
+          && isSignedIn()
           && resource.data.customerId == request.auth.uid
           && resource.data.status in ['new', 'pending', 'under_review']
           && request.resource.data.status == 'cancelled'

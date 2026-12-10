@@ -24,31 +24,20 @@ import {
   OrderStatus,
 } from '../types';
 import { INITIAL_STORES, INITIAL_PRODUCTS, INITIAL_OFFERS } from '../data/initialData';
-import { normalizeOrder } from './orderService';
+import {
+  normalizeOrder,
+  ORDER_UPDATED_EVENT,
+  saveMemoryFallbackOrder,
+} from './orderService';
 import { getInstantStores, saveLocalStores } from './storeService';
 import { getInstantOffers } from './offerService';
-import {
-  COMPLAINTS_CONTACT,
-  FAQOUS_DELIVERY_PROMO,
-  isFaqousDeliveryPromoActive,
-} from '../../shared';
+import { COMPLAINTS_CONTACT } from '../../shared';
 
 const SETTINGS_CACHE_KEY = 'orderak_platform_settings_v1';
 export const HERO_BANNERS_UPDATED_EVENT = 'orderak:hero-banners-updated';
 export const PLATFORM_SETTINGS_UPDATED_EVENT = 'orderak:platform-settings-updated';
 
-const PROMO_HERO_SLIDE: HeroSlideConfig = {
-  id: 'hero-slide-promo-10egp',
-  titlePrefix: 'توصيل بـ 10 جنيه',
-  highlight: 'لأي مكان في فاقوس!',
-  subtitle: `${FAQOUS_DELIVERY_PROMO.durationLabel} — سعر توصيل موحد 10 ج.م لأي مكان داخل فاقوس تلقائياً بدون كود`,
-  ctaLabel: 'اكتشف العرض الآن',
-  image: '/hero/burger-combo.png',
-  isActive: true,
-};
-
 export const DEFAULT_HERO_SLIDES: HeroSlideConfig[] = [
-  ...(isFaqousDeliveryPromoActive() ? [PROMO_HERO_SLIDE] : []),
   {
     id: 'hero-slide-1',
     titlePrefix: 'اطلب أكلك',
@@ -88,10 +77,7 @@ export const DEFAULT_HERO_SLIDES: HeroSlideConfig[] = [
 ];
 
 function withActiveDeliveryPromoSlide(slides: HeroSlideConfig[]): HeroSlideConfig[] {
-  const withoutOldPromo = slides.filter((s) => s.id !== PROMO_HERO_SLIDE.id);
-  if (isFaqousDeliveryPromoActive()) {
-    return [PROMO_HERO_SLIDE, ...withoutOldPromo];
-  }
+  const withoutOldPromo = slides.filter((s) => s.id !== 'hero-slide-promo-10egp');
   return withoutOldPromo.length > 0 ? withoutOldPromo : DEFAULT_HERO_SLIDES;
 }
 
@@ -125,6 +111,35 @@ export async function saveHeroSlides(heroSlides: HeroSlideConfig[]): Promise<voi
       })
     );
   }
+}
+
+export function normalizeHeroSlides(
+  slides: HeroSlideConfig[],
+  fallbackSubtitle = 'خصومات وعروض من أفضل المتاجر في منطقتك',
+  fallbackCtaLabel = 'اكتشف العروض'
+): HeroSlideConfig[] {
+  return slides.map((s, idx) => ({
+    id: s.id || `hero-slide-${idx + 1}`,
+    titlePrefix: s.titlePrefix.trim() || 'اطلب أكلك',
+    highlight: s.highlight.trim() || 'المفضل !',
+    subtitle: s.subtitle.trim() || fallbackSubtitle,
+    ctaLabel: s.ctaLabel.trim() || fallbackCtaLabel,
+    image: s.image?.trim() || '/hero/burger-combo.png',
+    offerCode: s.offerCode?.trim() || undefined,
+    isActive: true,
+  }));
+}
+
+export function createDefaultHeroSlide(): HeroSlideConfig {
+  return {
+    id: `hero-slide-${Date.now()}`,
+    titlePrefix: 'عرض جديد',
+    highlight: 'لفترة محدودة !',
+    subtitle: 'اكتب وصف العرض أو النص الترويجي الذي يظهر للعملاء هنا',
+    ctaLabel: 'اكتشف العروض',
+    image: '/hero/burger-combo.png',
+    isActive: true,
+  };
 }
 
 export interface DatabaseStats {
@@ -359,14 +374,17 @@ export async function modifyOrderDetails(
   fallbackBaseOrder?: Order
 ): Promise<Order | null> {
   const now = new Date().toISOString();
+  const safeDeliveryFee = Math.max(0, Number(params.deliveryFee) || 0);
+  const safeDiscount = Math.max(0, Number(params.discount) || 0);
   const subtotal = params.items.reduce((acc, it) => acc + it.totalPrice, 0);
-  const total = Math.max(0, subtotal + params.deliveryFee - params.discount);
+  const total = Math.max(0, subtotal + safeDeliveryFee - safeDiscount);
 
   const updateData: Partial<Order> = stripUndefinedDeep({
     items: params.items,
     subtotal,
-    deliveryFee: params.deliveryFee,
-    discount: params.discount,
+    deliveryFee: safeDeliveryFee,
+    deliveryFeeSetByAdmin: true,
+    discount: safeDiscount,
     total,
     adminModified: true,
     adminModificationNotes:
@@ -375,16 +393,106 @@ export async function modifyOrderDetails(
     ...(params.status ? { status: params.status } : {}),
   });
 
+  const merged = fallbackBaseOrder
+    ? normalizeOrder({ ...fallbackBaseOrder, ...updateData, id: orderId })
+    : null;
+  if (merged) {
+    saveMemoryFallbackOrder(merged);
+  }
+
   try {
     const docRef = doc(db, 'orders', orderId);
     await setDoc(docRef, updateData, { merge: true });
-    return fallbackBaseOrder
-      ? normalizeOrder({ ...fallbackBaseOrder, ...updateData, id: orderId })
-      : null;
   } catch (error) {
     logFirestoreWarning(error, OperationType.UPDATE, `orders/${orderId}`);
-    return null;
   }
+
+  if (typeof window !== 'undefined' && merged) {
+    window.dispatchEvent(new CustomEvent(ORDER_UPDATED_EVENT, { detail: merged }));
+  }
+  return merged;
+}
+
+export async function confirmOrderAndSetDeliveryFee(
+  orderId: string,
+  deliveryFee: number,
+  options?: {
+    notes?: string;
+    nextStatus?: OrderStatus;
+    fallbackBaseOrder?: Order;
+  }
+): Promise<Order | null> {
+  const now = new Date().toISOString();
+  const safeFee = Math.max(0, Math.round(Number(deliveryFee) * 100) / 100);
+  const baseOrder = options?.fallbackBaseOrder;
+  const docRef = doc(db, 'orders', orderId);
+
+  let currentData: Order | undefined = baseOrder;
+  try {
+    const snap = await getDoc(docRef);
+    if (snap.exists()) {
+      currentData = normalizeOrder(
+        { id: snap.id, ...(snap.data() as Partial<Order>) },
+        baseOrder
+      );
+    }
+  } catch {
+    // fallback to baseOrder
+  }
+
+  const subtotal =
+    typeof currentData?.subtotal === 'number'
+      ? currentData.subtotal
+      : (currentData?.items || []).reduce((acc, it) => acc + (Number(it.totalPrice) || 0), 0);
+  const discount = Math.max(0, Number(currentData?.discount) || 0);
+  const total = Math.max(0, subtotal + safeFee - discount);
+
+  const currentStatus = currentData?.status || 'new';
+  const resolvedStatus: OrderStatus =
+    options?.nextStatus ||
+    (currentStatus === 'new' || currentStatus === 'under_review'
+      ? 'accepted'
+      : currentStatus);
+
+  const feeNote =
+    options?.notes?.trim() ||
+    (resolvedStatus === 'accepted'
+      ? `تم قبول الطلب وتحديد رسوم التوصيل: ${safeFee} ج.م`
+      : `تم تحديث رسوم التوصيل من الإدارة: ${safeFee} ج.م`);
+
+  const prevHistory = currentData?.statusHistory || [];
+  const nextHistoryEntry = stripUndefinedDeep({
+    status: resolvedStatus,
+    previousStatus: currentStatus !== resolvedStatus ? currentStatus : undefined,
+    timestamp: now,
+    note: feeNote,
+    actor: 'admin' as const,
+  });
+
+  const updateData: Partial<Order> = stripUndefinedDeep({
+    deliveryFee: safeFee,
+    deliveryFeeSetByAdmin: true,
+    total,
+    status: resolvedStatus,
+    statusNotes: feeNote,
+    statusHistory: [...prevHistory, nextHistoryEntry],
+    updatedAt: now,
+  });
+
+  const merged = normalizeOrder({ ...(currentData || {}), ...updateData, id: orderId });
+  saveMemoryFallbackOrder(merged);
+
+  try {
+    await setDoc(docRef, updateData, { merge: true });
+  } catch (error) {
+    logFirestoreWarning(error, OperationType.UPDATE, `orders/${orderId}`);
+  }
+
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(ORDER_UPDATED_EVENT, { detail: merged }));
+  }
+
+  return merged;
 }
 
 export async function exportDatabaseBackup(): Promise<string> {

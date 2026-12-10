@@ -162,9 +162,8 @@ function createRulesBackedEnv(rulesText: string): UnifiedTestEnv {
       typeof data.subtotal === 'number' &&
       data.subtotal >= 0 &&
       data.subtotal <= 100000 &&
-      typeof data.deliveryFee === 'number' &&
-      data.deliveryFee >= 0 &&
-      data.deliveryFee <= 500 &&
+      data.deliveryFee === 0 &&
+      (!('deliveryFeeSetByAdmin' in data) || data.deliveryFeeSetByAdmin === false) &&
       typeof data.discount === 'number' &&
       data.discount >= 0 &&
       data.discount <= 50000 &&
@@ -294,11 +293,26 @@ function createRulesBackedEnv(rulesText: string): UnifiedTestEnv {
         }
         if (op === 'update') {
           const diff = affectedKeys();
-          // Preserves immutable order fields (7.3.2)
-          if (diff.some((k) => ['createdAt', 'customerId', 'total', 'items'].includes(k))) {
+          // Core identity & timestamp fields cannot be mutated by anyone
+          if (diff.some((k) => ['createdAt', 'customerId'].includes(k))) {
             return false;
           }
-          if (isAdmin) return true;
+          if (isAdmin) {
+            if ('deliveryFee' in newData && (typeof newData.deliveryFee !== 'number' || newData.deliveryFee < 0 || newData.deliveryFee > 500)) {
+              return false;
+            }
+            if ('deliveryFeeSetByAdmin' in newData && typeof newData.deliveryFeeSetByAdmin !== 'boolean') {
+              return false;
+            }
+            if ('total' in newData && (typeof newData.total !== 'number' || newData.total < 0 || newData.total > 100500)) {
+              return false;
+            }
+            return true;
+          }
+
+          if (diff.some((k) => ['total', 'items', 'subtotal', 'deliveryFee', 'deliveryFeeSetByAdmin', 'discount'].includes(k))) {
+            return false;
+          }
 
           // Customer cancellation rule
           if (
@@ -867,7 +881,7 @@ describe('Firestore Security Rules (@firebase/rules-unit-testing)', () => {
       })
     );
 
-    // Even admin cannot mutate immutable fields (createdAt, customerId, total, items)
+    // Even admin cannot mutate core identity/timestamp fields (createdAt, customerId)
     await assertFails(
       adminDb.updateDoc(adminDb.doc('orders', 'ord-immutable'), {
         customerId: 'cust-hijacked',
@@ -876,6 +890,90 @@ describe('Firestore Security Rules (@firebase/rules-unit-testing)', () => {
     await assertFails(
       adminDb.updateDoc(adminDb.doc('orders', 'ord-immutable'), {
         createdAt: '1999-01-01T00:00:00.000Z',
+      })
+    );
+  });
+
+  it('15. requires new customer orders to start with deliveryFee == 0 and lets Admin set deliveryFee & total after confirmation', async () => {
+    const customerDb = testEnv.authenticatedContext('cust-1').firestore();
+    const adminDb = testEnv.authenticatedContext('admin-1', { admin: true }).firestore();
+
+    // Customer cannot pre-set a deliveryFee or claim deliveryFeeSetByAdmin: true at creation
+    await assertFails(
+      customerDb.setDoc(customerDb.doc('orders', 'ord-preset-fee'), {
+        id: 'ord-preset-fee',
+        orderNumber: 'ORD-5501',
+        customerId: 'cust-1',
+        customerName: 'كريم أحمد',
+        customerPhone: '01012345678',
+        deliveryAddress: 'فاقوس — شارع الدروس',
+        storeId: 'store-doner-ali',
+        storeName: 'دونر علي',
+        status: 'new',
+        paymentMethod: 'cash_on_delivery',
+        paymentStatus: 'unpaid',
+        subtotal: 200,
+        deliveryFee: 15,
+        deliveryFeeSetByAdmin: true,
+        discount: 0,
+        total: 215,
+        items: [{ productId: 'p1', quantity: 1 }],
+        createdAt: '2026-12-10T10:00:00.000Z',
+        updatedAt: '2026-12-10T10:00:00.000Z',
+      })
+    );
+
+    // Valid order creation with deliveryFee == 0 and deliveryFeeSetByAdmin == false
+    await assertSucceeds(
+      customerDb.setDoc(customerDb.doc('orders', 'ord-deferred-fee'), {
+        id: 'ord-deferred-fee',
+        orderNumber: 'ORD-5502',
+        customerId: 'cust-1',
+        customerName: 'كريم أحمد',
+        customerPhone: '01012345678',
+        deliveryAddress: 'فاقوس — شارع الدروس',
+        storeId: 'store-doner-ali',
+        storeName: 'دونر علي',
+        status: 'new',
+        paymentMethod: 'cash_on_delivery',
+        paymentStatus: 'unpaid',
+        subtotal: 200,
+        deliveryFee: 0,
+        deliveryFeeSetByAdmin: false,
+        discount: 0,
+        total: 200,
+        items: [{ productId: 'p1', quantity: 1 }],
+        createdAt: '2026-12-10T10:00:00.000Z',
+        updatedAt: '2026-12-10T10:00:00.000Z',
+      })
+    );
+
+    // Customer cannot update deliveryFee or total after creation
+    await assertFails(
+      customerDb.updateDoc(customerDb.doc('orders', 'ord-deferred-fee'), {
+        deliveryFee: 20,
+        deliveryFeeSetByAdmin: true,
+        total: 220,
+      })
+    );
+
+    // Admin cannot set invalid negative deliveryFee
+    await assertFails(
+      adminDb.updateDoc(adminDb.doc('orders', 'ord-deferred-fee'), {
+        deliveryFee: -10,
+        deliveryFeeSetByAdmin: true,
+        total: 190,
+      })
+    );
+
+    // Admin confirms order and sets deliveryFee + updated total
+    await assertSucceeds(
+      adminDb.updateDoc(adminDb.doc('orders', 'ord-deferred-fee'), {
+        status: 'accepted',
+        deliveryFee: 20,
+        deliveryFeeSetByAdmin: true,
+        total: 220,
+        updatedAt: '2026-12-10T10:05:00.000Z',
       })
     );
   });

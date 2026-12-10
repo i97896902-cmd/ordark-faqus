@@ -60,6 +60,23 @@ interface OrdersTabProps {
   ) => Promise<void>;
   handleOpenEditOrder: (order: Order) => void;
   handleSaveOrderEdit: () => Promise<void>;
+  acceptingOrderWithFee: Order | null;
+  setAcceptingOrderWithFee: (ord: Order | null) => void;
+  acceptDeliveryFeeInput: string;
+  setAcceptDeliveryFeeInput: (val: string) => void;
+  acceptFeeNotesInput: string;
+  setAcceptFeeNotesInput: (val: string) => void;
+  isConfirmingOrderFee: boolean;
+  handleOpenAcceptWithFee: (order: Order) => void;
+  handleConfirmAcceptWithFee: () => Promise<void>;
+  deletingOrder: Order | null;
+  setDeletingOrder: (ord: Order | null) => void;
+  confirmBulkDeleteOpen: boolean;
+  setConfirmBulkDeleteOpen: (open: boolean) => void;
+  isDeletingOrders: boolean;
+  handleExportOrdersExcel: () => void;
+  handleConfirmDeleteSingleOrder: () => Promise<void>;
+  handleConfirmDeleteBulkOrders: () => Promise<void>;
   onTrackOrderAsCustomer?: (order: Order) => void;
 }
 
@@ -101,6 +118,23 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
   handleUpdatePaymentStatus,
   handleOpenEditOrder,
   handleSaveOrderEdit,
+  acceptingOrderWithFee,
+  setAcceptingOrderWithFee,
+  acceptDeliveryFeeInput,
+  setAcceptDeliveryFeeInput,
+  acceptFeeNotesInput,
+  setAcceptFeeNotesInput,
+  isConfirmingOrderFee,
+  handleOpenAcceptWithFee,
+  handleConfirmAcceptWithFee,
+  deletingOrder,
+  setDeletingOrder,
+  confirmBulkDeleteOpen,
+  setConfirmBulkDeleteOpen,
+  isDeletingOrders,
+  handleExportOrdersExcel,
+  handleConfirmDeleteSingleOrder,
+  handleConfirmDeleteBulkOrders,
   onTrackOrderAsCustomer,
 }) => {
   return (
@@ -116,6 +150,10 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
         setSoundMuted={setSoundMuted}
         isRefreshing={isRefreshing}
         onRefreshOrders={handleRefreshOrders}
+        totalOrdersCount={orders.length}
+        filteredOrdersCount={filteredOrders.length}
+        onExportOrdersExcel={handleExportOrdersExcel}
+        onRequestBulkDeleteOrders={() => setConfirmBulkDeleteOpen(true)}
       />
 
       {filteredOrders.length === 0 ? (
@@ -160,6 +198,8 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
               onOpenEditOrder={handleOpenEditOrder}
               onUpdateOrderStatus={handleUpdateOrderStatus}
               onUpdatePaymentStatus={handleUpdatePaymentStatus}
+              onRequestAcceptWithFee={handleOpenAcceptWithFee}
+              onRequestDeleteOrder={(targetOrd) => setDeletingOrder(targetOrd)}
               onTrackOrderAsCustomer={onTrackOrderAsCustomer}
             />
           ))}
@@ -186,6 +226,22 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
         setPreviewImage={setPreviewImage}
         handleUpdateOrderStatus={handleUpdateOrderStatus}
         handleSaveOrderEdit={handleSaveOrderEdit}
+        acceptingOrderWithFee={acceptingOrderWithFee}
+        setAcceptingOrderWithFee={setAcceptingOrderWithFee}
+        acceptDeliveryFeeInput={acceptDeliveryFeeInput}
+        setAcceptDeliveryFeeInput={setAcceptDeliveryFeeInput}
+        acceptFeeNotesInput={acceptFeeNotesInput}
+        setAcceptFeeNotesInput={setAcceptFeeNotesInput}
+        isConfirmingOrderFee={isConfirmingOrderFee}
+        handleConfirmAcceptWithFee={handleConfirmAcceptWithFee}
+        deletingOrder={deletingOrder}
+        setDeletingOrder={setDeletingOrder}
+        confirmBulkDeleteOpen={confirmBulkDeleteOpen}
+        setConfirmBulkDeleteOpen={setConfirmBulkDeleteOpen}
+        filteredOrdersCount={filteredOrders.length}
+        isDeletingOrders={isDeletingOrders}
+        handleConfirmDeleteSingleOrder={handleConfirmDeleteSingleOrder}
+        handleConfirmDeleteBulkOrders={handleConfirmDeleteBulkOrders}
       />
     </div>
   );

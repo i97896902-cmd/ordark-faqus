@@ -153,7 +153,7 @@ describe('Server Pricing Engine: calculateOrderTotals & Cash-Only Enforcement', 
     expect(res.total).toBe(200); // Deducted from subtotal even when deliveryFee === 0
   });
 
-  it('applies fixed discount coupon accurately', () => {
+  it('keeps deliveryFee at 0 before admin confirmation even with fixed discount coupon', () => {
     const res = calculateOrderTotals({
       store: { id: 'store-1', name: 'قصر المشويات', deliveryFee: 20 },
       items: [
@@ -172,12 +172,12 @@ describe('Server Pricing Engine: calculateOrderTotals & Cash-Only Enforcement', 
     });
 
     expect(res.subtotal).toBe(220);
-    expect(res.deliveryFee).toBe(20);
+    expect(res.deliveryFee).toBe(0);
     expect(res.discount).toBe(50);
-    expect(res.total).toBe(190); // 220 - 50 + 20
+    expect(res.total).toBe(170); // 220 - 50 (delivery fee added later by admin)
   });
 
-  it('applies free_delivery coupon accurately', () => {
+  it('keeps deliveryFee and free_delivery coupon discount at 0 until admin prices delivery', () => {
     const res = calculateOrderTotals({
       store: { id: 'store-1', name: 'قصر المشويات', deliveryFee: 25 },
       items: [{ productId: 'prod-1', quantity: 2 }], // subtotal = 240
@@ -193,13 +193,13 @@ describe('Server Pricing Engine: calculateOrderTotals & Cash-Only Enforcement', 
     });
 
     expect(res.subtotal).toBe(240);
-    expect(res.baseDeliveryFee).toBe(25);
+    expect(res.baseDeliveryFee).toBe(0);
     expect(res.deliveryFee).toBe(0);
-    expect(res.discount).toBe(25);
+    expect(res.discount).toBe(0);
     expect(res.total).toBe(240);
   });
 
-  it('uses the platform delivery fee instead of the store fee when configured', () => {
+  it('ignores store and platform base delivery fee at order submission time', () => {
     const res = calculateOrderTotals({
       store: { id: 'store-1', name: 'قصر المشويات', deliveryFee: 25 },
       deliveryBaseFee: 12,
@@ -215,92 +215,38 @@ describe('Server Pricing Engine: calculateOrderTotals & Cash-Only Enforcement', 
       },
     });
 
-    expect(res.baseDeliveryFee).toBe(12);
+    expect(res.baseDeliveryFee).toBe(0);
     expect(res.deliveryFee).toBe(0);
-    expect(res.discount).toBe(12);
+    expect(res.discount).toBe(0);
     expect(res.total).toBe(120);
   });
 
-  it('defaults deliveryFee to 15 when store deliveryFee is missing, NaN, or negative after 1-day promo expires', () => {
+  it('defaults deliveryFee to 0 regardless of missing, negative, or promo timestamps until admin confirms order', () => {
     const resMissing = calculateOrderTotals({
       store: { id: 'store-1', name: 'متجر بدون رسوم محددة', deliveryFee: undefined },
       items: [{ productId: 'prod-2', quantity: 1 }],
       products: sampleProducts,
       nowMs: POST_PROMO_NOW_MS,
     });
-    expect(resMissing.deliveryFee).toBe(15);
-    expect(resMissing.total).toBe(115);
+    expect(resMissing.deliveryFee).toBe(0);
+    expect(resMissing.total).toBe(100);
 
     const resNegative = calculateOrderTotals({
       store: { id: 'store-1', name: 'متجر برسوم سالبة', deliveryFee: -10 },
       items: [{ productId: 'prod-2', quantity: 1 }],
       products: sampleProducts,
-      nowMs: POST_PROMO_NOW_MS,
+      nowMs: DURING_PROMO_NOW_MS,
+      isFirstOrderEligible: true,
     });
-    expect(resNegative.deliveryFee).toBe(15);
-    expect(resNegative.total).toBe(115);
-  });
+    expect(resNegative.deliveryFee).toBe(0);
+    expect(resNegative.firstOrderFreeDeliveryApplied).toBe(false);
+    expect(resNegative.total).toBe(100);
 
-  it('applies flat 10 EGP delivery promo across Faqous for 1 day and expires automatically afterward', () => {
     expect(isFaqousDeliveryPromoActive(DURING_PROMO_NOW_MS)).toBe(true);
     expect(isFaqousDeliveryPromoActive(POST_PROMO_NOW_MS)).toBe(false);
     expect(FAQOUS_DELIVERY_PROMO.feeEgp).toBe(10);
-
-    const promoOrder = calculateOrderTotals({
-      store: { id: 'store-1', name: 'قصر المشويات', deliveryFee: 15 },
-      items: [{ productId: 'prod-2', quantity: 1 }], // 100 EGP
-      products: sampleProducts,
-      isFirstOrderEligible: true,
-      nowMs: DURING_PROMO_NOW_MS,
-    });
-    expect(promoOrder.deliveryFee).toBe(10);
-    expect(promoOrder.total).toBe(110);
-    expect(promoOrder.firstOrderFreeDeliveryApplied).toBe(false);
-
-    // Complaints contact belongs to Engineer Naguib Khalil
     expect(COMPLAINTS_CONTACT.phone).toBe('01041267062');
     expect(COMPLAINTS_CONTACT.fullName).toContain('نجيب خليل');
-  });
-
-  it('grants free delivery automatically on the first order in general for a new user only once (outside 1-day promo)', () => {
-    // 1. New user with subtotal = 240 EGP -> deliveryFee is 0
-    const firstOrderLarge = calculateOrderTotals({
-      store: { id: 'store-1', name: 'قصر المشويات', deliveryFee: 15 },
-      items: [{ productId: 'prod-1', quantity: 2 }], // 120 * 2 = 240 EGP
-      products: sampleProducts,
-      isFirstOrderEligible: true,
-      nowMs: POST_PROMO_NOW_MS,
-    });
-    expect(firstOrderLarge.subtotal).toBe(240);
-    expect(firstOrderLarge.baseDeliveryFee).toBe(15);
-    expect(firstOrderLarge.deliveryFee).toBe(0);
-    expect(firstOrderLarge.firstOrderFreeDeliveryApplied).toBe(true);
-    expect(firstOrderLarge.total).toBe(240);
-
-    // 2. New user with smaller subtotal = 100 EGP (first order in general, no minimum threshold) -> deliveryFee is 0
-    const firstOrderGeneral = calculateOrderTotals({
-      store: { id: 'store-1', name: 'قصر المشويات', deliveryFee: 15 },
-      items: [{ productId: 'prod-2', quantity: 1 }], // 100 EGP
-      products: sampleProducts,
-      isFirstOrderEligible: true,
-      nowMs: POST_PROMO_NOW_MS,
-    });
-    expect(firstOrderGeneral.subtotal).toBe(100);
-    expect(firstOrderGeneral.deliveryFee).toBe(0);
-    expect(firstOrderGeneral.firstOrderFreeDeliveryApplied).toBe(true);
-    expect(firstOrderGeneral.total).toBe(100);
-
-    // 3. Returning user (2nd order) -> normal deliveryFee (15 EGP)
-    const secondOrder = calculateOrderTotals({
-      store: { id: 'store-1', name: 'قصر المشويات', deliveryFee: 15 },
-      items: [{ productId: 'prod-1', quantity: 2 }], // 240 EGP
-      products: sampleProducts,
-      isFirstOrderEligible: false,
-      nowMs: POST_PROMO_NOW_MS,
-    });
-    expect(secondOrder.deliveryFee).toBe(15);
-    expect(secondOrder.firstOrderFreeDeliveryApplied).toBe(false);
-    expect(secondOrder.total).toBe(255);
   });
 
   it('rejects order containing a product belonging to a different store', () => {

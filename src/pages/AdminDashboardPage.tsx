@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo, Suspense, lazy } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef, Suspense, lazy } from 'react';
 import {
   ShoppingBag,
   Store,
@@ -13,12 +13,7 @@ import {
   Users,
 } from 'lucide-react';
 import { auth } from '../firebase/config';
-import {
-  Store as StoreType,
-  Order,
-  Offer,
-  PlatformSettings,
-} from '../types';
+import { Store as StoreType, Order, Offer, PlatformSettings } from '../types';
 import { getOffers } from '../services/offerService';
 import {
   fetchDatabaseStats,
@@ -79,6 +74,36 @@ const TAB_SUBTITLES: Record<AdminTabId, string> = {
   settings: 'إعدادات المنصة',
 };
 
+const ADMIN_NAV_ITEMS: {
+  id: AdminTabId;
+  label: string;
+  shortLabel: string;
+  icon: React.FC<{ className?: string }>;
+}[] = [
+  { id: 'orders', label: 'الطلبات', shortLabel: 'الطلبات', icon: ShoppingBag },
+  { id: 'customers', label: 'العملاء', shortLabel: 'العملاء', icon: Users },
+  { id: 'reports', label: 'المبيعات والتقارير', shortLabel: 'المبيعات', icon: BarChart3 },
+  { id: 'catalog', label: 'المتاجر والمنيو', shortLabel: 'المتاجر', icon: Store },
+  { id: 'offers', label: 'العروض', shortLabel: 'العروض', icon: Tag },
+  { id: 'settings', label: 'الإعدادات', shortLabel: 'الإعدادات', icon: Settings },
+];
+
+const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
+  vodafoneCashNumber: '01034034220',
+  instaPayAccount: 'orderak.faqous@instapay',
+  walletRecipientName: 'إدارة أوردرك فاقوس',
+};
+
+const INITIAL_APP_ANALYTICS: AppAnalyticsStats = {
+  totalDownloads: 0,
+  androidInstalls: 0,
+  iosInstalls: 0,
+  desktopInstalls: 0,
+  standaloneLaunches: 0,
+  totalVisits: 1,
+  recentInstalls: [],
+};
+
 function formatHeaderClock(date: Date): { dateText: string; timeText: string } {
   const weekday = new Intl.DateTimeFormat('ar-EG', { weekday: 'long' }).format(date);
   const day = date.getDate();
@@ -117,7 +142,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         return saved;
       }
     } catch {
-      // ignore
+      // ignore storage errors
     }
     return 'orders';
   });
@@ -127,7 +152,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     try {
       sessionStorage.setItem(LAST_TAB_SESSION_KEY, tab);
     } catch {
-      // ignore
+      // ignore storage errors
     }
   }, []);
 
@@ -135,12 +160,21 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     message: string;
     type: 'success' | 'error';
   } | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
 
   const handleNotify = useCallback(
     (message: string, type: 'success' | 'error' = 'success') => {
       setToast({ message, type });
-      setTimeout(() => {
-        setToast((prev) => (prev?.message === message ? null : prev));
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = setTimeout(() => {
+        setToast(null);
+        toastTimerRef.current = null;
       }, 3500);
     },
     []
@@ -170,43 +204,33 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   }, [initialExpandedOrderId, handleSelectTab]);
 
   const [offers, setOffers] = useState<Offer[]>([]);
-  const [platformSettings, setPlatformSettings] = useState<PlatformSettings>({
-    vodafoneCashNumber: '01034034220',
-    instaPayAccount: 'orderak.faqous@instapay',
-    walletRecipientName: 'إدارة أوردرك فاقوس',
-  });
+  const [platformSettings, setPlatformSettings] = useState<PlatformSettings>(
+    DEFAULT_PLATFORM_SETTINGS
+  );
   const [dbStats, setDbStats] = useState<DatabaseStats | null>(null);
-  const [appAnalytics, setAppAnalytics] = useState<AppAnalyticsStats>({
-    totalDownloads: 0,
-    androidInstalls: 0,
-    iosInstalls: 0,
-    desktopInstalls: 0,
-    standaloneLaunches: 0,
-    totalVisits: 1,
-    recentInstalls: [],
-  });
+  const [appAnalytics, setAppAnalytics] = useState<AppAnalyticsStats>(INITIAL_APP_ANALYTICS);
 
   const refreshOffers = useCallback(() => {
-    getOffers().then(setOffers).catch(console.warn);
+    getOffers().then(setOffers).catch(() => {});
   }, []);
 
   const refreshAllAdminData = useCallback(() => {
     onRefreshStores();
     refreshOffers();
-    fetchDatabaseStats().then(setDbStats).catch(console.warn);
-    getPlatformSettings().then(setPlatformSettings).catch(console.warn);
+    fetchDatabaseStats().then(setDbStats).catch(() => {});
+    getPlatformSettings().then(setPlatformSettings).catch(() => {});
   }, [onRefreshStores, refreshOffers]);
 
   useEffect(() => {
     refreshOffers();
-    getPlatformSettings().then(setPlatformSettings).catch(console.warn);
+    getPlatformSettings().then(setPlatformSettings).catch(() => {});
     const unsubAnalytics = subscribeAppAnalytics(setAppAnalytics);
     return () => unsubAnalytics();
   }, [refreshOffers]);
 
   useEffect(() => {
     if (activeTab === 'settings') {
-      fetchDatabaseStats().then(setDbStats).catch(console.warn);
+      fetchDatabaseStats().then(setDbStats).catch(() => {});
     }
   }, [activeTab]);
 
@@ -222,62 +246,15 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
   const unhandledNewOrdersCount = ordersHook.queueCounts.new;
 
-  const navTabs: {
-    id: AdminTabId;
-    label: string;
-    shortLabel: string;
-    icon: React.FC<{ className?: string }>;
-    count?: number;
-  }[] = [
-    {
-      id: 'orders',
-      label: 'الطلبات',
-      shortLabel: 'الطلبات',
-      icon: ShoppingBag,
-      count: unhandledNewOrdersCount,
-    },
-    {
-      id: 'customers',
-      label: 'العملاء',
-      shortLabel: 'العملاء',
-      icon: Users,
-    },
-    {
-      id: 'reports',
-      label: 'المبيعات والتقارير',
-      shortLabel: 'المبيعات',
-      icon: BarChart3,
-    },
-    {
-      id: 'catalog',
-      label: 'المتاجر والمنيو',
-      shortLabel: 'المتاجر',
-      icon: Store,
-    },
-    {
-      id: 'offers',
-      label: 'العروض',
-      shortLabel: 'العروض',
-      icon: Tag,
-    },
-    {
-      id: 'settings',
-      label: 'الإعدادات',
-      shortLabel: 'الإعدادات',
-      icon: Settings,
-    },
-  ];
-
   return (
     <div className="min-h-screen bg-[#F3F5F4] pb-24 lg:pb-12">
-      {/* Toast Notification */}
       {toast && (
         <div
           role="status"
           aria-live="polite"
           className="fixed top-4 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-md"
         >
-          <div className="rounded-[12px] bg-[#17231E] text-white px-4 py-3 shadow-lg flex items-center justify-between gap-3">
+          <div className="rounded-[12px] bg-ink text-white px-4 py-3 shadow-lg flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 text-[14px] font-bold">
               {toast.type === 'error' ? (
                 <AlertCircle className="w-5 h-5 text-[#F87171] shrink-0" />
@@ -299,16 +276,14 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       )}
 
       <div className="max-w-[1060px] mx-auto px-3 sm:px-4 pt-3 sm:pt-4 space-y-4">
-        {/* Floating Header Card matching screenshot */}
         <header className="bg-white rounded-[20px] border border-[#E6EBE8] shadow-[0_2px_12px_rgba(16,32,24,0.04)] px-4 sm:px-6 py-3.5 sm:py-4">
           <div className="flex items-center justify-between gap-4">
-            {/* Brand + Title (RTL start) */}
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-11 h-11 rounded-[12px] bg-[#0B6B4C] text-white flex items-center justify-center shrink-0">
                 <Truck className="w-5 h-5" />
               </div>
               <div className="min-w-0">
-                <h1 className="text-[18px] sm:text-[19px] font-extrabold text-[#17231E] leading-tight truncate">
+                <h1 className="text-[18px] sm:text-[19px] font-extrabold text-ink leading-tight truncate">
                   أوردرك فاقوس
                 </h1>
                 <p className="text-[13px] font-medium text-[#6C7C74] truncate">
@@ -317,7 +292,6 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               </div>
             </div>
 
-            {/* Live Date / Time + Connection Status (RTL end) */}
             <div className="flex items-center gap-3 sm:gap-5 shrink-0">
               <div className="text-left leading-tight hidden sm:block">
                 <div className="text-[12px] font-medium text-[#6C7C74]">
@@ -346,14 +320,14 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           </div>
         </header>
 
-        {/* Clean Desktop Section Tabs */}
         <nav
           aria-label="أقسام الإدارة"
           className="hidden lg:flex items-center gap-1.5 bg-white/80 p-1.5 rounded-[14px] border border-[#E6EBE8]"
         >
-          {navTabs.map((tab) => {
+          {ADMIN_NAV_ITEMS.map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
+            const count = tab.id === 'orders' ? unhandledNewOrdersCount : undefined;
             return (
               <button
                 key={tab.id}
@@ -362,12 +336,12 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 className={`min-h-[38px] px-3.5 py-1.5 rounded-[10px] text-[13px] font-bold flex items-center gap-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   isActive
                     ? 'bg-[#0B6B4C] text-white shadow-xs'
-                    : 'text-[#4A5A52] hover:text-[#17231E] hover:bg-[#F3F5F4]'
+                    : 'text-[#4A5A52] hover:text-ink hover:bg-[#F3F5F4]'
                 }`}
               >
                 <Icon className="w-4 h-4 shrink-0" />
                 <span>{tab.label}</span>
-                {tab.count !== undefined && tab.count > 0 && (
+                {count !== undefined && count > 0 && (
                   <span
                     className={`text-[12px] font-mono tabular-nums px-1.5 rounded-md ${
                       isActive
@@ -375,7 +349,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         : 'bg-[#E8F5EF] text-[#0B6B4C]'
                     }`}
                   >
-                    {tab.count}
+                    {count}
                   </span>
                 )}
               </button>
@@ -383,7 +357,6 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           })}
         </nav>
 
-        {/* Main Content Area */}
         <main>
           <Suspense
             fallback={
@@ -461,15 +434,15 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         </main>
       </div>
 
-      {/* Mobile Bottom Navigation */}
       <nav
         aria-label="شريط التنقل السفلي"
         className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-[#E6EBE8] px-1.5 py-1"
       >
         <div className="grid grid-cols-6 gap-0.5">
-          {navTabs.map((tab) => {
+          {ADMIN_NAV_ITEMS.map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
+            const count = tab.id === 'orders' ? unhandledNewOrdersCount : undefined;
             return (
               <button
                 key={tab.id}
@@ -478,16 +451,16 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 className={`relative min-h-[50px] py-1.5 px-1 rounded-[8px] flex flex-col items-center justify-center gap-0.5 transition-colors ${
                   isActive
                     ? 'text-[#0B6B4C] font-bold bg-[#E8F5EF]'
-                    : 'text-[#6C7C74] hover:text-[#17231E] font-medium'
+                    : 'text-[#6C7C74] hover:text-ink font-medium'
                 }`}
               >
                 <Icon className="w-4 h-4" />
                 <span className="text-[11px] leading-tight truncate max-w-full">
                   {tab.shortLabel}
                 </span>
-                {tab.count !== undefined && tab.count > 0 && (
+                {count !== undefined && count > 0 && (
                   <span className="absolute top-1 right-2 min-w-[16px] h-4 px-1 rounded-full bg-[#0B6B4C] text-white text-[10px] font-bold flex items-center justify-center">
-                    {tab.count}
+                    {count}
                   </span>
                 )}
               </button>
@@ -498,4 +471,3 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     </div>
   );
 };
-

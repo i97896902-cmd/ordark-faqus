@@ -288,6 +288,33 @@ export const OrderTrackingPage: React.FC<OrderTrackingPageProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Start Column: Signature Kitchen Order Ticket */}
         <div className="lg:col-span-5 space-y-4">
+          {order.status !== 'cancelled' && order.status !== 'rejected' && (
+            order.deliveryFeeSetByAdmin ? (
+              <div className="p-3.5 rounded-[12px] bg-brand-light border border-brand/30 text-[13px] text-brand space-y-0.5">
+                <div className="font-bold flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span>
+                    تم تأكيد الطلب وتحديد سعر التوصيل:{' '}
+                    {order.deliveryFee === 0 ? 'مجاني (0 ج.م)' : `${order.deliveryFee} ج.م`}
+                  </span>
+                </div>
+                <div className="text-ink font-semibold">
+                  الإجمالي النهائي المطلوب عند الاستلام: {order.total} ج.م
+                </div>
+              </div>
+            ) : (
+              <div className="p-3.5 rounded-[12px] bg-warning-light border border-warning/30 text-[13px] text-ink space-y-0.5">
+                <div className="font-bold text-warning flex items-center gap-1.5">
+                  <Clock className="w-4 h-4 shrink-0" />
+                  <span>بانتظار تأكيد الطلب وتحديد سعر التوصيل</span>
+                </div>
+                <p className="text-ink-secondary">
+                  تراجع الإدارة طلبك الآن، وسيظهر لك سعر التوصيل والإجمالي النهائي هنا فور التأكيد.
+                </p>
+              </div>
+            )
+          )}
+
           <KitchenOrderTicket order={order} mode="tracking" />
 
           {/* Order Actions */}

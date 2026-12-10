@@ -15,7 +15,6 @@ import { getProductsByStore, getInstantProductsByStore } from '../services/produ
 import { ProductCard } from '../components/ProductCard';
 import { ProductModal } from '../components/ProductModal';
 import { useAuth } from '../context/AuthContext';
-import { FAQOUS_DELIVERY_PROMO, isFaqousDeliveryPromoActive } from '../../shared';
 
 interface StoreDetailPageProps {
   store: Store;
@@ -246,24 +245,9 @@ export const StoreDetailPage: React.FC<StoreDetailPageProps> = ({ store, onBack 
               <Bike className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <div className="text-ink-muted text-[13px] truncate">رسوم التوصيل</div>
-              <div className="font-bold text-ink truncate">
-                {isFaqousDeliveryPromoActive() ? (
-                  <span className="inline-flex items-center gap-1.5">
-                    {store.deliveryFee > FAQOUS_DELIVERY_PROMO.feeEgp && (
-                      <span className="line-through text-ink-muted font-normal text-[12px]">
-                        {store.deliveryFee} ج.م
-                      </span>
-                    )}
-                    <span className="text-brand font-bold">
-                      {FAQOUS_DELIVERY_PROMO.feeEgp} ج.م (عرض اليوم)
-                    </span>
-                  </span>
-                ) : store.deliveryFee === 0 ? (
-                  <span className="text-brand font-bold">مجاني</span>
-                ) : (
-                  `${store.deliveryFee} ج.م`
-                )}
+              <div className="text-ink-muted text-[13px] truncate">سعر التوصيل</div>
+              <div className="font-bold text-brand truncate">
+                يُحدد بواسطة الإدارة بعد تأكيد الطلب
               </div>
             </div>
           </div>

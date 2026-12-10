@@ -6,7 +6,6 @@ import {
   Trash2,
   ShoppingBag,
   ArrowLeft,
-  Check,
   Bike,
   Store as StoreIcon,
 } from 'lucide-react';
@@ -23,12 +22,6 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onProceedToCheckout }) =
     storesInCart,
     isMultiStore,
     subtotal,
-    baseDeliveryFee,
-    deliveryFee,
-    isTenEgpDeliveryPromoActive,
-    isEligibleForFirstOrderFreeDelivery,
-    isFirstOrderFreeDeliveryApplied,
-    total,
     totalItemsCount,
     isCartDrawerOpen,
     setIsCartDrawerOpen,
@@ -201,33 +194,14 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onProceedToCheckout }) =
                   })}
                 </div>
 
-                {/* 1-Day 10 EGP Faqous Delivery Promo or First-Order Free Delivery Banner */}
-                {isTenEgpDeliveryPromoActive ? (
-                  <div className="pt-1">
-                    <div className="p-3 bg-brand-light border border-brand rounded-[10px] flex items-center gap-2.5 text-[13px] text-brand font-bold">
-                      <div className="w-7 h-7 rounded-full bg-brand text-white flex items-center justify-center shrink-0">
-                        <Check className="w-4 h-4" />
-                      </div>
-                      <span>
-                        عرض اليوم فقط! التوصيل <strong>10 ج.م</strong> لأي مكان داخل فاقوس (لمدة يوم واحد)
-                      </span>
-                    </div>
+                <div className="pt-1">
+                  <div className="p-3 bg-brand-light border border-brand/30 rounded-[10px] flex items-center gap-2.5 text-[13px] text-brand font-bold">
+                    <Bike className="w-4 h-4 shrink-0" />
+                    <span>
+                      يُحدد سعر التوصيل بواسطة الإدارة ويظهر لك بعد تأكيد الطلب.
+                    </span>
                   </div>
-                ) : (
-                  isEligibleForFirstOrderFreeDelivery &&
-                  isFirstOrderFreeDeliveryApplied && (
-                    <div className="pt-1">
-                      <div className="p-3 bg-brand-light border border-brand rounded-[10px] flex items-center gap-2.5 text-[13px] text-brand font-bold">
-                        <div className="w-7 h-7 rounded-full bg-brand text-white flex items-center justify-center shrink-0">
-                          <Check className="w-4 h-4" />
-                        </div>
-                        <span>
-                          مبروك! حصلت على <strong>توصيل مجاني</strong> لأول أوردر لك (لمرة واحدة فقط)
-                        </span>
-                      </div>
-                    </div>
-                  )
-                )}
+                </div>
               </>
             )}
           </div>
@@ -246,36 +220,14 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onProceedToCheckout }) =
                     <Bike className="w-3.5 h-3.5 text-brand" />
                     <span>رسوم التوصيل:</span>
                   </span>
-                  <span className="font-bold text-ink tabular-nums">
-                    {isTenEgpDeliveryPromoActive ? (
-                      <span>
-                        {baseDeliveryFee > deliveryFee && (
-                          <span className="line-through text-ink-muted text-[13px] me-1.5">
-                            {baseDeliveryFee} ج.م
-                          </span>
-                        )}
-                        <span className="text-brand">{deliveryFee} ج.م (عرض اليوم)</span>
-                      </span>
-                    ) : isFirstOrderFreeDeliveryApplied ? (
-                      <span>
-                        {baseDeliveryFee > 0 && (
-                          <span className="line-through text-ink-muted text-[13px] me-1.5">
-                            {baseDeliveryFee} ج.م
-                          </span>
-                        )}
-                        <span className="text-brand">مجاني (أول طلب)</span>
-                      </span>
-                    ) : deliveryFee === 0 ? (
-                      'مجاني'
-                    ) : (
-                      `${deliveryFee} ج.م`
-                    )}
+                  <span className="font-bold text-warning-deep text-[13px]">
+                    يُحدد بعد التأكيد
                   </span>
                 </div>
 
                 <div className="pt-2 border-t border-sand flex justify-between text-[17px] font-bold text-ink tabular-nums">
-                  <span>الإجمالي الكلي:</span>
-                  <span className="text-brand">{total} ج.م</span>
+                  <span>إجمالي المنتجات:</span>
+                  <span className="text-brand">{subtotal} ج.م</span>
                 </div>
               </div>
 
@@ -289,7 +241,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onProceedToCheckout }) =
               >
                 <span>متابعة لإصدار التذكرة</span>
                 <div className="flex items-center gap-1 font-bold shrink-0 tabular-nums">
-                  <span>{total} ج.م</span>
+                  <span>{subtotal} ج.م</span>
                   <ArrowLeft className="w-4 h-4 ms-1" />
                 </div>
               </button>

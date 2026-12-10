@@ -228,6 +228,7 @@ export interface Order {
   }[];
   subtotal: number;
   deliveryFee: number;
+  deliveryFeeSetByAdmin?: boolean;
   discount: number;
   total: number;
   couponCode?: string;

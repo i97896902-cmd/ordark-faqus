@@ -6,10 +6,6 @@ import verifyPinHandler from '../../api/verify-delivery-pin';
 import orderPinHandler from '../../api/order-pin';
 import { hashDeliveryPin, verifyDeliveryPinHash, generatePinSalt } from '../../api/_admin';
 import { SERVER_MESSAGES } from '../../api/_messages';
-import {
-  FAQOUS_DELIVERY_PROMO,
-  isFaqousDeliveryPromoActive,
-} from '../../shared';
 
 // Shared in-memory mock Firestore store to verify server-side persistence across requests
 const mockFirestoreDocs = new Map<string, Record<string, unknown>>();
@@ -240,13 +236,10 @@ describe('Round 2 Security Audit — Part 1.1: /api/create-order Server Protecti
     await createOrderHandler(call1.req, call1.res as never);
     expect(call1.getStatus()).toBe(200);
     const order1 = call1.getJson().order as Record<string, unknown>;
-    const expectedDeliveryFee = isFaqousDeliveryPromoActive()
-      ? FAQOUS_DELIVERY_PROMO.feeEgp
-      : 15;
     expect(order1.subtotal).toBe(320);
     expect(order1.discount).toBe(50);
-    expect(order1.deliveryFee).toBe(expectedDeliveryFee);
-    expect(order1.total).toBe(320 - 50 + expectedDeliveryFee);
+    expect(order1.deliveryFee).toBe(0);
+    expect(order1.total).toBe(320 - 50);
 
     // 2nd order by the SAME user with FIRST50 and a DIFFERENT idempotency key -> rejected with 400
     const call2 = createMockReqRes({

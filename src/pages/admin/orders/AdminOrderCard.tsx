@@ -12,6 +12,8 @@ import {
   KeyRound,
   Lock,
   MapPin,
+  Trash2,
+  Truck,
 } from 'lucide-react';
 import {
   Order,
@@ -45,6 +47,8 @@ interface AdminOrderCardProps {
     newPaymentStatus: PaymentStatus,
     notes?: string
   ) => Promise<void>;
+  onRequestAcceptWithFee: (ord: Order) => void;
+  onRequestDeleteOrder: (ord: Order) => void;
   onTrackOrderAsCustomer?: (order: Order) => void;
 }
 
@@ -76,6 +80,8 @@ export const AdminOrderCard: React.FC<AdminOrderCardProps> = ({
   onOpenEditOrder,
   onUpdateOrderStatus,
   onUpdatePaymentStatus,
+  onRequestAcceptWithFee,
+  onRequestDeleteOrder,
   onTrackOrderAsCustomer,
 }) => {
   const waitingMins = getOrderWaitingMinutes(ord.createdAt);
@@ -113,12 +119,10 @@ export const AdminOrderCard: React.FC<AdminOrderCardProps> = ({
         <button
           type="button"
           disabled={isBusy}
-          onClick={() =>
-            onUpdateOrderStatus(ord.id, 'accepted', undefined, 'تم قبول الطلب')
-          }
-          className="min-h-[44px] w-full sm:w-auto sm:min-w-[144px] px-6 py-2.5 rounded-[12px] bg-[#0B6B4C] hover:bg-[#064E3B] text-white text-[15px] font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
+          onClick={() => onRequestAcceptWithFee(ord)}
+          className="min-h-[44px] w-full sm:w-auto sm:min-w-[144px] px-5 py-2.5 rounded-[12px] bg-[#0B6B4C] hover:bg-[#064E3B] text-white text-[14px] font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
         >
-          <span>اقبل الطلب</span>
+          <span>{ord.deliveryFeeSetByAdmin ? 'اقبل الطلب' : 'تأكيد وتحديد التوصيل'}</span>
         </button>
       );
     }
@@ -261,6 +265,21 @@ export const AdminOrderCard: React.FC<AdminOrderCardProps> = ({
                 {COMPACT_STATUS_LABELS[ord.status]}
               </span>
 
+              <span
+                className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-[8px] text-[12px] font-bold ${
+                  ord.deliveryFeeSetByAdmin
+                    ? 'bg-[#E8F5EF] text-[#0B6B4C]'
+                    : 'bg-[#FEF6E6] text-[#B45309]'
+                }`}
+              >
+                <Truck className="w-3 h-3 shrink-0" />
+                <span>
+                  {ord.deliveryFeeSetByAdmin
+                    ? `التوصيل: ${ord.deliveryFee} ج.م`
+                    : 'التوصيل: لم يُحدد بعد'}
+                </span>
+              </span>
+
               <button
                 type="button"
                 onClick={onToggleExpand}
@@ -279,14 +298,34 @@ export const AdminOrderCard: React.FC<AdminOrderCardProps> = ({
           </div>
         </div>
 
-        {/* Left Side (RTL end): Total Price + Single Prominent CTA Button */}
+        {/* Left Side (RTL end): Total Price + Primary CTA + Individual Delete Button */}
         <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center gap-2.5 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-[#EFF2F0]">
-          <div className="text-[20px] font-extrabold text-[#17231E] font-mono tabular-nums whitespace-nowrap">
-            {Number(ord.total || 0).toLocaleString('en-US')}{' '}
-            <span className="text-[14px] font-bold text-[#5C6D65]">ج.م</span>
+          <div className="text-start sm:text-end">
+            <div className="text-[20px] font-extrabold text-[#17231E] font-mono tabular-nums whitespace-nowrap">
+              {Number(ord.total || 0).toLocaleString('en-US')}{' '}
+              <span className="text-[14px] font-bold text-[#5C6D65]">ج.م</span>
+            </div>
+            <div className="text-[11px] font-semibold text-[#7B8B83]">
+              {ord.deliveryFeeSetByAdmin
+                ? `شامل التوصيل (${ord.deliveryFee} ج.م)`
+                : 'بدون التوصيل حتى التأكيد'}
+            </div>
           </div>
 
-          <div className="w-[155px] sm:w-auto">{renderSinglePrimaryButton()}</div>
+          <div className="flex items-center gap-2 w-auto">
+            <div className="min-w-[140px] sm:w-auto">{renderSinglePrimaryButton()}</div>
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={() => onRequestDeleteOrder(ord)}
+              aria-label={`حذف الطلب #${ord.orderNumber}`}
+              title={`حذف الطلب #${ord.orderNumber}`}
+              className="min-h-[44px] px-3 py-2 rounded-[12px] border border-[#F3D1D5] bg-white hover:bg-[#FDF0F1] text-[#C82333] text-[13px] font-bold inline-flex items-center justify-center gap-1 transition-colors cursor-pointer disabled:opacity-50 shrink-0"
+            >
+              <Trash2 className="w-4 h-4 shrink-0" />
+              <span className="hidden sm:inline">حذف</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -321,6 +360,20 @@ export const AdminOrderCard: React.FC<AdminOrderCardProps> = ({
             </div>
 
             <div className="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => onRequestAcceptWithFee(ord)}
+                className="min-h-9 px-3 py-1.5 rounded-[8px] bg-[#FEF6E6] hover:bg-[#FDEBC8] text-[#B45309] border border-[#E59E1B]/40 text-[13px] font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+              >
+                <Truck className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {ord.deliveryFeeSetByAdmin
+                    ? `تعديل التوصيل (${ord.deliveryFee} ج.م)`
+                    : 'تحديد سعر التوصيل'}
+                </span>
+              </button>
+
               {ord.status === 'accepted' && (
                 <button
                   type="button"
@@ -411,7 +464,7 @@ export const AdminOrderCard: React.FC<AdminOrderCardProps> = ({
                 <div className="flex justify-between text-[#5C6D65]">
                   <span>رسوم التوصيل:</span>
                   <span className="font-bold text-[#17231E] font-mono tabular-nums">
-                    {ord.deliveryFee} ج.م
+                    {ord.deliveryFeeSetByAdmin ? `${ord.deliveryFee} ج.م` : 'لم يُحدد بعد'}
                   </span>
                 </div>
                 {ord.discount > 0 && (

@@ -89,7 +89,7 @@ export const CategoriesPage: React.FC<CategoriesPageProps> = ({
   );
   const [localSearch, setLocalSearch] = useState('');
   const [openOnly, setOpenOnly] = useState(false);
-  const [sortBy, setSortBy] = useState<'rating' | 'deliveryFee' | 'fastest'>('rating');
+  const [sortBy, setSortBy] = useState<'rating' | 'fastest'>('rating');
   const [selectedSearchProduct, setSelectedSearchProduct] = useState<{
     product: Product;
     store: Store;
@@ -158,9 +158,6 @@ export const CategoriesPage: React.FC<CategoriesPageProps> = ({
         const bOpen = b.isOpen && b.status === 'active';
         if (aOpen !== bOpen) return aOpen ? -1 : 1;
 
-        if (sortBy === 'deliveryFee') {
-          return (a.deliveryFee ?? 15) - (b.deliveryFee ?? 15);
-        }
         if (sortBy === 'fastest') {
           const aMin = a.deliveryTimeMinutes ?? 30;
           const bMin = b.deliveryTimeMinutes ?? 30;
@@ -302,13 +299,12 @@ export const CategoriesPage: React.FC<CategoriesPageProps> = ({
               id="categories-sort"
               value={sortBy}
               onChange={(e) =>
-                setSortBy(e.target.value as 'rating' | 'deliveryFee' | 'fastest')
+                setSortBy(e.target.value as 'rating' | 'fastest')
               }
               className="bg-transparent text-[13px] font-extrabold text-ink focus:outline-none cursor-pointer pe-1"
             >
               <option value="rating">الأعلى تقييماً</option>
               <option value="fastest">الأسرع توصيلاً</option>
-              <option value="deliveryFee">الأقل رسوم توصيل</option>
             </select>
           </div>
         </div>

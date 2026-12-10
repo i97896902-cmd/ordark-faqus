@@ -314,9 +314,18 @@ export const UserProfilePage: React.FC<UserProfilePageProps> = ({
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2">
-                        {getStatusBadge(ord.status, isUpdatedNow)}
-                        <span className="text-sm font-bold text-ink">{ord.total} ج.م</span>
+                      <div className="flex flex-col sm:items-end gap-1">
+                        <div className="flex items-center gap-2">
+                          {getStatusBadge(ord.status, isUpdatedNow)}
+                          <span className="text-sm font-bold text-ink">{ord.total} ج.م</span>
+                        </div>
+                        <span className="text-[12px] text-ink-muted">
+                          {ord.deliveryFeeSetByAdmin
+                            ? ord.deliveryFee === 0
+                              ? 'التوصيل: مجاني'
+                              : `التوصيل: ${ord.deliveryFee} ج.م`
+                            : 'التوصيل يُحدد بعد التأكيد'}
+                        </span>
                       </div>
                     </div>
 

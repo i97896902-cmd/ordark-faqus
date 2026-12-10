@@ -19,12 +19,10 @@ import { createOrderBodySchema, validatePostRequestAndBody } from './_schemas';
 import { SERVER_MESSAGES } from './_messages';
 import {
   COLLECTIONS,
-  FAQOUS_DELIVERY_PROMO,
   IDEMPOTENCY_KEY_REGEX,
   OPEN_ORDER_STATUSES,
   ORDER_LIMITS,
   OrderStatus,
-  isFaqousDeliveryPromoActive,
   sanitizeUserText,
 } from '../shared';
 import {
@@ -104,8 +102,6 @@ export interface CalculateOrderTotalsResult {
   firstOrderFreeDeliveryApplied?: boolean;
 }
 
-export const FIRST_ORDER_FREE_DELIVERY_MIN_SUBTOTAL = 0;
-
 export const FALLBACK_COUPONS: Record<string, PricingCouponInput> = {
   FAQOUS25: {
     code: 'FAQOUS25',
@@ -166,7 +162,7 @@ export function calculateOrderTotals(params: {
     items,
     products,
     coupon,
-    isFirstOrderEligible = false,
+    isFirstOrderEligible: _isFirstOrderEligible = false,
     nowMs = Date.now(),
   } = params;
   const storeId = store.id.trim();
@@ -247,21 +243,9 @@ export function calculateOrderTotals(params: {
     throw new Error(SERVER_MESSAGES.ORDER_BELOW_STORE_MIN(minOrderNum));
   }
 
-  const globalFee = Number(params.deliveryBaseFee);
-  const hasGlobalFee =
-    params.deliveryBaseFee !== undefined &&
-    params.deliveryBaseFee !== null &&
-    Number.isFinite(globalFee) &&
-    globalFee >= 0;
-  const promoActive = !hasGlobalFee && isFaqousDeliveryPromoActive(nowMs);
-  const fee = hasGlobalFee
-    ? globalFee
-    : promoActive
-    ? FAQOUS_DELIVERY_PROMO.feeEgp
-    : Number(store.deliveryFee);
-  const baseDeliveryFee =
-    Number.isFinite(fee) && fee >= 0 ? fee : ORDER_LIMITS.DEFAULT_DELIVERY_FEE_EGP;
-  let deliveryFee = baseDeliveryFee;
+  // Delivery fee is intentionally deferred until admin confirms the order.
+  const baseDeliveryFee = 0;
+  const deliveryFee = 0;
   let discount = 0;
   let productDiscount = 0;
   let appliedCouponCode: string | undefined;
@@ -276,8 +260,7 @@ export function calculateOrderTotals(params: {
         coupon.discountType || 'percentage';
 
       if (discountType === 'free_delivery') {
-        deliveryFee = 0;
-        discount = baseDeliveryFee;
+        discount = 0;
         appliedCouponCode = coupon.code;
       } else if (discountType === 'fixed') {
         const rawFixed = Math.max(0, Number(coupon.value ?? coupon.discountPercent) || 0);
@@ -296,19 +279,8 @@ export function calculateOrderTotals(params: {
     }
   }
 
-  let firstOrderFreeDeliveryApplied = false;
-  if (
-    !promoActive &&
-    !coupon &&
-    isFirstOrderEligible &&
-    subtotal > 0 &&
-    subtotal >= FIRST_ORDER_FREE_DELIVERY_MIN_SUBTOTAL
-  ) {
-    deliveryFee = 0;
-    firstOrderFreeDeliveryApplied = true;
-  }
-
-  const total = Math.max(0, subtotal - productDiscount) + deliveryFee;
+  const firstOrderFreeDeliveryApplied = false;
+  const total = Math.max(0, subtotal - productDiscount);
 
   return {
     verifiedItems,
@@ -323,14 +295,13 @@ export function calculateOrderTotals(params: {
 }
 
 // In-flight mutex and fallback stores to prevent race conditions and enforce
-// idempotency, one-time first-order free delivery, and phone binding even when Admin DB is unavailable.
+// idempotency and phone binding even when Admin DB is unavailable.
 const inFlightUserLocks = new Map<string, Promise<unknown>>();
 const memoryIdempotencyCache = new Map<
   string,
   { order: Record<string, unknown>; deliveryPin: string }
 >();
 const memoryCouponRedemptions = new Set<string>();
-const memoryFirstOrderUsers = new Set<string>();
 const memoryPhoneBindings = new Map<string, string>();
 let memoryOrderSeq = 1000;
 
@@ -338,7 +309,6 @@ export function resetCreateOrderMemoryState(): void {
   inFlightUserLocks.clear();
   memoryIdempotencyCache.clear();
   memoryCouponRedemptions.clear();
-  memoryFirstOrderUsers.clear();
   memoryPhoneBindings.clear();
   memoryOrderSeq = 1000;
 }
@@ -517,18 +487,6 @@ export default async function handler(
             openStatusSet.has(String(d.data().status || ''))
           );
 
-          const hasPriorNonCancelledOrder =
-            userOrdersSnap.docs.some(
-              (d) => !['cancelled', 'rejected'].includes(String(d.data().status || ''))
-            ) ||
-            phoneOrdersSnap.docs.some(
-              (d) => !['cancelled', 'rejected'].includes(String(d.data().status || ''))
-            );
-          if (hasPriorNonCancelledOrder) {
-            memoryFirstOrderUsers.add(decoded.uid);
-            memoryFirstOrderUsers.add(`phone:${cleanPhone}`);
-          }
-
           if (
             activeUserOrders.length >= ORDER_LIMITS.MAX_OPEN_ORDERS_PER_USER ||
             activePhoneOrders.length >= ORDER_LIMITS.MAX_OPEN_ORDERS_PER_PHONE
@@ -598,10 +556,6 @@ export default async function handler(
         return res.status(400).json({ error: SERVER_MESSAGES.STORE_CLOSED });
       }
 
-      const isFirstOrderEligible =
-        !memoryFirstOrderUsers.has(decoded.uid) &&
-        !memoryFirstOrderUsers.has(`phone:${cleanPhone}`);
-
       // Calculate totals via pure pricing function (includes store minOrder check)
       let pricing: CalculateOrderTotalsResult;
       try {
@@ -616,7 +570,6 @@ export default async function handler(
           items: body.items,
           products: productsMap,
           coupon: resolvedCoupon,
-          isFirstOrderEligible,
         });
       } catch (validationErr) {
         const msg =
@@ -677,7 +630,8 @@ export default async function handler(
         storeName: sanitizeUserText(String(storeData.name || 'متجر أوردرك'), 120),
         items: pricing.verifiedItems,
         subtotal: pricing.subtotal,
-        deliveryFee: pricing.deliveryFee,
+        deliveryFee: 0,
+        deliveryFeeSetByAdmin: false,
         discount: pricing.discount,
         total: pricing.total,
         ...(pricing.appliedCouponCode ? { couponCode: pricing.appliedCouponCode } : {}),
@@ -843,8 +797,6 @@ export default async function handler(
           });
 
           if (!txOutcome.idempotentReplay) {
-            memoryFirstOrderUsers.add(decoded.uid);
-            memoryFirstOrderUsers.add(`phone:${cleanPhone}`);
             await writeAuditLog(adminDb, {
               actorUid: decoded.uid,
               actorRole: 'customer',
@@ -908,8 +860,6 @@ export default async function handler(
       const verifiedOrderDoc = buildOrderDocument(fallbackOrderNumber);
 
       memoryPhoneBindings.set(cleanPhone, decoded.uid);
-      memoryFirstOrderUsers.add(decoded.uid);
-      memoryFirstOrderUsers.add(`phone:${cleanPhone}`);
       if (redemptionKey) {
         memoryCouponRedemptions.add(redemptionKey);
       }

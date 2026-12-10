@@ -196,28 +196,49 @@ export const KitchenOrderTicket: React.FC<KitchenOrderTicketProps> = ({
       </div>
 
       {/* Totals Breakdown */}
-      <div className="pt-3 border-t border-sand space-y-1.5 text-[15px]">
-        <div className="flex items-center justify-between text-ink-muted text-[13px]">
-          <span>المجموع الفرعي</span>
-          <span>{order.subtotal} ج.م</span>
-        </div>
-        <div className="flex items-center justify-between text-ink-muted text-[13px]">
-          <span>رسوم التوصيل</span>
-          <span>{order.deliveryFee === 0 ? 'مجاني' : `${order.deliveryFee} ج.م`}</span>
-        </div>
-        {order.discount > 0 && (
-          <div className="flex items-center justify-between text-hibiscus font-semibold text-[13px]">
-            <span>الخصم</span>
-            <span>-{order.discount} ج.م</span>
+      {(() => {
+        const isFeeConfirmed =
+          mode === 'tracking' && order.deliveryFeeSetByAdmin === true;
+        return (
+          <div className="pt-3 border-t border-sand space-y-1.5 text-[15px]">
+            <div className="flex items-center justify-between text-ink-muted text-[13px]">
+              <span>المجموع الفرعي</span>
+              <span>{order.subtotal} ج.م</span>
+            </div>
+            <div className="flex items-center justify-between text-ink-muted text-[13px]">
+              <span>رسوم التوصيل</span>
+              {isFeeConfirmed ? (
+                <span className="font-semibold text-ink">
+                  {order.deliveryFee === 0 ? 'مجاني (0 ج.م)' : `${order.deliveryFee} ج.م`}
+                </span>
+              ) : (
+                <span className="font-semibold text-brand">
+                  يُحدد بواسطة الإدارة بعد التأكيد
+                </span>
+              )}
+            </div>
+            {order.discount > 0 && (
+              <div className="flex items-center justify-between text-hibiscus font-semibold text-[13px]">
+                <span>الخصم</span>
+                <span>-{order.discount} ج.م</span>
+              </div>
+            )}
+            <div className="flex items-center justify-between pt-2 border-t border-sand font-bold text-[17px] text-ink">
+              <span>
+                {isFeeConfirmed ? 'الإجمالي النهائي' : 'إجمالي المنتجات (قبل التوصيل)'}
+              </span>
+              <span className="font-display text-[26px] text-brand leading-none">
+                {order.total} ج.م
+              </span>
+            </div>
+            {!isFeeConfirmed && (
+              <p className="text-[12px] text-ink-muted pt-1">
+                سيتم تحديد سعر التوصيل وإضافته للفاتورة فور تأكيد الطلب من الإدارة.
+              </p>
+            )}
           </div>
-        )}
-        <div className="flex items-center justify-between pt-2 border-t border-sand font-bold text-[17px] text-ink">
-          <span>الإجمالي النهائي</span>
-          <span className="font-display text-[26px] text-brand leading-none">
-            {order.total} ج.م
-          </span>
-        </div>
-      </div>
+        );
+      })()}
 
       {/* Perforated Bottom Tear-Off Stub for Delivery PIN */}
       {mode === 'tracking' && statusKey !== 'cancelled' && statusKey !== 'rejected' && (

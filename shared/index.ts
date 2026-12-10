@@ -179,3 +179,29 @@ export function maskPhoneNumber(phone: unknown): string {
   if (digits.length < 7) return '***';
   return `${digits.slice(0, 3)}****${digits.slice(-4)}`;
 }
+
+const ARABIC_INDIC_DIGITS = '٠١٢٣٤٥٦٧٨٩';
+const PERSIAN_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
+
+/**
+ * Converts Arabic-Indic and Persian numerals to standard ASCII digits (0-9).
+ */
+export function convertArabicAndPersianDigits(input: unknown): string {
+  const str = String(input ?? '');
+  let converted = '';
+  for (const ch of str) {
+    const arIdx = ARABIC_INDIC_DIGITS.indexOf(ch);
+    if (arIdx !== -1) {
+      converted += String(arIdx);
+      continue;
+    }
+    const faIdx = PERSIAN_DIGITS.indexOf(ch);
+    if (faIdx !== -1) {
+      converted += String(faIdx);
+      continue;
+    }
+    converted += ch;
+  }
+  return converted;
+}
+

@@ -8,10 +8,8 @@ import { useAuth } from '../context/AuthContext';
 import {
   createOrder,
   normalizeEgyptianPhone,
-  hasUserUsedFirstOrderFreeDelivery,
 } from '../services/orderService';
 import { CustomerGpsLocation, Order, PaymentMethod } from '../types';
-import { FAQOUS_DELIVERY_PROMO, isFaqousDeliveryPromoActive } from '../../shared';
 import { getSavedGuestContact, saveGuestContact } from '../utils/guestContact';
 import { useInputFocusScroll, useVisualViewport } from '../hooks/useVisualViewport';
 import { ConsentGeolocationCard } from '../components/ConsentGeolocationCard';
@@ -75,28 +73,8 @@ export const CustomOrderPage: React.FC<CustomOrderPageProps> = ({
   const isSubmittingRef = React.useRef(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const isEligibleForFirstOrderFreeDelivery = !hasUserUsedFirstOrderFreeDelivery(
-    currentUser?.uid,
-    recipientPhone || userProfile?.phoneNumber
-  );
-
-  const isTenEgpPromoActive = isFaqousDeliveryPromoActive();
-  // Delivery fee logic: during 1-day promo, 10 EGP inside Faqous city; otherwise 0 EGP for first order, 15 EGP in city, 25 EGP in nearby villages
-  const normalCityFee = 15;
-  const baseDeliveryFee =
-    deliveryArea === 'city'
-      ? isTenEgpPromoActive
-        ? FAQOUS_DELIVERY_PROMO.feeEgp
-        : normalCityFee
-      : 25;
-  const deliveryFee =
-    isTenEgpPromoActive && deliveryArea === 'city'
-      ? FAQOUS_DELIVERY_PROMO.feeEgp
-      : isEligibleForFirstOrderFreeDelivery
-      ? 0
-      : baseDeliveryFee;
   const parsedBudget = Math.max(0, parseFloat(estimatedBudget) || 0);
-  const estimatedTotal = parsedBudget + deliveryFee;
+  const estimatedTotal = parsedBudget;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -166,9 +144,10 @@ export const CustomOrderPage: React.FC<CustomOrderPageProps> = ({
           },
         ],
         subtotal: budgetNum,
-        deliveryFee,
+        deliveryFee: 0,
+        deliveryFeeSetByAdmin: false,
         discount: 0,
-        total: estimatedTotal,
+        total: budgetNum,
         paymentMethod,
         paymentStatus: 'unpaid',
         status: 'new',
@@ -357,7 +336,7 @@ export const CustomOrderPage: React.FC<CustomOrderPageProps> = ({
             <div className="w-6 h-6 rounded-lg bg-brand-light text-brand flex items-center justify-center text-xs shrink-0">
               3
             </div>
-            <span>عنوان التوصيل في فاقوس وتكلفة التوصيل</span>
+            <span>عنوان التوصيل في فاقوس</span>
           </div>
 
           {/* City or Village selector */}
@@ -373,14 +352,7 @@ export const CustomOrderPage: React.FC<CustomOrderPageProps> = ({
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-bold">داخل مدينة فاقوس</span>
-                {isTenEgpPromoActive ? (
-                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-brand">
-                    <span className="line-through text-ink-muted font-normal">15 ج.م</span>
-                    <span>{FAQOUS_DELIVERY_PROMO.feeEgp} ج.م (عرض اليوم)</span>
-                  </span>
-                ) : (
-                  <span className="text-xs font-bold text-brand">15 ج.م</span>
-                )}
+                <span className="text-[12px] font-semibold text-ink-muted">التوصيل يُحدد بعد التأكيد</span>
               </div>
               <div className="text-[13px] text-ink-muted mt-1">
                 شارع الدروس، الجمهورية، المحطة، كفر البلاسي، المنشية، الساحة
@@ -396,9 +368,9 @@ export const CustomOrderPage: React.FC<CustomOrderPageProps> = ({
                   : 'border-sand bg-white hover:border-sand text-ink'
               }`}
             >
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-bold">القرى والمراكز المحيطة</span>
-                <span className="text-xs font-bold text-brand">25 ج.م</span>
+                <span className="text-[12px] font-semibold text-ink-muted">التوصيل يُحدد بعد التأكيد</span>
               </div>
               <div className="text-[13px] text-ink-muted mt-1">
                 الديدامون، قنتير، الصالحية القديمة، السماعنة، الغزالي
@@ -471,18 +443,17 @@ export const CustomOrderPage: React.FC<CustomOrderPageProps> = ({
             <span className="font-bold text-ink">{parseFloat(estimatedBudget) || 0} ج.م</span>
           </div>
           <div className="flex items-center justify-between text-xs text-ink-muted">
-            <span>رسوم خدمة التوصيل في فاقوس:</span>
+            <span>رسوم خدمة التوصيل:</span>
             <span className="font-bold text-brand">
-              {deliveryFee} ج.م
-              {isTenEgpPromoActive && deliveryArea === 'city' ? ' (عرض اليوم)' : ''}
+              تُحدد بواسطة الإدارة بعد تأكيد الطلب
             </span>
           </div>
           <div className="pt-2 border-t border-sand flex items-center justify-between text-sm font-bold text-ink">
-            <span>الإجمالي التقريبي عند الاستلام:</span>
+            <span>إجمالي المشتريات التقديري (قبل التوصيل):</span>
             <span className="text-base text-brand">{estimatedTotal} ج.م</span>
           </div>
           <div className="text-[13px] text-ink-muted">
-            طريقة الدفع: <span className="font-bold">كاش عند استلام الطلب والفاتورة فقط</span>.
+            سيظهر لك سعر التوصيل والإجمالي النهائي فور تأكيد الإدارة للطلب. طريقة الدفع: <span className="font-bold">كاش عند الاستلام فقط</span>.
           </div>
         </div>
 

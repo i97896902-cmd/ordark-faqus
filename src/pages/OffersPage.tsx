@@ -1,32 +1,17 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
   Bike,
   CheckCircle2,
-  Clock,
   Store as StoreIcon,
   Sparkles,
 } from 'lucide-react';
 import { Offer, Store } from '../types';
-import {
-  FAQOUS_DELIVERY_PROMO,
-  isFaqousDeliveryPromoActive,
-} from '../../shared';
 
 interface OffersPageProps {
   offers: Offer[];
   stores: Store[];
   onSelectStore: (store: Store) => void;
   onNavigateToCategory: (category: string) => void;
-}
-
-function formatRemainingTime(expiresAtIso: string, nowMs: number): string {
-  const diff = Math.max(0, new Date(expiresAtIso).getTime() - nowMs);
-  const totalSeconds = Math.floor(diff / 1000);
-  const hours = Math.floor(totalSeconds / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  const seconds = totalSeconds % 60;
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`;
 }
 
 export const OffersPage: React.FC<OffersPageProps> = ({
@@ -36,17 +21,6 @@ export const OffersPage: React.FC<OffersPageProps> = ({
   onNavigateToCategory: _onNavigateToCategory,
 }) => {
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<string>('all');
-  const [nowMs, setNowMs] = useState<number>(() => Date.now());
-
-  useEffect(() => {
-    const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, []);
-
-  const isPromoActive = isFaqousDeliveryPromoActive(nowMs);
-  const countdownText = isPromoActive
-    ? formatRemainingTime(FAQOUS_DELIVERY_PROMO.expiresAtIso, nowMs)
-    : null;
 
   const filteredStores =
     selectedCategoryFilter === 'all'
@@ -55,25 +29,19 @@ export const OffersPage: React.FC<OffersPageProps> = ({
 
   return (
     <div className="space-y-8 pb-20">
-      {/* 1-Day 10 EGP Delivery Offer Hero Banner (falls back to welcome offer once expired) */}
+      {/* Hero Banner */}
       <div className="bg-gradient-to-r from-brand-deep via-brand to-brand-deep rounded-[14px] p-6 sm:p-10 text-white relative overflow-hidden">
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="space-y-3">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold bg-warning-light text-ink">
               <Sparkles className="w-3.5 h-3.5" />
-              {isPromoActive
-                ? 'عرض خاص لمدة يوم واحد من النهارده في فاقوس'
-                : 'هدية الترحيب للمستخدمين الجدد في فاقوس'}
+              متاجر ومطاعم فاقوس المعتمدة
             </div>
             <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold text-white">
-              {isPromoActive
-                ? 'التوصيل 10 جنيه لأي مكان داخل فاقوس!'
-                : 'توصيل مجاني لأول أوردر لكل مستخدم جديد!'}
+              اطلب من أفضل مطاعم ومتاجر فاقوس!
             </h1>
             <p className="text-xs sm:text-sm text-paper max-w-xl leading-relaxed">
-              {isPromoActive
-                ? 'بدلاً من 15 ج.م — يُطبّق سعر التوصيل الموحد 10 جنيه تلقائياً في سلة المشتريات على جميع الطلبات ولكل الأماكن داخل فاقوس لمدة يوم واحد فقط من النهارده، بدون أكواد أو شروط إضافية.'
-                : 'بدون أكواد أو كوبونات وبدون حد أدنى إضافي — يُطبّق التوصيل المجاني تلقائياً في سلة المشتريات على أول طلب لك في أوردرك فاقوس (لمرة واحدة فقط).'}
+              تصفّح المنيو الكامل بأسعار المتاجر المباشرة، وأكّد طلبك بسهولة، وستحدد الإدارة سعر التوصيل المناسب لموقعك وتُظهره لك في شاشة التتبع فور تأكيد الطلب.
             </p>
           </div>
 
@@ -81,26 +49,13 @@ export const OffersPage: React.FC<OffersPageProps> = ({
             <div className="w-12 h-12 rounded-full bg-white/20 text-white flex items-center justify-center mx-auto">
               <Bike className="w-6 h-6" />
             </div>
-            <div className="text-lg font-bold text-white">
-              {isPromoActive ? 'توصيل 10 ج.م فقط' : 'توصيل 0 ج.م تلقائياً'}
+            <div className="text-base font-bold text-white">
+              توصيل حسب موقعك بدقة
             </div>
             <div className="text-xs text-paper flex items-center justify-center gap-1">
               <CheckCircle2 className="w-3.5 h-3.5 text-amber" />
-              <span>
-                {isPromoActive
-                  ? 'لأي مكان داخل فاقوس (لمدة يوم واحد)'
-                  : 'لأول أوردر لكل مستخدم جديد (مرة واحدة)'}
-              </span>
+              <span>يُحدد سعر التوصيل بعد تأكيد الطلب</span>
             </div>
-            {isPromoActive && countdownText && (
-              <div className="pt-1.5 mt-1 border-t border-white/15 flex items-center justify-center gap-1.5 text-xs font-bold text-warning-light tabular-nums">
-                <Clock className="w-3.5 h-3.5 shrink-0" />
-                <span>متبقي:</span>
-                <span dir="ltr" className="font-mono">
-                  {countdownText}
-                </span>
-              </div>
-            )}
           </div>
         </div>
       </div>
@@ -116,24 +71,16 @@ export const OffersPage: React.FC<OffersPageProps> = ({
         </div>
         <div className="bg-white rounded-[14px] p-5 border border-sand space-y-2">
           <div className="text-xs font-bold text-brand">الخطوة 2</div>
-          <h3 className="text-base font-bold text-ink">
-            {isPromoActive
-              ? 'التوصيل 10 جنيه يُطبّق تلقائياً'
-              : 'توصيل مجاني يُطبّق تلقائياً'}
-          </h3>
+          <h3 className="text-base font-bold text-ink">أرسل الطلب بدون تعقيد</h3>
           <p className="text-xs text-ink-muted leading-relaxed">
-            {isPromoActive
-              ? 'بمجرد إضافة منتجاتك للسلة، يصبح سعر التوصيل 10 ج.م فقط لأي مكان داخل فاقوس بدون أي كود.'
-              : 'بمجرد إضافة منتجات لأول طلب لك، يتحول سعر التوصيل تلقائياً إلى مجاني (0 ج.م) بدون أي كود.'}
+            سجّل اسمك وموبايلك وعنوانك وأكّد الطلب، وستقوم الإدارة بمراجعته وتحديد سعر التوصيل.
           </p>
         </div>
         <div className="bg-white rounded-[14px] p-5 border border-sand space-y-2">
           <div className="text-xs font-bold text-brand">الخطوة 3</div>
           <h3 className="text-base font-bold text-ink">استلم طلبك لباب البيت</h3>
           <p className="text-xs text-ink-muted leading-relaxed">
-            {isPromoActive
-              ? 'العرض سارٍ لمدة يوم واحد فقط من النهارده لجميع العملاء ولأي عنوان داخل مدينة فاقوس.'
-              : 'يسري العرض تلقائياً لأول أوردر فقط لكل مستخدم جديد في أوردرك فاقوس.'}
+            بمجرد التأكيد يظهر لك سعر التوصيل والإجمالي النهائي مباشرة في صفحة تتبع الطلب.
           </p>
         </div>
       </div>
@@ -144,11 +91,7 @@ export const OffersPage: React.FC<OffersPageProps> = ({
           <div>
             <h2 className="text-lg font-bold text-ink flex items-center gap-2">
               <StoreIcon className="w-5 h-5 text-brand" />
-              <span>
-                {isPromoActive
-                  ? 'اطلب الآن واستفد بعرض التوصيل 10 جنيه داخل فاقوس'
-                  : 'اطلب الآن واستفد بالتوصيل المجاني لأول طلب'}
-              </span>
+              <span>اطلب الآن من متاجر فاقوس</span>
             </h2>
             <p className="text-xs text-ink-muted">
               جميع المطاعم والمحلات المتاحة للطلب الفوري في فاقوس
@@ -197,9 +140,7 @@ export const OffersPage: React.FC<OffersPageProps> = ({
                 </div>
                 <div className="flex items-center gap-2 mt-1">
                   <span className="text-[12px] font-bold text-brand bg-brand-light px-2 py-0.5 rounded-md">
-                    {isPromoActive
-                      ? 'عرض اليوم: توصيل 10 ج.م داخل فاقوس'
-                      : 'أول طلب لك: توصيل مجاني'}
+                    التوصيل يُحدد بعد تأكيد الطلب
                   </span>
                 </div>
               </div>

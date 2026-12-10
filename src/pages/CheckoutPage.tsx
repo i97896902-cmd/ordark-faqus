@@ -15,7 +15,6 @@ import {
   createOrder,
   generateOrderNumber,
   normalizeEgyptianPhone,
-  hasUserUsedFirstOrderFreeDelivery,
 } from '../services/orderService';
 import { calculateOrderCashback } from '../services/walletService';
 import { CustomerGpsLocation, Order } from '../types';
@@ -42,10 +41,6 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     storeId,
     storeName,
     subtotal,
-    baseDeliveryFee,
-    deliveryFee,
-    isTenEgpDeliveryPromoActive,
-    isFirstOrderFreeDeliveryApplied,
     discount,
     clearCart,
   } = useCart();
@@ -84,20 +79,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     }
   }, [selectedLocation]);
 
-  const phoneAlreadyUsedFirstFree = Boolean(
-    customerPhone.trim().length >= 10 &&
-      hasUserUsedFirstOrderFreeDelivery(currentUser?.uid, customerPhone)
-  );
-  const effectiveFreeDelivery =
-    !isTenEgpDeliveryPromoActive &&
-    isFirstOrderFreeDeliveryApplied &&
-    !phoneAlreadyUsedFirstFree;
-  const effectiveDeliveryFee = isTenEgpDeliveryPromoActive
-    ? deliveryFee
-    : effectiveFreeDelivery
-    ? 0
-    : baseDeliveryFee ?? deliveryFee;
-  const remainingToPay = Math.max(0, subtotal + effectiveDeliveryFee - discount);
+  const remainingToPay = Math.max(0, subtotal - discount);
   const expectedCashback = calculateOrderCashback(subtotal);
 
   const handlePlaceOrder = async (e: React.FormEvent) => {
@@ -196,7 +178,8 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
         storeName: storeName || 'متجر أوردرك',
         items: mappedOrderItems,
         subtotal,
-        deliveryFee: effectiveDeliveryFee,
+        deliveryFee: 0,
+        deliveryFeeSetByAdmin: false,
         discount,
         cashbackAmount: expectedCashback,
         total: remainingToPay,
@@ -424,23 +407,12 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
 
         {/* End Column: Signature Kitchen Order Ticket + Confirm Action */}
         <div className="lg:col-span-5 space-y-4">
-          {isTenEgpDeliveryPromoActive ? (
-            <div className="p-3.5 rounded-[12px] bg-brand-light border border-brand text-[13px] font-bold text-brand flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>
-                عرض اليوم فقط مفعّل تلقائياً: التوصيل {effectiveDeliveryFee} ج.م لأي مكان داخل فاقوس (لمدة يوم واحد)
-              </span>
-            </div>
-          ) : (
-            effectiveFreeDelivery && (
-              <div className="p-3.5 rounded-[12px] bg-brand-light border border-brand text-[13px] font-bold text-brand flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 shrink-0" />
-                <span>
-                  توصيل مجاني مفعّل تلقائياً لأول أوردر لك (لمرة واحدة فقط)
-                </span>
-              </div>
-            )
-          )}
+          <div className="p-3.5 rounded-[12px] bg-brand-light border border-brand/30 text-[13px] font-semibold text-brand flex items-start gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>
+              سعر التوصيل يُحدد بواسطة الإدارة ويظهر لك فور تأكيد الطلب وقبل التجهيز.
+            </span>
+          </div>
 
           <KitchenOrderTicket
             mode="checkout"
@@ -457,7 +429,8 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                 product: it.product,
               })),
               subtotal,
-              deliveryFee: effectiveDeliveryFee,
+              deliveryFee: 0,
+              deliveryFeeSetByAdmin: false,
               discount,
               total: remainingToPay,
               customerPhone: customerPhone || undefined,
@@ -474,7 +447,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
           >
             <CheckCircle2 className="w-5 h-5" />
             <span>
-              {submitting ? 'جارٍ طباعة وتأكيد التذكرة...' : `أكّد الطلب (${remainingToPay} ج.م)`}
+              {submitting ? 'جارٍ طباعة وتأكيد التذكرة...' : `أكّد الطلب (${remainingToPay} ج.م للمنتجات)`}
             </span>
           </button>
         </div>
