@@ -37,6 +37,87 @@ interface UseAdminOrdersOptions {
   onActivityLogged: () => void;
 }
 
+export interface TodayAdminStats {
+  activeCount: number;
+  newCount: number;
+  preparingCount: number;
+  outForDeliveryCount: number;
+  inProgressCount: number;
+  todayTotalCount: number;
+  completedTodayCount: number;
+  cancelledTodayCount: number;
+  todayRevenue: number;
+  todayAvgOrder: number;
+}
+
+export function computeTodayAdminStats(orders: Order[], nowMs = Date.now()): TodayAdminStats {
+  const startOfToday = new Date(nowMs);
+  startOfToday.setHours(0, 0, 0, 0);
+  const todayMs = startOfToday.getTime();
+
+  let newCount = 0;
+  let preparingCount = 0;
+  let outForDeliveryCount = 0;
+  let inProgressCount = 0;
+  let todayTotalCount = 0;
+  let completedTodayCount = 0;
+  let cancelledTodayCount = 0;
+  let todayRevenue = 0;
+  let todayValidOrderCount = 0;
+  let todayValidDeliverySum = 0;
+
+  orders.forEach((o) => {
+    const createdMs = new Date(o.createdAt).getTime();
+    const isToday = !Number.isNaN(createdMs) && createdMs >= todayMs;
+    const deliveryFee = Math.max(0, Number(o.deliveryFee) || 0);
+
+    if (o.status === 'new' || o.status === 'under_review') {
+      newCount += 1;
+    } else if (o.status === 'accepted' || o.status === 'preparing') {
+      preparingCount += 1;
+      inProgressCount += 1;
+    } else if (o.status === 'out_for_delivery') {
+      outForDeliveryCount += 1;
+      inProgressCount += 1;
+    }
+
+    if (isToday) {
+      todayTotalCount += 1;
+      if (o.status === 'delivered') {
+        completedTodayCount += 1;
+        todayRevenue += deliveryFee;
+      } else if (o.status === 'rejected' || o.status === 'cancelled') {
+        cancelledTodayCount += 1;
+      }
+      if (o.status !== 'rejected' && o.status !== 'cancelled') {
+        todayValidOrderCount += 1;
+        todayValidDeliverySum += deliveryFee;
+      }
+    }
+  });
+
+  const activeCount = newCount + preparingCount + outForDeliveryCount;
+  const todayAvgOrder =
+    completedTodayCount > 0
+      ? Math.round(todayRevenue / completedTodayCount)
+      : todayValidOrderCount > 0
+      ? Math.round(todayValidDeliverySum / todayValidOrderCount)
+      : 0;
+
+  return {
+    activeCount,
+    newCount,
+    preparingCount,
+    outForDeliveryCount,
+    inProgressCount,
+    todayTotalCount,
+    completedTodayCount,
+    cancelledTodayCount,
+    todayRevenue,
+    todayAvgOrder,
+  };
+}
+
 export function useAdminOrders({
   initialExpandedOrderId,
   actorName,
@@ -200,72 +281,7 @@ export function useAdminOrders({
   }, [onNotify]);
 
   // Today's KPI Strip
-  const todayStats = useMemo(() => {
-    const startOfToday = new Date();
-    startOfToday.setHours(0, 0, 0, 0);
-    const todayMs = startOfToday.getTime();
-
-    let newCount = 0;
-    let preparingCount = 0;
-    let outForDeliveryCount = 0;
-    let inProgressCount = 0;
-    let todayTotalCount = 0;
-    let completedTodayCount = 0;
-    let cancelledTodayCount = 0;
-    let todayRevenue = 0;
-    let todayValidOrderCount = 0;
-    let todayValidOrderSum = 0;
-
-    orders.forEach((o) => {
-      const createdMs = new Date(o.createdAt).getTime();
-      const isToday = !Number.isNaN(createdMs) && createdMs >= todayMs;
-
-      if (o.status === 'new' || o.status === 'under_review') {
-        newCount += 1;
-      } else if (o.status === 'accepted' || o.status === 'preparing') {
-        preparingCount += 1;
-        inProgressCount += 1;
-      } else if (o.status === 'out_for_delivery') {
-        outForDeliveryCount += 1;
-        inProgressCount += 1;
-      }
-
-      if (isToday) {
-        todayTotalCount += 1;
-        if (o.status === 'delivered') {
-          completedTodayCount += 1;
-          todayRevenue += Number(o.total) || 0;
-        } else if (o.status === 'rejected' || o.status === 'cancelled') {
-          cancelledTodayCount += 1;
-        }
-        if (o.status !== 'rejected' && o.status !== 'cancelled') {
-          todayValidOrderCount += 1;
-          todayValidOrderSum += Number(o.total) || 0;
-        }
-      }
-    });
-
-    const activeCount = newCount + preparingCount + outForDeliveryCount;
-    const todayAvgOrder =
-      completedTodayCount > 0
-        ? Math.round(todayRevenue / completedTodayCount)
-        : todayValidOrderCount > 0
-        ? Math.round(todayValidOrderSum / todayValidOrderCount)
-        : 0;
-
-    return {
-      activeCount,
-      newCount,
-      preparingCount,
-      outForDeliveryCount,
-      inProgressCount,
-      todayTotalCount,
-      completedTodayCount,
-      cancelledTodayCount,
-      todayRevenue,
-      todayAvgOrder,
-    };
-  }, [orders]);
+  const todayStats = useMemo(() => computeTodayAdminStats(orders), [orders]);
 
   // Queue counts for filter chips
   const queueCounts = useMemo(() => {

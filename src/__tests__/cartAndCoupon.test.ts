@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { IncomingMessage, ServerResponse } from 'http';
-import { validateCoupon } from '../services/offerService';
+import { getInstantOffers, validateCoupon } from '../services/offerService';
 import { calculateCashback } from '../services/walletService';
 import createOrderHandler, { calculateOrderTotals } from '../../api/create-order';
 import { Offer } from '../types';
@@ -96,6 +96,27 @@ describe('Coupon Validation & Discount Calculation', () => {
     const rawDiscount = (200 * res.offer!.discountPercent) / 100;
     const cappedDiscount = Math.min(rawDiscount, res.offer!.maxDiscount);
     expect(cappedDiscount).toBe(40);
+  });
+
+  it('returns empty offers by default and rejects free_delivery offers in validateCoupon', () => {
+    expect(getInstantOffers()).toEqual([]);
+
+    const freeDelRes = validateCoupon('FREEDEL_ANY', 300, [
+      {
+        id: 'offer-free',
+        title: 'توصيل مجاني',
+        description: 'عرض ملغي',
+        code: 'FREEDEL_ANY',
+        discountType: 'free_delivery',
+        discountPercent: 0,
+        maxDiscount: 0,
+        minOrder: 100,
+        bannerImage: '/placeholders/offer.svg',
+        isActive: true,
+      },
+    ]);
+    expect(freeDelRes.valid).toBe(false);
+    expect(freeDelRes.discountAmount).toBe(0);
   });
 
   it('calculates 5% cashback capped at 25 EGP per order', () => {

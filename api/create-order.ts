@@ -128,20 +128,6 @@ export const FALLBACK_COUPONS: Record<string, PricingCouponInput> = {
     minOrder: 200,
     isActive: true,
   },
-  FREE_DELIVERY: {
-    code: 'FREE_DELIVERY',
-    discountType: 'free_delivery',
-    value: 0,
-    minOrder: 150,
-    isActive: true,
-  },
-  FREEDEL: {
-    code: 'FREEDEL',
-    discountType: 'free_delivery',
-    value: 0,
-    minOrder: 120,
-    isActive: true,
-  },
 };
 
 /**
@@ -523,21 +509,22 @@ export default async function handler(
             if (!offersSnap.empty) {
               const offerDoc = offersSnap.docs[0]!.data();
               const rawType = offerDoc.discountType;
-              const discountType: 'percentage' | 'fixed' | 'free_delivery' =
-                rawType === 'fixed' || rawType === 'free_delivery' || rawType === 'percentage'
-                  ? rawType
-                  : 'percentage';
+              if (rawType !== 'free_delivery') {
+                const discountType: 'percentage' | 'fixed' =
+                  rawType === 'fixed' ? 'fixed' : 'percentage';
 
-              resolvedCoupon = {
-                code: cleanCode,
-                discountType,
-                discountPercent: Number(offerDoc.discountPercent) || 0,
-                value: Number(offerDoc.value ?? offerDoc.discountPercent) || 0,
-                maxDiscount: Number(offerDoc.maxDiscount) || 0,
-                minOrder: Number(offerDoc.minOrder) || 0,
-                isActive: Boolean(offerDoc.isActive),
-                expiresAt: typeof offerDoc.expiresAt === 'string' ? offerDoc.expiresAt : undefined,
-              };
+                resolvedCoupon = {
+                  code: cleanCode,
+                  discountType,
+                  discountPercent: Number(offerDoc.discountPercent) || 0,
+                  value: Number(offerDoc.value ?? offerDoc.discountPercent) || 0,
+                  maxDiscount: Number(offerDoc.maxDiscount) || 0,
+                  minOrder: Number(offerDoc.minOrder) || 0,
+                  isActive: Boolean(offerDoc.isActive),
+                  expiresAt:
+                    typeof offerDoc.expiresAt === 'string' ? offerDoc.expiresAt : undefined,
+                };
+              }
             }
           }
         } catch {

@@ -232,12 +232,23 @@ export const HomePage: React.FC<HomePageProps> = ({
     setShowAllStoresDirectory(false);
   }, [onSearchChange]);
 
+  const hasActiveOffers = useMemo(
+    () => offers.some((o) => o.isActive && o.discountType !== 'free_delivery'),
+    [offers]
+  );
+
   return (
     <div className="w-full space-y-8 pb-16">
       <HeroBanners
         offers={offers}
         loading={loading}
-        onExploreOffers={() => onNavigate('offers')}
+        onExploreOffers={() => {
+          if (hasActiveOffers) {
+            onNavigate('offers');
+          } else {
+            handleShowAllStores();
+          }
+        }}
       />
 
       {/* Browse Categories Section ("تصفح الأقسام") */}

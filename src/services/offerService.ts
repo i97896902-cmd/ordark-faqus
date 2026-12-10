@@ -11,11 +11,10 @@ import {
 import { db } from '../firebase/config';
 import { logFirestoreWarning, OperationType, stripUndefinedDeep } from '../firebase/errors';
 import { Offer } from '../types';
-import { INITIAL_OFFERS } from '../data/initialData';
 
 const COLLECTION_NAME = 'offers';
 
-let memoryOffers: Offer[] = [...INITIAL_OFFERS];
+let memoryOffers: Offer[] = [];
 
 export function getInstantOffers(): Offer[] {
   return memoryOffers;
@@ -31,11 +30,12 @@ export async function getOffers(): Promise<Offer[]> {
     ]);
     const offers: Offer[] = [];
     snap.forEach((d) => {
-      offers.push({ id: d.id, ...d.data() } as Offer);
+      const data = { id: d.id, ...d.data() } as Offer;
+      if (data.discountType !== 'free_delivery') {
+        offers.push(data);
+      }
     });
-    if (offers.length > 0) {
-      memoryOffers = offers;
-    }
+    memoryOffers = offers;
     return memoryOffers;
   } catch {
     return memoryOffers;
@@ -92,14 +92,17 @@ export function validateCoupon(
   availableOffers: Offer[]
 ): CouponValidationResult {
   const cleanCode = code.trim().toUpperCase();
-  const offer =
-    availableOffers.find((o) => o.code.toUpperCase() === cleanCode && o.isActive) ||
-    INITIAL_OFFERS.find((o) => o.code.toUpperCase() === cleanCode && o.isActive);
+  const offer = availableOffers.find(
+    (o) =>
+      o.code.toUpperCase() === cleanCode &&
+      o.isActive &&
+      o.discountType !== 'free_delivery'
+  );
 
   if (!offer) {
     return {
       valid: false,
-      message: 'كوبون الخصم غير صالح أو منتهي الصلاحية',
+      message: 'لا يوجد عروض أو كوبونات خصم متاحة حالياً',
       discountAmount: 0,
     };
   }

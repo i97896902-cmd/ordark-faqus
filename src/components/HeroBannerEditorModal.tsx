@@ -192,7 +192,7 @@ export const HeroBannerEditorModal: React.FC<HeroBannerEditorModalProps> = ({
               </span>
             </div>
             <div className="text-[13px] text-paper/90">
-              {currentDraftSlide.subtitle || 'خصومات وعروض من أفضل المتاجر في منطقتك'}
+              {currentDraftSlide.subtitle || 'اطلب من أشهر مطاعم ومتاجر فاقوس وتابع طلبك لحظة بلحظة'}
             </div>
           </div>
 
@@ -232,7 +232,7 @@ export const HeroBannerEditorModal: React.FC<HeroBannerEditorModalProps> = ({
               type="text"
               value={currentDraftSlide.subtitle}
               onChange={(e) => handleUpdateField(editingSlideIdx, 'subtitle', e.target.value)}
-              placeholder="مثال: خصومات وعروض من أفضل المتاجر في منطقتك"
+              placeholder="مثال: اطلب من أشهر مطاعم ومتاجر فاقوس وتابع طلبك لحظة بلحظة"
               className="w-full min-h-[44px] bg-paper border border-sand rounded-[8px] px-3.5 py-2 text-[14px] text-ink"
             />
           </div>
@@ -246,7 +246,7 @@ export const HeroBannerEditorModal: React.FC<HeroBannerEditorModalProps> = ({
                 type="text"
                 value={currentDraftSlide.ctaLabel}
                 onChange={(e) => handleUpdateField(editingSlideIdx, 'ctaLabel', e.target.value)}
-                placeholder="مثال: اكتشف العروض"
+                placeholder="مثال: اطلب الآن"
                 className="w-full min-h-[44px] bg-paper border border-sand rounded-[8px] px-3.5 py-2 text-[14px] font-bold text-ink"
               />
             </div>

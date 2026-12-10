@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Plus,
   Trash2,
@@ -29,7 +29,7 @@ interface OffersTabProps {
 }
 
 export const OffersTab: React.FC<OffersTabProps> = ({
-  orders,
+  offers,
   actorName,
   onNotify,
   onActivityLogged,
@@ -65,15 +65,9 @@ export const OffersTab: React.FC<OffersTabProps> = ({
   }, []);
 
   const currentHeroSlide = heroSlides[activeHeroIdx] ?? heroSlides[0];
-
-  const freeDeliveryOrdersCount = useMemo(() => {
-    return orders.filter(
-      (o) =>
-        o.deliveryFee === 0 &&
-        o.status !== 'cancelled' &&
-        o.status !== 'rejected'
-    ).length;
-  }, [orders]);
+  const activeOffersCount = offers.filter(
+    (o) => o.isActive && o.discountType !== 'free_delivery'
+  ).length;
 
   const handleUpdateHeroSlideField = (
     idx: number,
@@ -135,7 +129,7 @@ export const OffersTab: React.FC<OffersTabProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* 1. Admin Delivery Pricing Policy Card */}
+      {/* 1. Offers & Delivery Pricing Policy Card */}
       <section className="bg-white rounded-[14px] border border-sand p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-start gap-3">
           <div className="w-11 h-11 rounded-[10px] bg-brand-light text-brand flex items-center justify-center shrink-0">
@@ -144,22 +138,22 @@ export const OffersTab: React.FC<OffersTabProps> = ({
           <div className="space-y-1">
             <div className="flex items-center gap-2 flex-wrap">
               <h2 className="text-[16px] font-bold text-ink">
-                سياسة التوصيل: يُحدد السعر بواسطة الإدارة بعد تأكيد الطلب
+                حالة العروض والتوصيل الحالية
               </h2>
-              <span className="px-2.5 py-0.5 rounded-full text-[12px] font-bold bg-brand-light text-brand">
-                تسعير مرن لكل طلب
+              <span className="px-2.5 py-0.5 rounded-full text-[12px] font-bold bg-paper border border-sand text-ink-muted">
+                {activeOffersCount === 0 ? 'لا يوجد عروض الآن' : `${activeOffersCount} عرض نشط`}
               </span>
             </div>
             <p className="text-[13px] text-ink-muted">
-              لا يظهر سعر التوصيل للعملاء أثناء التصفح أو الدفع — تحدّد الإدارة سعر التوصيل المناسب عند تأكيد الطلب، ويمكن تقديم توصيل مجاني (0 ج.م) لأي طلب مباشرة من لوحة الطلبات.
+              تم إلغاء عرض التوصيل المجاني نهائياً — تحدّد الإدارة سعر التوصيل المناسب لكل طلب عند تأكيده حسب موقع العميل.
             </p>
           </div>
         </div>
 
         <div className="bg-paper rounded-[10px] border border-sand px-4 py-3 text-center shrink-0">
-          <div className="text-[12px] text-ink-muted">طلبات بتوصيل مجاني (0 ج.م)</div>
-          <div className="text-[20px] font-bold font-mono text-brand mt-0.5">
-            {freeDeliveryOrdersCount} طلب
+          <div className="text-[12px] text-ink-muted">العروض المفعّلة حالياً</div>
+          <div className="text-[16px] font-bold text-ink mt-0.5">
+            {activeOffersCount === 0 ? 'لا يوجد عروض الآن' : `${activeOffersCount} عرض`}
           </div>
         </div>
       </section>

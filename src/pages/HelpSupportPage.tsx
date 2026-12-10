@@ -94,7 +94,7 @@ export const HelpSupportPage: React.FC = () => {
       } else if (lower.includes('كاش') || lower.includes('فودافون') || lower.includes('انستاباي') || lower.includes('دفع')) {
         reply = 'طريقة الدفع المتاحة في أوردرك فاقوس هي الدفع كاش عند الاستلام فقط.';
       } else if (lower.includes('كوبون') || lower.includes('خصم') || lower.includes('كود') || lower.includes('توصيل') || lower.includes('عرض')) {
-        reply = 'عرض اليوم الواحد في فاقوس: التوصيل 10 جنيه فقط لأي مكان داخل فاقوس ويُطبّق تلقائياً في السلة بدون أي كود!';
+        reply = 'لا يوجد عروض أو خصومات متاحة الآن. يتم تحديد سعر التوصيل بواسطة الإدارة حسب موقعك بعد تأكيد الطلب.';
       } else if (lower.includes('شغل') || lower.includes('متجر') || lower.includes('انضم')) {
         reply = 'نسعد بانضمامك! يمكنك التقديم فوراً كمتجر شريك في فاقوس من صفحة «انضم كشريك».';
       }

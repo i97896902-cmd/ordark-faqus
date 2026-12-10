@@ -294,8 +294,7 @@ export const OrderTrackingPage: React.FC<OrderTrackingPageProps> = ({
                 <div className="font-bold flex items-center gap-1.5">
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
                   <span>
-                    تم تأكيد الطلب وتحديد سعر التوصيل:{' '}
-                    {order.deliveryFee === 0 ? 'مجاني (0 ج.م)' : `${order.deliveryFee} ج.م`}
+                    تم تأكيد الطلب وتحديد سعر التوصيل: {order.deliveryFee} ج.م
                   </span>
                 </div>
                 <div className="text-ink font-semibold">

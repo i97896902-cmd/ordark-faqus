@@ -1,9 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   Bike,
   CheckCircle2,
   Store as StoreIcon,
-  Sparkles,
+  Tag,
 } from 'lucide-react';
 import { Offer, Store } from '../types';
 
@@ -15,12 +15,17 @@ interface OffersPageProps {
 }
 
 export const OffersPage: React.FC<OffersPageProps> = ({
-  offers: _offers,
+  offers,
   stores,
   onSelectStore,
   onNavigateToCategory: _onNavigateToCategory,
 }) => {
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<string>('all');
+
+  const activeOffers = useMemo(
+    () => offers.filter((o) => o.isActive && o.discountType !== 'free_delivery'),
+    [offers]
+  );
 
   const filteredStores =
     selectedCategoryFilter === 'all'
@@ -29,17 +34,51 @@ export const OffersPage: React.FC<OffersPageProps> = ({
 
   return (
     <div className="space-y-8 pb-20">
-      {/* Hero Banner */}
-      <div className="bg-gradient-to-r from-brand-deep via-brand to-brand-deep rounded-[14px] p-6 sm:p-10 text-white relative overflow-hidden">
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div className="space-y-3">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold bg-warning-light text-ink">
-              <Sparkles className="w-3.5 h-3.5" />
-              متاجر ومطاعم فاقوس المعتمدة
+      {/* Current Offers Status */}
+      {activeOffers.length === 0 ? (
+        <section
+          aria-labelledby="no-offers-heading"
+          className="bg-white rounded-[18px] border border-sand p-7 sm:p-10 text-center space-y-3"
+        >
+          <div className="w-14 h-14 rounded-full bg-paper border border-sand text-ink-muted flex items-center justify-center mx-auto">
+            <Tag className="w-7 h-7" />
+          </div>
+          <h1 id="no-offers-heading" className="text-[22px] sm:text-[26px] font-extrabold text-ink">
+            لا يوجد عروض الآن
+          </h1>
+          <p className="text-[14px] sm:text-[15px] text-ink-muted max-w-lg mx-auto leading-relaxed">
+            لا توجد عروض أو خصومات أو توصيل مجاني متاحة في الوقت الحالي. يمكنك الطلب مباشرة من جميع مطاعم ومتاجر فاقوس المتاحة أدناه، وتحدّد الإدارة سعر التوصيل بعد تأكيد الطلب.
+          </p>
+        </section>
+      ) : (
+        <section aria-label="العروض المتاحة" className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {activeOffers.map((offer) => (
+            <div
+              key={offer.id}
+              className="bg-white rounded-[16px] border border-sand p-5 space-y-2"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="px-2.5 py-0.5 rounded-full bg-brand-light text-brand text-[12px] font-bold">
+                  {offer.badgeText || `خصم ${offer.discountPercent}%`}
+                </span>
+                <span dir="ltr" className="font-mono text-[13px] font-bold text-ink">
+                  {offer.code}
+                </span>
+              </div>
+              <h2 className="text-[17px] font-bold text-ink">{offer.title}</h2>
+              <p className="text-[13px] text-ink-muted">{offer.description}</p>
             </div>
-            <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold text-white">
+          ))}
+        </section>
+      )}
+
+      {/* Delivery Pricing Info Banner */}
+      <div className="bg-gradient-to-r from-brand-deep via-brand to-brand-deep rounded-[14px] p-6 sm:p-8 text-white relative overflow-hidden">
+        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
+          <div className="space-y-2.5">
+            <h2 className="text-xl sm:text-2xl font-bold text-white">
               اطلب من أفضل مطاعم ومتاجر فاقوس!
-            </h1>
+            </h2>
             <p className="text-xs sm:text-sm text-paper max-w-xl leading-relaxed">
               تصفّح المنيو الكامل بأسعار المتاجر المباشرة، وأكّد طلبك بسهولة، وستحدد الإدارة سعر التوصيل المناسب لموقعك وتُظهره لك في شاشة التتبع فور تأكيد الطلب.
             </p>
@@ -57,31 +96,6 @@ export const OffersPage: React.FC<OffersPageProps> = ({
               <span>يُحدد سعر التوصيل بعد تأكيد الطلب</span>
             </div>
           </div>
-        </div>
-      </div>
-
-      {/* How It Works */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="bg-white rounded-[14px] p-5 border border-sand space-y-2">
-          <div className="text-xs font-bold text-brand">الخطوة 1</div>
-          <h3 className="text-base font-bold text-ink">اختر مطعمك المفضل</h3>
-          <p className="text-xs text-ink-muted leading-relaxed">
-            تصفّح مطاعم ومقاهي وحلوانية فاقوس وأضف وجباتك المفضلة إلى السلة.
-          </p>
-        </div>
-        <div className="bg-white rounded-[14px] p-5 border border-sand space-y-2">
-          <div className="text-xs font-bold text-brand">الخطوة 2</div>
-          <h3 className="text-base font-bold text-ink">أرسل الطلب بدون تعقيد</h3>
-          <p className="text-xs text-ink-muted leading-relaxed">
-            سجّل اسمك وموبايلك وعنوانك وأكّد الطلب، وستقوم الإدارة بمراجعته وتحديد سعر التوصيل.
-          </p>
-        </div>
-        <div className="bg-white rounded-[14px] p-5 border border-sand space-y-2">
-          <div className="text-xs font-bold text-brand">الخطوة 3</div>
-          <h3 className="text-base font-bold text-ink">استلم طلبك لباب البيت</h3>
-          <p className="text-xs text-ink-muted leading-relaxed">
-            بمجرد التأكيد يظهر لك سعر التوصيل والإجمالي النهائي مباشرة في صفحة تتبع الطلب.
-          </p>
         </div>
       </div>
 

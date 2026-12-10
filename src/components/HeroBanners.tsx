@@ -173,8 +173,8 @@ export const HeroBanners: React.FC<HeroBannersProps> = ({
       id: item.id || `hero-slide-${idx + 1}`,
       titlePrefix: item.titlePrefix || 'اطلب أكلك',
       highlight: item.highlight || 'المفضل !',
-      subtitle: item.subtitle || 'خصومات وعروض من أفضل المتاجر في منطقتك',
-      ctaLabel: item.ctaLabel || 'اكتشف العروض',
+      subtitle: item.subtitle || 'اطلب من أشهر مطاعم ومتاجر فاقوس وتابع طلبك لحظة بلحظة',
+      ctaLabel: item.ctaLabel || 'اطلب الآن',
       image: item.image || '/hero/burger-combo.png',
       offerCode: item.offerCode || firstOffer?.code,
     }));

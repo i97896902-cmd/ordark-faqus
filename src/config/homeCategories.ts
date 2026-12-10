@@ -116,7 +116,7 @@ export const HOME_FEATURES_ITEMS: HomeFeatureItem[] = [
   },
   {
     id: 'offers',
-    label: 'عروض حصرية',
+    label: 'تشكيلة متاجر متنوعة',
     icon: 'gift',
   },
   {

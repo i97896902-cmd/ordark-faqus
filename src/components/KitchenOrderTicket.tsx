@@ -208,9 +208,7 @@ export const KitchenOrderTicket: React.FC<KitchenOrderTicketProps> = ({
             <div className="flex items-center justify-between text-ink-muted text-[13px]">
               <span>رسوم التوصيل</span>
               {isFeeConfirmed ? (
-                <span className="font-semibold text-ink">
-                  {order.deliveryFee === 0 ? 'مجاني (0 ج.م)' : `${order.deliveryFee} ج.م`}
-                </span>
+                <span className="font-semibold text-ink">{order.deliveryFee} ج.م</span>
               ) : (
                 <span className="font-semibold text-brand">
                   يُحدد بواسطة الإدارة بعد التأكيد

@@ -131,11 +131,11 @@ export const OrdersToolbarAndKpi: React.FC<OrdersToolbarAndKpiProps> = ({
           </div>
         </button>
 
-        {/* Card 3: Today's Revenue */}
+        {/* Card 3: Today's Delivery Revenue */}
         <div className="rounded-[20px] p-5 sm:p-6 bg-white border border-[#E6EBE8] shadow-[0_2px_12px_rgba(16,32,24,0.04)] flex flex-col justify-between min-h-[144px]">
           <div className="flex items-center justify-center sm:justify-start gap-1.5 text-[14px] font-medium text-[#5C6D65]">
             <DollarSign className="w-4 h-4 shrink-0 text-[#86948D]" />
-            <span>كسب النهاردة</span>
+            <span>كسب النهاردة (التوصيل)</span>
           </div>
           <div className="my-2.5 flex items-baseline justify-center sm:justify-start gap-1.5">
             <span className="text-[36px] sm:text-[40px] font-extrabold text-[#17231E] font-mono tabular-nums leading-none">
@@ -144,7 +144,7 @@ export const OrdersToolbarAndKpi: React.FC<OrdersToolbarAndKpiProps> = ({
             <span className="text-[15px] font-bold text-[#6C7C74]">ج.م</span>
           </div>
           <div className="text-[13px] font-medium text-[#6C7C74] text-center sm:text-start">
-            متوسط الطلب {todayStats.todayAvgOrder.toLocaleString('en-US')} ج.م
+            متوسط التوصيل {todayStats.todayAvgOrder.toLocaleString('en-US')} ج.م
           </div>
         </div>
       </div>

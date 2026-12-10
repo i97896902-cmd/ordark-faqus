@@ -16,6 +16,7 @@ import {
   verifyOrderDeletionPassword,
 } from '../services/orderService';
 import { confirmOrderAndSetDeliveryFee } from '../services/adminService';
+import { computeTodayAdminStats } from '../pages/admin/hooks/useAdminOrders';
 
 vi.mock('../firebase/config', () => ({
   auth: { currentUser: null },
@@ -240,5 +241,61 @@ describe('Admin Orders Export, Delete & Deferred Delivery Fee Flow', () => {
       deleteOrdersBulkWithPassword(['ord-pw-2', 'ord-pw-3'], '١٥١١٢٠٢٦')
     ).resolves.toBe(2);
     expect(mergeWithFallbackOrders([o1, o2, o3])).toHaveLength(0);
+  });
+
+  it('calculates todayRevenue and todayAvgOrder strictly from deliveryFee of today delivered orders', () => {
+    const fixedNow = new Date(2026, 11, 10, 14, 0, 0).getTime();
+    const todayIso = new Date(2026, 11, 10, 10, 0, 0).toISOString();
+    const yesterdayIso = new Date(2026, 11, 9, 20, 0, 0).toISOString();
+
+    const stats = computeTodayAdminStats(
+      [
+        makeOrder({
+          id: 'today-del-1',
+          status: 'delivered',
+          subtotal: 300,
+          deliveryFee: 20,
+          total: 320,
+          createdAt: todayIso,
+        }),
+        makeOrder({
+          id: 'today-del-2',
+          status: 'delivered',
+          subtotal: 150,
+          deliveryFee: 10,
+          total: 160,
+          createdAt: todayIso,
+        }),
+        makeOrder({
+          id: 'today-active',
+          status: 'preparing',
+          subtotal: 500,
+          deliveryFee: 25,
+          total: 525,
+          createdAt: todayIso,
+        }),
+        makeOrder({
+          id: 'today-cancelled',
+          status: 'cancelled',
+          subtotal: 200,
+          deliveryFee: 30,
+          total: 230,
+          createdAt: todayIso,
+        }),
+        makeOrder({
+          id: 'yesterday-del',
+          status: 'delivered',
+          subtotal: 400,
+          deliveryFee: 50,
+          total: 450,
+          createdAt: yesterdayIso,
+        }),
+      ],
+      fixedNow
+    );
+
+    expect(stats.completedTodayCount).toBe(2);
+    expect(stats.todayRevenue).toBe(30); // 20 + 10 delivery fees only
+    expect(stats.todayAvgOrder).toBe(15); // Math.round(30 / 2)
   });
 });

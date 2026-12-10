@@ -321,9 +321,7 @@ export const UserProfilePage: React.FC<UserProfilePageProps> = ({
                         </div>
                         <span className="text-[12px] text-ink-muted">
                           {ord.deliveryFeeSetByAdmin
-                            ? ord.deliveryFee === 0
-                              ? 'التوصيل: مجاني'
-                              : `التوصيل: ${ord.deliveryFee} ج.م`
+                            ? `التوصيل: ${ord.deliveryFee} ج.م`
                             : 'التوصيل يُحدد بعد التأكيد'}
                         </span>
                       </div>

@@ -23,7 +23,7 @@ import {
   PaymentStatus,
   OrderStatus,
 } from '../types';
-import { INITIAL_STORES, INITIAL_PRODUCTS, INITIAL_OFFERS } from '../data/initialData';
+import { INITIAL_STORES, INITIAL_PRODUCTS } from '../data/initialData';
 import {
   normalizeOrder,
   ORDER_UPDATED_EVENT,
@@ -42,8 +42,8 @@ export const DEFAULT_HERO_SLIDES: HeroSlideConfig[] = [
     id: 'hero-slide-1',
     titlePrefix: 'اطلب أكلك',
     highlight: 'المفضل !',
-    subtitle: 'خصومات وعروض من أفضل المتاجر في منطقتك',
-    ctaLabel: 'اكتشف العروض',
+    subtitle: 'اطلب من أشهر مطاعم ومتاجر فاقوس وتابع طلبك لحظة بلحظة',
+    ctaLabel: 'اطلب الآن',
     image: '/hero/burger-combo.png',
     isActive: true,
   },
@@ -52,16 +52,16 @@ export const DEFAULT_HERO_SLIDES: HeroSlideConfig[] = [
     titlePrefix: 'توصيل أسرع',
     highlight: 'لباب بيتك !',
     subtitle: 'اطلب من أشهر مطاعم وسوبر ماركت فاقوس ويوصلك سخن وطازج',
-    ctaLabel: 'اكتشف العروض',
+    ctaLabel: 'اطلب الآن',
     image: '/hero/burger-combo.png',
     isActive: true,
   },
   {
     id: 'hero-slide-3',
-    titlePrefix: 'عروض يومية',
-    highlight: 'حصرية !',
-    subtitle: 'وفّر أكثر مع كوبونات الخصم الفوري على وجباتك المفضلة',
-    ctaLabel: 'اكتشف العروض',
+    titlePrefix: 'تشكيلة متنوعة',
+    highlight: 'لكل الأذواق !',
+    subtitle: 'مشويات، بيتزا، كشري، حلويات، ومقاضي البيت في مكان واحد',
+    ctaLabel: 'تصفّح المتاجر',
     image: '/hero/burger-combo.png',
     isActive: true,
   },
@@ -70,15 +70,21 @@ export const DEFAULT_HERO_SLIDES: HeroSlideConfig[] = [
     titlePrefix: 'كل طلباتك',
     highlight: 'في مكان واحد !',
     subtitle: 'مطاعم، كافيهات، حلويات، وسوبر ماركت بخدمة توصيل موثوقة',
-    ctaLabel: 'اكتشف العروض',
+    ctaLabel: 'تصفّح المتاجر',
     image: '/hero/burger-combo.png',
     isActive: true,
   },
 ];
 
-function withActiveDeliveryPromoSlide(slides: HeroSlideConfig[]): HeroSlideConfig[] {
-  const withoutOldPromo = slides.filter((s) => s.id !== 'hero-slide-promo-10egp');
-  return withoutOldPromo.length > 0 ? withoutOldPromo : DEFAULT_HERO_SLIDES;
+function sanitizeHeroSlides(slides: HeroSlideConfig[]): HeroSlideConfig[] {
+  const cleaned = slides.filter(
+    (s) =>
+      s.id !== 'hero-slide-promo-10egp' &&
+      !String(s.titlePrefix || '').includes('توصيل مجاني') &&
+      !String(s.highlight || '').includes('توصيل مجاني') &&
+      !String(s.subtitle || '').includes('توصيل مجاني')
+  );
+  return cleaned.length > 0 ? cleaned : DEFAULT_HERO_SLIDES;
 }
 
 export function getInstantHeroSlides(): HeroSlideConfig[] {
@@ -88,7 +94,7 @@ export function getInstantHeroSlides(): HeroSlideConfig[] {
       if (cached) {
         const parsed = JSON.parse(cached) as PlatformSettings;
         if (Array.isArray(parsed.heroSlides) && parsed.heroSlides.length > 0) {
-          return withActiveDeliveryPromoSlide(parsed.heroSlides);
+          return sanitizeHeroSlides(parsed.heroSlides);
         }
       }
     }
@@ -115,8 +121,8 @@ export async function saveHeroSlides(heroSlides: HeroSlideConfig[]): Promise<voi
 
 export function normalizeHeroSlides(
   slides: HeroSlideConfig[],
-  fallbackSubtitle = 'خصومات وعروض من أفضل المتاجر في منطقتك',
-  fallbackCtaLabel = 'اكتشف العروض'
+  fallbackSubtitle = 'اطلب من أشهر مطاعم ومتاجر فاقوس وتابع طلبك لحظة بلحظة',
+  fallbackCtaLabel = 'اطلب الآن'
 ): HeroSlideConfig[] {
   return slides.map((s, idx) => ({
     id: s.id || `hero-slide-${idx + 1}`,
@@ -133,10 +139,10 @@ export function normalizeHeroSlides(
 export function createDefaultHeroSlide(): HeroSlideConfig {
   return {
     id: `hero-slide-${Date.now()}`,
-    titlePrefix: 'عرض جديد',
-    highlight: 'لفترة محدودة !',
-    subtitle: 'اكتب وصف العرض أو النص الترويجي الذي يظهر للعملاء هنا',
-    ctaLabel: 'اكتشف العروض',
+    titlePrefix: 'اطلب الآن',
+    highlight: 'من فاقوس !',
+    subtitle: 'اكتب النص التعريفي الذي يظهر للعملاء هنا',
+    ctaLabel: 'اطلب الآن',
     image: '/hero/burger-combo.png',
     isActive: true,
   };
@@ -242,7 +248,7 @@ export async function getPlatformSettings(): Promise<PlatformSettings> {
         complaintsPhone: data.complaintsPhone || defaultSettings.complaintsPhone,
         heroSlides:
           Array.isArray(data.heroSlides) && data.heroSlides.length > 0
-            ? withActiveDeliveryPromoSlide(data.heroSlides)
+            ? sanitizeHeroSlides(data.heroSlides)
             : defaultSettings.heroSlides,
       };
       try {
@@ -275,7 +281,7 @@ export async function getPlatformSettings(): Promise<PlatformSettings> {
         complaintsPhone: parsed.complaintsPhone || defaultSettings.complaintsPhone,
         heroSlides:
           Array.isArray(parsed.heroSlides) && parsed.heroSlides.length > 0
-            ? withActiveDeliveryPromoSlide(parsed.heroSlides)
+            ? sanitizeHeroSlides(parsed.heroSlides)
             : defaultSettings.heroSlides,
       };
     }
@@ -584,7 +590,7 @@ export async function seedInitialDatabase(): Promise<{
 }> {
   let storesCount = 0;
   let productsCount = 0;
-  let offersCount = 0;
+  const offersCount = 0;
 
   saveLocalStores(INITIAL_STORES);
 
@@ -597,15 +603,10 @@ export async function seedInitialDatabase(): Promise<{
       await setDoc(doc(db, 'products', p.id), stripUndefinedDeep(p), { merge: true });
       productsCount++;
     }
-    for (const o of INITIAL_OFFERS) {
-      await setDoc(doc(db, 'offers', o.id), stripUndefinedDeep(o), { merge: true });
-      offersCount++;
-    }
   } catch (error) {
     logFirestoreWarning(error, OperationType.CREATE, 'seed_database');
     storesCount = INITIAL_STORES.length;
     productsCount = INITIAL_PRODUCTS.length;
-    offersCount = INITIAL_OFFERS.length;
   }
 
   return { storesCount, productsCount, offersCount };

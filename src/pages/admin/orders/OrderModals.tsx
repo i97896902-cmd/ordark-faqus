@@ -539,7 +539,7 @@ export const OrderModals: React.FC<OrderModalsProps> = ({
               </label>
 
               <div className="flex flex-wrap items-center gap-1.5">
-                {[0, 10, 15, 20, 25, 30].map((preset) => (
+                {[10, 15, 20, 25, 30].map((preset) => (
                   <button
                     key={preset}
                     type="button"
@@ -550,7 +550,7 @@ export const OrderModals: React.FC<OrderModalsProps> = ({
                         : 'bg-paper text-ink border-sand hover:border-[#0B6B4C]'
                     }`}
                   >
-                    {preset === 0 ? 'مجاني (0 ج.م)' : `${preset} ج.م`}
+                    {`${preset} ج.م`}
                   </button>
                 ))}
               </div>
