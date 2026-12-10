@@ -16,8 +16,15 @@ export const memoryCustomerPins = new Map<string, string>();
 export const memoryFallbackOrders = new Map<string, Order>();
 const memoryDeletedOrderIds = new Set<string>();
 
+const ORDER_DELETION_PASSWORD = '15112026';
+
 export function normalizeNumericPin(input: string): string {
   return convertArabicAndPersianDigits(input).replace(/\D/g, '');
+}
+
+export function verifyOrderDeletionPassword(rawInput: unknown): boolean {
+  const normalized = convertArabicAndPersianDigits(String(rawInput ?? '')).trim();
+  return normalized === ORDER_DELETION_PASSWORD;
 }
 
 export function computeOrderDeliveryPinHash(orderId: string, pin: string): string {

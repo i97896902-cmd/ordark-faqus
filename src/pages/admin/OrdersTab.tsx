@@ -70,10 +70,15 @@ interface OrdersTabProps {
   handleOpenAcceptWithFee: (order: Order) => void;
   handleConfirmAcceptWithFee: () => Promise<void>;
   deletingOrder: Order | null;
-  setDeletingOrder: (ord: Order | null) => void;
   confirmBulkDeleteOpen: boolean;
-  setConfirmBulkDeleteOpen: (open: boolean) => void;
+  deletePasswordInput: string;
+  deletePasswordError: string;
   isDeletingOrders: boolean;
+  handleOpenDeleteSingleOrder: (ord: Order) => void;
+  handleCloseDeleteSingleOrder: () => void;
+  handleOpenDeleteBulkOrders: () => void;
+  handleCloseDeleteBulkOrders: () => void;
+  handleChangeDeletePassword: (value: string) => void;
   handleExportOrdersExcel: () => void;
   handleConfirmDeleteSingleOrder: () => Promise<void>;
   handleConfirmDeleteBulkOrders: () => Promise<void>;
@@ -128,10 +133,15 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
   handleOpenAcceptWithFee,
   handleConfirmAcceptWithFee,
   deletingOrder,
-  setDeletingOrder,
   confirmBulkDeleteOpen,
-  setConfirmBulkDeleteOpen,
+  deletePasswordInput,
+  deletePasswordError,
   isDeletingOrders,
+  handleOpenDeleteSingleOrder,
+  handleCloseDeleteSingleOrder,
+  handleOpenDeleteBulkOrders,
+  handleCloseDeleteBulkOrders,
+  handleChangeDeletePassword,
   handleExportOrdersExcel,
   handleConfirmDeleteSingleOrder,
   handleConfirmDeleteBulkOrders,
@@ -153,7 +163,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
         totalOrdersCount={orders.length}
         filteredOrdersCount={filteredOrders.length}
         onExportOrdersExcel={handleExportOrdersExcel}
-        onRequestBulkDeleteOrders={() => setConfirmBulkDeleteOpen(true)}
+        onRequestBulkDeleteOrders={handleOpenDeleteBulkOrders}
       />
 
       {filteredOrders.length === 0 ? (
@@ -199,7 +209,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
               onUpdateOrderStatus={handleUpdateOrderStatus}
               onUpdatePaymentStatus={handleUpdatePaymentStatus}
               onRequestAcceptWithFee={handleOpenAcceptWithFee}
-              onRequestDeleteOrder={(targetOrd) => setDeletingOrder(targetOrd)}
+              onRequestDeleteOrder={handleOpenDeleteSingleOrder}
               onTrackOrderAsCustomer={onTrackOrderAsCustomer}
             />
           ))}
@@ -235,9 +245,12 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
         isConfirmingOrderFee={isConfirmingOrderFee}
         handleConfirmAcceptWithFee={handleConfirmAcceptWithFee}
         deletingOrder={deletingOrder}
-        setDeletingOrder={setDeletingOrder}
+        onCloseDeleteSingleOrder={handleCloseDeleteSingleOrder}
         confirmBulkDeleteOpen={confirmBulkDeleteOpen}
-        setConfirmBulkDeleteOpen={setConfirmBulkDeleteOpen}
+        onCloseDeleteBulkOrders={handleCloseDeleteBulkOrders}
+        deletePasswordInput={deletePasswordInput}
+        deletePasswordError={deletePasswordError}
+        onChangeDeletePassword={handleChangeDeletePassword}
         filteredOrdersCount={filteredOrders.length}
         isDeletingOrders={isDeletingOrders}
         handleConfirmDeleteSingleOrder={handleConfirmDeleteSingleOrder}

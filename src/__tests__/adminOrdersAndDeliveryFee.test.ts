@@ -9,8 +9,11 @@ import {
   createOrder,
   deleteOrderById,
   deleteOrdersBulk,
+  deleteOrderWithPassword,
+  deleteOrdersBulkWithPassword,
   mergeWithFallbackOrders,
   saveMemoryFallbackOrder,
+  verifyOrderDeletionPassword,
 } from '../services/orderService';
 import { confirmOrderAndSetDeliveryFee } from '../services/adminService';
 
@@ -190,6 +193,52 @@ describe('Admin Orders Export, Delete & Deferred Delivery Fee Flow', () => {
 
     const deletedCount = await deleteOrdersBulk(['ord-del-2', 'ord-keep-3']);
     expect(deletedCount).toBe(2);
+    expect(mergeWithFallbackOrders([o1, o2, o3])).toHaveLength(0);
+  });
+
+  it('requires password 15112026 (including Arabic numerals) for single and bulk order deletion', async () => {
+    expect(verifyOrderDeletionPassword('15112026')).toBe(true);
+    expect(verifyOrderDeletionPassword(' 15112026 ')).toBe(true);
+    expect(verifyOrderDeletionPassword('١٥١١٢٠٢٦')).toBe(true);
+    expect(verifyOrderDeletionPassword('')).toBe(false);
+    expect(verifyOrderDeletionPassword('12345678')).toBe(false);
+    expect(verifyOrderDeletionPassword('15112025')).toBe(false);
+
+    const o1 = makeOrder({ id: 'ord-pw-1', orderNumber: 'ORDK-PW-1' });
+    const o2 = makeOrder({ id: 'ord-pw-2', orderNumber: 'ORDK-PW-2' });
+    const o3 = makeOrder({ id: 'ord-pw-3', orderNumber: 'ORDK-PW-3' });
+    saveMemoryFallbackOrder(o1);
+    saveMemoryFallbackOrder(o2);
+    saveMemoryFallbackOrder(o3);
+
+    await expect(deleteOrderWithPassword('ord-pw-1', '')).rejects.toThrow(
+      'كلمة مرور الحذف غير صحيحة'
+    );
+    await expect(deleteOrderWithPassword('ord-pw-1', '00000000')).rejects.toThrow(
+      'كلمة مرور الحذف غير صحيحة'
+    );
+    await expect(
+      deleteOrdersBulkWithPassword(['ord-pw-2', 'ord-pw-3'], 'wrong')
+    ).rejects.toThrow('كلمة مرور الحذف غير صحيحة');
+
+    // None of the orders should have been deleted yet
+    expect(mergeWithFallbackOrders([o1, o2, o3]).map((o) => o.id)).toEqual([
+      'ord-pw-1',
+      'ord-pw-2',
+      'ord-pw-3',
+    ]);
+
+    // Correct ASCII password deletes single order
+    await expect(deleteOrderWithPassword('ord-pw-1', '15112026')).resolves.toBe(true);
+    expect(mergeWithFallbackOrders([o1, o2, o3]).map((o) => o.id)).toEqual([
+      'ord-pw-2',
+      'ord-pw-3',
+    ]);
+
+    // Correct Arabic-digit password deletes remaining orders in bulk
+    await expect(
+      deleteOrdersBulkWithPassword(['ord-pw-2', 'ord-pw-3'], '١٥١١٢٠٢٦')
+    ).resolves.toBe(2);
     expect(mergeWithFallbackOrders([o1, o2, o3])).toHaveLength(0);
   });
 });

@@ -8,8 +8,9 @@ import {
   subscribeAllOrders,
   refreshAllOrdersNow,
   updateOrderStatus,
-  deleteOrderById,
-  deleteOrdersBulk,
+  deleteOrderWithPassword,
+  deleteOrdersBulkWithPassword,
+  verifyOrderDeletionPassword,
   playNewOrderAlertSound,
 } from '../../../services/orderService';
 import {
@@ -98,7 +99,13 @@ export function useAdminOrders({
   // Delete Order(s) Confirmation Modal state
   const [deletingOrder, setDeletingOrder] = useState<Order | null>(null);
   const [confirmBulkDeleteOpen, setConfirmBulkDeleteOpen] = useState(false);
+  const [deletePasswordInput, setDeletePasswordInput] = useState('');
+  const [deletePasswordError, setDeletePasswordError] = useState('');
   const [isDeletingOrders, setIsDeletingOrders] = useState(false);
+  const isDeletingOrdersRef = useRef(isDeletingOrders);
+  useEffect(() => {
+    isDeletingOrdersRef.current = isDeletingOrders;
+  }, [isDeletingOrders]);
 
   // Tick every 30s to keep waiting-time minutes accurate
   const [, setNowTick] = useState(0);
@@ -581,12 +588,55 @@ export function useAdminOrders({
     onNotify(`تم تصدير ${targetOrders.length} طلب إلى ملف Excel بنجاح`, 'success');
   }, [filteredOrders, orders, actorName, onActivityLogged, onNotify]);
 
+  const handleOpenDeleteSingleOrder = useCallback((order: Order) => {
+    setConfirmBulkDeleteOpen(false);
+    setDeletePasswordInput('');
+    setDeletePasswordError('');
+    setDeletingOrder(order);
+  }, []);
+
+  const handleCloseDeleteSingleOrder = useCallback(() => {
+    if (isDeletingOrdersRef.current) return;
+    setDeletingOrder(null);
+    setDeletePasswordInput('');
+    setDeletePasswordError('');
+  }, []);
+
+  const handleOpenDeleteBulkOrders = useCallback(() => {
+    setDeletingOrder(null);
+    setDeletePasswordInput('');
+    setDeletePasswordError('');
+    setConfirmBulkDeleteOpen(true);
+  }, []);
+
+  const handleCloseDeleteBulkOrders = useCallback(() => {
+    if (isDeletingOrdersRef.current) return;
+    setConfirmBulkDeleteOpen(false);
+    setDeletePasswordInput('');
+    setDeletePasswordError('');
+  }, []);
+
+  const handleChangeDeletePassword = useCallback((value: string) => {
+    setDeletePasswordInput(value);
+    setDeletePasswordError((prev) => (prev ? '' : prev));
+  }, []);
+
   const handleConfirmDeleteSingleOrder = useCallback(async () => {
     if (!deletingOrder) return;
+    if (!deletePasswordInput.trim()) {
+      setDeletePasswordError('يرجى إدخال كلمة مرور الحذف للمتابعة.');
+      return;
+    }
+    if (!verifyOrderDeletionPassword(deletePasswordInput)) {
+      setDeletePasswordError('كلمة المرور غير صحيحة.');
+      return;
+    }
+
     setIsDeletingOrders(true);
+    setDeletePasswordError('');
     try {
       const target = deletingOrder;
-      await deleteOrderById(target.id);
+      await deleteOrderWithPassword(target.id, deletePasswordInput);
       setOrders((prev) => prev.filter((o) => o.id !== target.id));
       if (expandedOrderId === target.id) {
         setExpandedOrderId(null);
@@ -598,23 +648,48 @@ export function useAdminOrders({
       );
       onActivityLogged();
       setDeletingOrder(null);
+      setDeletePasswordInput('');
       onNotify(`تم حذف الطلب #${target.orderNumber} بنجاح`, 'success');
-    } catch {
-      onNotify('تعذر حذف الطلب. حاول مرة أخرى.', 'error');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (msg.includes('كلمة مرور')) {
+        setDeletePasswordError(msg);
+      } else {
+        onNotify('تعذر حذف الطلب. حاول مرة أخرى.', 'error');
+      }
     } finally {
       setIsDeletingOrders(false);
     }
-  }, [deletingOrder, expandedOrderId, actorName, onActivityLogged, onNotify]);
+  }, [
+    deletingOrder,
+    deletePasswordInput,
+    expandedOrderId,
+    actorName,
+    onActivityLogged,
+    onNotify,
+  ]);
 
   const handleConfirmDeleteBulkOrders = useCallback(async () => {
     const targetIds = filteredOrders.map((o) => o.id);
     if (targetIds.length === 0) {
       setConfirmBulkDeleteOpen(false);
+      setDeletePasswordInput('');
+      setDeletePasswordError('');
       return;
     }
+    if (!deletePasswordInput.trim()) {
+      setDeletePasswordError('يرجى إدخال كلمة مرور الحذف للمتابعة.');
+      return;
+    }
+    if (!verifyOrderDeletionPassword(deletePasswordInput)) {
+      setDeletePasswordError('كلمة المرور غير صحيحة.');
+      return;
+    }
+
     setIsDeletingOrders(true);
+    setDeletePasswordError('');
     try {
-      const count = await deleteOrdersBulk(targetIds);
+      const count = await deleteOrdersBulkWithPassword(targetIds, deletePasswordInput);
       const idSet = new Set(targetIds);
       setOrders((prev) => prev.filter((o) => !idSet.has(o.id)));
       if (expandedOrderId && idSet.has(expandedOrderId)) {
@@ -627,13 +702,26 @@ export function useAdminOrders({
       );
       onActivityLogged();
       setConfirmBulkDeleteOpen(false);
+      setDeletePasswordInput('');
       onNotify(`تم حذف ${count} طلب بنجاح`, 'success');
-    } catch {
-      onNotify('تعذر حذف الطلبات المحددة.', 'error');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (msg.includes('كلمة مرور')) {
+        setDeletePasswordError(msg);
+      } else {
+        onNotify('تعذر حذف الطلبات المحددة.', 'error');
+      }
     } finally {
       setIsDeletingOrders(false);
     }
-  }, [filteredOrders, expandedOrderId, actorName, onActivityLogged, onNotify]);
+  }, [
+    filteredOrders,
+    deletePasswordInput,
+    expandedOrderId,
+    actorName,
+    onActivityLogged,
+    onNotify,
+  ]);
 
   return {
     orders,
@@ -681,10 +769,15 @@ export function useAdminOrders({
     setAcceptFeeNotesInput,
     isConfirmingOrderFee,
     deletingOrder,
-    setDeletingOrder,
     confirmBulkDeleteOpen,
-    setConfirmBulkDeleteOpen,
+    deletePasswordInput,
+    deletePasswordError,
     isDeletingOrders,
+    handleOpenDeleteSingleOrder,
+    handleCloseDeleteSingleOrder,
+    handleOpenDeleteBulkOrders,
+    handleCloseDeleteBulkOrders,
+    handleChangeDeletePassword,
     handleUpdateOrderStatus,
     handleUpdatePaymentStatus,
     handleOpenEditOrder,

@@ -1,5 +1,5 @@
-import React from 'react';
-import { X, XCircle, Trash2, Truck, AlertTriangle } from 'lucide-react';
+import React, { useState } from 'react';
+import { X, XCircle, Trash2, Truck, AlertTriangle, Lock, Eye, EyeOff } from 'lucide-react';
 import { Order, OrderStatus } from '../../../types';
 import { useDialogAccessibility } from '../../../hooks/useDialogAccessibility';
 
@@ -37,14 +37,154 @@ interface OrderModalsProps {
   isConfirmingOrderFee: boolean;
   handleConfirmAcceptWithFee: () => Promise<void>;
   deletingOrder: Order | null;
-  setDeletingOrder: (ord: Order | null) => void;
+  onCloseDeleteSingleOrder: () => void;
   confirmBulkDeleteOpen: boolean;
-  setConfirmBulkDeleteOpen: (open: boolean) => void;
+  onCloseDeleteBulkOrders: () => void;
+  deletePasswordInput: string;
+  deletePasswordError: string;
+  onChangeDeletePassword: (value: string) => void;
   filteredOrdersCount: number;
   isDeletingOrders: boolean;
   handleConfirmDeleteSingleOrder: () => Promise<void>;
   handleConfirmDeleteBulkOrders: () => Promise<void>;
 }
+
+interface DeleteOrderConfirmationDialogProps {
+  onClose: () => void;
+  titleId: string;
+  title: string;
+  warningContent: React.ReactNode;
+  confirmLabel: string;
+  confirmDisabled?: boolean;
+  isDeletingOrders: boolean;
+  deletePasswordInput: string;
+  deletePasswordError: string;
+  onChangeDeletePassword: (value: string) => void;
+  onConfirm: () => Promise<void>;
+}
+
+const DeleteOrderConfirmationDialog: React.FC<DeleteOrderConfirmationDialogProps> = ({
+  onClose,
+  titleId,
+  title,
+  warningContent,
+  confirmLabel,
+  confirmDisabled = false,
+  isDeletingOrders,
+  deletePasswordInput,
+  deletePasswordError,
+  onChangeDeletePassword,
+  onConfirm,
+}) => {
+  const modalRef = useDialogAccessibility(true, onClose);
+  const [showPassword, setShowPassword] = useState(false);
+  const inputId = `${titleId}-password`;
+  const errorId = `${titleId}-password-error`;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/60 overflow-y-auto">
+      <div
+        ref={modalRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className="bg-surface rounded-[14px] border border-sand p-5 sm:p-6 max-w-md w-full shadow-elevated space-y-4 my-auto"
+      >
+        <div className="flex items-center justify-between border-b border-sand pb-3">
+          <div className="flex items-center gap-2 text-[#C82333]">
+            <AlertTriangle className="w-5 h-5 shrink-0" />
+            <h3 id={titleId} className="text-[17px] font-bold text-ink">
+              {title}
+            </h3>
+          </div>
+          <button
+            type="button"
+            disabled={isDeletingOrders}
+            onClick={onClose}
+            aria-label="إغلاق النافذة"
+            className="w-10 h-10 rounded-[8px] flex items-center justify-center text-ink-muted hover:text-ink cursor-pointer disabled:opacity-50"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {warningContent}
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!confirmDisabled && !isDeletingOrders) {
+              void onConfirm();
+            }
+          }}
+          className="space-y-4"
+        >
+          <div className="space-y-1.5">
+            <label
+              htmlFor={inputId}
+              className="flex items-center gap-1.5 text-[13px] font-bold text-ink"
+            >
+              <Lock className="w-3.5 h-3.5 text-[#C82333]" />
+              <span>كلمة مرور الحذف</span>
+            </label>
+            <div className="relative">
+              <input
+                id={inputId}
+                type={showPassword ? 'text' : 'password'}
+                inputMode="numeric"
+                dir="ltr"
+                autoComplete="off"
+                value={deletePasswordInput}
+                onChange={(e) => onChangeDeletePassword(e.target.value)}
+                disabled={isDeletingOrders}
+                placeholder="أدخل كلمة المرور"
+                aria-invalid={Boolean(deletePasswordError)}
+                aria-describedby={deletePasswordError ? errorId : undefined}
+                className={`w-full min-h-[46px] ps-3.5 pe-11 py-2.5 bg-paper border rounded-[10px] text-[16px] font-bold font-mono text-ink focus:outline-none transition-colors ${
+                  deletePasswordError
+                    ? 'border-[#C82333] focus:border-[#C82333]'
+                    : 'border-sand focus:border-[#C82333]'
+                }`}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
+                className="w-10 h-10 rounded-[8px] flex items-center justify-center text-ink-muted hover:text-ink absolute end-1 top-1/2 -translate-y-1/2 cursor-pointer"
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
+            {deletePasswordError && (
+              <p id={errorId} role="alert" className="text-[13px] font-bold text-[#C82333]">
+                {deletePasswordError}
+              </p>
+            )}
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-1">
+            <button
+              type="button"
+              disabled={isDeletingOrders}
+              onClick={onClose}
+              className="min-h-11 px-4 py-2 rounded-[8px] text-[13px] font-bold text-ink-muted hover:bg-paper cursor-pointer disabled:opacity-50"
+            >
+              تراجع
+            </button>
+            <button
+              type="submit"
+              disabled={isDeletingOrders || confirmDisabled}
+              className="min-h-11 px-5 py-2 rounded-[10px] bg-[#C82333] hover:bg-[#A61B29] text-white text-[14px] font-bold cursor-pointer disabled:opacity-50 inline-flex items-center gap-1.5"
+            >
+              <Trash2 className="w-4 h-4" />
+              <span>{isDeletingOrders ? 'جاري الحذف...' : confirmLabel}</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};
 
 export const OrderModals: React.FC<OrderModalsProps> = ({
   rejectingOrder,
@@ -75,9 +215,12 @@ export const OrderModals: React.FC<OrderModalsProps> = ({
   isConfirmingOrderFee,
   handleConfirmAcceptWithFee,
   deletingOrder,
-  setDeletingOrder,
+  onCloseDeleteSingleOrder,
   confirmBulkDeleteOpen,
-  setConfirmBulkDeleteOpen,
+  onCloseDeleteBulkOrders,
+  deletePasswordInput,
+  deletePasswordError,
+  onChangeDeletePassword,
   filteredOrdersCount,
   isDeletingOrders,
   handleConfirmDeleteSingleOrder,
@@ -91,12 +234,6 @@ export const OrderModals: React.FC<OrderModalsProps> = ({
   );
   const acceptFeeModalRef = useDialogAccessibility(Boolean(acceptingOrderWithFee), () =>
     setAcceptingOrderWithFee(null)
-  );
-  const deleteSingleModalRef = useDialogAccessibility(Boolean(deletingOrder), () =>
-    setDeletingOrder(null)
-  );
-  const deleteBulkModalRef = useDialogAccessibility(confirmBulkDeleteOpen, () =>
-    setConfirmBulkDeleteOpen(false)
   );
 
   const parsedFeePreview = Number(acceptDeliveryFeeInput);
@@ -483,93 +620,41 @@ export const OrderModals: React.FC<OrderModalsProps> = ({
         </div>
       )}
 
-      {/* MODAL 6: Confirm Single Order Delete */}
+      {/* MODAL 6: Confirm Single Order Delete (Password-Protected) */}
       {deletingOrder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/60">
-          <div
-            ref={deleteSingleModalRef}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="delete-single-order-title"
-            className="bg-surface rounded-[14px] border border-sand p-5 sm:p-6 max-w-md w-full shadow-elevated space-y-4"
-          >
-            <div className="flex items-center justify-between border-b border-sand pb-3">
-              <div className="flex items-center gap-2 text-[#C82333]">
-                <AlertTriangle className="w-5 h-5" />
-                <h3 id="delete-single-order-title" className="text-[17px] font-bold text-ink">
-                  تأكيد حذف الطلب #{deletingOrder.orderNumber}
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setDeletingOrder(null)}
-                aria-label="إغلاق النافذة"
-                className="w-10 h-10 rounded-[8px] flex items-center justify-center text-ink-muted hover:text-ink cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
+        <DeleteOrderConfirmationDialog
+          onClose={onCloseDeleteSingleOrder}
+          titleId="delete-single-order-title"
+          title={`تأكيد حذف الطلب #${deletingOrder.orderNumber}`}
+          warningContent={
             <div className="p-3.5 rounded-[10px] bg-[#FDF0F1] border border-[#F3D1D5] text-[13px] text-[#394A42] space-y-1">
               <p className="font-bold text-[#17231E]">
                 العميل: {deletingOrder.customerName} ({deletingOrder.customerPhone})
               </p>
-              <p>المتجر: {deletingOrder.storeName} — الإجمالي: {deletingOrder.total} ج.م</p>
+              <p>
+                المتجر: {deletingOrder.storeName} — الإجمالي: {deletingOrder.total} ج.م
+              </p>
               <p className="text-[#C82333] font-bold pt-1">
                 سيتم حذف هذا الطلب نهائياً ولا يمكن التراجع عن الحذف.
               </p>
             </div>
-
-            <div className="flex items-center justify-end gap-2 pt-1">
-              <button
-                type="button"
-                disabled={isDeletingOrders}
-                onClick={() => setDeletingOrder(null)}
-                className="min-h-11 px-4 py-2 rounded-[8px] text-[13px] font-bold text-ink-muted hover:bg-paper cursor-pointer"
-              >
-                تراجع
-              </button>
-              <button
-                type="button"
-                disabled={isDeletingOrders}
-                onClick={handleConfirmDeleteSingleOrder}
-                className="min-h-11 px-5 py-2 rounded-[10px] bg-[#C82333] hover:bg-[#A61B29] text-white text-[14px] font-bold cursor-pointer disabled:opacity-50 inline-flex items-center gap-1.5"
-              >
-                <Trash2 className="w-4 h-4" />
-                <span>{isDeletingOrders ? 'جاري الحذف...' : 'تأكيد حذف الطلب'}</span>
-              </button>
-            </div>
-          </div>
-        </div>
+          }
+          confirmLabel="تأكيد حذف الطلب"
+          isDeletingOrders={isDeletingOrders}
+          deletePasswordInput={deletePasswordInput}
+          deletePasswordError={deletePasswordError}
+          onChangeDeletePassword={onChangeDeletePassword}
+          onConfirm={handleConfirmDeleteSingleOrder}
+        />
       )}
 
-      {/* MODAL 7: Confirm Bulk Delete Orders */}
+      {/* MODAL 7: Confirm Bulk Delete Orders (Password-Protected) */}
       {confirmBulkDeleteOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/60">
-          <div
-            ref={deleteBulkModalRef}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="delete-bulk-orders-title"
-            className="bg-surface rounded-[14px] border border-sand p-5 sm:p-6 max-w-md w-full shadow-elevated space-y-4"
-          >
-            <div className="flex items-center justify-between border-b border-sand pb-3">
-              <div className="flex items-center gap-2 text-[#C82333]">
-                <AlertTriangle className="w-5 h-5" />
-                <h3 id="delete-bulk-orders-title" className="text-[17px] font-bold text-ink">
-                  تأكيد حذف الطلبات ({filteredOrdersCount})
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setConfirmBulkDeleteOpen(false)}
-                aria-label="إغلاق النافذة"
-                className="w-10 h-10 rounded-[8px] flex items-center justify-center text-ink-muted hover:text-ink cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
+        <DeleteOrderConfirmationDialog
+          onClose={onCloseDeleteBulkOrders}
+          titleId="delete-bulk-orders-title"
+          title={`تأكيد حذف الطلبات (${filteredOrdersCount})`}
+          warningContent={
             <div className="p-3.5 rounded-[10px] bg-[#FDF0F1] border border-[#F3D1D5] text-[13px] text-[#394A42] space-y-1.5">
               <p className="font-bold text-[#17231E]">
                 أنت على وشك حذف {filteredOrdersCount} طلب من القائمة المعروضة حالياً.
@@ -578,32 +663,15 @@ export const OrderModals: React.FC<OrderModalsProps> = ({
                 هذا الإجراء نهائي وسيتم مسح الطلبات من لوحة الإدارة وقاعدة البيانات.
               </p>
             </div>
-
-            <div className="flex items-center justify-end gap-2 pt-1">
-              <button
-                type="button"
-                disabled={isDeletingOrders}
-                onClick={() => setConfirmBulkDeleteOpen(false)}
-                className="min-h-11 px-4 py-2 rounded-[8px] text-[13px] font-bold text-ink-muted hover:bg-paper cursor-pointer"
-              >
-                إلغاء
-              </button>
-              <button
-                type="button"
-                disabled={isDeletingOrders || filteredOrdersCount === 0}
-                onClick={handleConfirmDeleteBulkOrders}
-                className="min-h-11 px-5 py-2 rounded-[10px] bg-[#C82333] hover:bg-[#A61B29] text-white text-[14px] font-bold cursor-pointer disabled:opacity-50 inline-flex items-center gap-1.5"
-              >
-                <Trash2 className="w-4 h-4" />
-                <span>
-                  {isDeletingOrders
-                    ? 'جاري الحذف...'
-                    : `حذف ${filteredOrdersCount} طلب نهائياً`}
-                </span>
-              </button>
-            </div>
-          </div>
-        </div>
+          }
+          confirmLabel={`حذف ${filteredOrdersCount} طلب نهائياً`}
+          confirmDisabled={filteredOrdersCount === 0}
+          isDeletingOrders={isDeletingOrders}
+          deletePasswordInput={deletePasswordInput}
+          deletePasswordError={deletePasswordError}
+          onChangeDeletePassword={onChangeDeletePassword}
+          onConfirm={handleConfirmDeleteBulkOrders}
+        />
       )}
     </>
   );

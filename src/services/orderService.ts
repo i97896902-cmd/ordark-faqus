@@ -40,6 +40,7 @@ import {
   playNewOrderAlertSound,
   generateOrderNumber,
   clearMemoryOrdersForTests,
+  verifyOrderDeletionPassword,
 } from './orderHelpers';
 
 export {
@@ -54,6 +55,7 @@ export {
   playNewOrderAlertSound,
   generateOrderNumber,
   clearMemoryOrdersForTests,
+  verifyOrderDeletionPassword,
 };
 
 const COLLECTION_NAME = 'orders';
@@ -748,4 +750,24 @@ export async function deleteOrdersBulk(orderIds: string[]): Promise<number> {
     window.dispatchEvent(new CustomEvent(ORDER_UPDATED_EVENT));
   }
   return uniqueIds.length;
+}
+
+export async function deleteOrderWithPassword(
+  orderId: string,
+  password: string
+): Promise<boolean> {
+  if (!verifyOrderDeletionPassword(password)) {
+    throw new Error('كلمة مرور الحذف غير صحيحة.');
+  }
+  return deleteOrderById(orderId);
+}
+
+export async function deleteOrdersBulkWithPassword(
+  orderIds: string[],
+  password: string
+): Promise<number> {
+  if (!verifyOrderDeletionPassword(password)) {
+    throw new Error('كلمة مرور الحذف غير صحيحة.');
+  }
+  return deleteOrdersBulk(orderIds);
 }
