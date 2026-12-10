@@ -12,16 +12,35 @@ import {
   limit,
   Unsubscribe,
 } from 'firebase/firestore';
-import { onAuthStateChanged } from 'firebase/auth';
-import { auth, db } from '../firebase/config';
+import { onAuthStateChanged, User } from 'firebase/auth';
+import { auth, db, isCurrentUserAdmin } from '../firebase/config';
 import { logFirestoreWarning, OperationType, stripUndefinedDeep } from '../firebase/errors';
-import { DeliveryCourier, CourierStatus, Order } from '../types';
-import { normalizeOrder, verifyOrderDeliveryPin } from './orderService';
+import { DeliveryCourier, CourierStatus, CourierDocuments, CourierCashSettlement, Order } from '../types';
+import {
+  normalizeOrder,
+  verifyOrderDeliveryPin,
+  saveMemoryFallbackOrder,
+} from './orderService';
+import {
+  normalizeCourierPhone,
+  normalizeNumericCode,
+  computeCourierAccessCodeHash,
+  generateNumericAccessCode,
+} from '../utils/courierCodeHash';
 
 const COLLECTION_NAME = 'couriers';
 const COURIERS_REGISTRY_DOC = 'couriers_registry';
 const COURIERS_STORAGE_KEY = 'orderak_couriers_v2';
 const DELETED_COURIER_IDS_KEY = 'orderak_deleted_courier_ids_v1';
+export const COURIER_SESSION_STORAGE_KEY = 'orderak_courier_session_v1';
+export const COURIER_SESSION_UPDATED_EVENT = 'orderak-courier-session-updated';
+
+export interface CourierPhoneSession {
+  courierId: string;
+  phone: string;
+  codeHash: string;
+  loggedInAt: string;
+}
 
 export const LEGACY_DEMO_COURIER_IDS = new Set([
   'courier-1',
@@ -251,27 +270,43 @@ async function syncCouriersRegistryToSettings(list: DeliveryCourier[]): Promise<
   try {
     const sanitizedRoster = list
       .filter((c) => c && c.id && !deletedCourierIds.has(c.id))
-      .map((c) =>
-        stripUndefinedDeep({
+      .map((c) => {
+        const cleanPhone = normalizeCourierPhone(c.phone || '');
+        const resolvedCodeHash =
+          c.accessCodeHash ||
+          (c.accessCode && cleanPhone
+            ? computeCourierAccessCodeHash(cleanPhone, c.accessCode)
+            : undefined);
+        return stripUndefinedDeep({
           id: c.id,
           code: c.code,
+          accessCodeHash: resolvedCodeHash,
           name: c.name,
-          phone: c.phone,
+          phone: cleanPhone || c.phone,
           email: c.email ? c.email.toLowerCase().trim() : '',
           isLeader: Boolean(c.isLeader),
+          avatar: c.avatar,
           vehicleType: c.vehicleType || 'motorcycle',
           vehicleDescription: c.vehicleDescription || 'موتوسيكل توصيل',
-          plateNumber: c.plateNumber || 'ش ر ق 1111',
+          plateNumber: c.plateNumber || 'ش ر ق ١١١١',
           status: c.status || 'available',
           currentZone: c.currentZone || FAQOUS_ZONES[0]?.name || 'شارع الدروس - ميدان التحرير',
           latitude: FAQOUS_ZONES[0]?.latitude || 30.7328,
           longitude: FAQOUS_ZONES[0]?.longitude || 31.7981,
           completedDeliveriesCount: c.completedDeliveriesCount || 0,
           totalEarnings: c.totalEarnings || 0,
+          settledCashAmount: c.settledCashAmount || 0,
+          cashSettlements: c.cashSettlements || [],
+          lastSettlementAt: c.lastSettlementAt,
+          platformCommissionPercent: c.platformCommissionPercent ?? 20,
+          notificationSoundEnabled: c.notificationSoundEnabled ?? true,
+          autoGpsEnabled: c.autoGpsEnabled ?? true,
+          documents: c.documents,
           rating: c.rating || 5.0,
+          ratingCount: c.ratingCount || 0,
           createdAt: c.createdAt || new Date().toISOString(),
-        })
-      );
+        });
+      });
 
     await setDoc(
       doc(db, 'settings', COURIERS_REGISTRY_DOC),
@@ -285,6 +320,128 @@ async function syncCouriersRegistryToSettings(list: DeliveryCourier[]): Promise<
   } catch {
     // Only Admin can write to settings/couriers_registry; ignore if called by non-admin
   }
+}
+
+let memoryCourierPhoneSession: CourierPhoneSession | null = null;
+
+export function getSavedCourierPhoneSession(): CourierPhoneSession | null {
+  if (typeof window === 'undefined') {
+    return memoryCourierPhoneSession;
+  }
+  try {
+    const raw = window.localStorage.getItem(COURIER_SESSION_STORAGE_KEY);
+    if (!raw) return memoryCourierPhoneSession;
+    const parsed = JSON.parse(raw) as Partial<CourierPhoneSession>;
+    if (!parsed?.courierId || !parsed?.phone || !parsed?.codeHash) {
+      return memoryCourierPhoneSession;
+    }
+    const session: CourierPhoneSession = {
+      courierId: parsed.courierId,
+      phone: parsed.phone,
+      codeHash: parsed.codeHash,
+      loggedInAt: parsed.loggedInAt || new Date().toISOString(),
+    };
+    memoryCourierPhoneSession = session;
+    return session;
+  } catch {
+    return memoryCourierPhoneSession;
+  }
+}
+
+export function saveCourierPhoneSession(session: CourierPhoneSession): void {
+  memoryCourierPhoneSession = session;
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(COURIER_SESSION_STORAGE_KEY, JSON.stringify(session));
+    window.dispatchEvent(new CustomEvent(COURIER_SESSION_UPDATED_EVENT, { detail: session }));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function clearCourierPhoneSession(): void {
+  memoryCourierPhoneSession = null;
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(COURIER_SESSION_STORAGE_KEY);
+    window.dispatchEvent(new CustomEvent(COURIER_SESSION_UPDATED_EVENT, { detail: null }));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function findCourierByPhone(
+  phone?: string | null,
+  couriersList?: DeliveryCourier[]
+): DeliveryCourier | null {
+  if (!phone) return null;
+  const cleanPhone = normalizeCourierPhone(phone);
+  if (!cleanPhone) return null;
+  const source =
+    couriersList && couriersList.length > 0 ? couriersList : latestCouriersState;
+  return (
+    source.find((c) => c.phone && normalizeCourierPhone(c.phone) === cleanPhone) || null
+  );
+}
+
+export async function loginCourierWithPhoneAndCode(
+  phoneInput: string,
+  codeInput: string
+): Promise<DeliveryCourier> {
+  const cleanPhone = normalizeCourierPhone(phoneInput);
+  const cleanCode = normalizeNumericCode(codeInput);
+
+  if (!/^01[0125][0-9]{8}$/.test(cleanPhone)) {
+    throw new Error('يرجى إدخال رقم موبايل مصري صحيح مكون من ١١ رقم');
+  }
+  if (cleanCode.length < 4 || cleanCode.length > 6) {
+    throw new Error('كود الدخول يجب أن يكون من ٤ إلى ٦ أرقام');
+  }
+
+  let matched = findCourierByPhone(cleanPhone);
+
+  if (!matched) {
+    try {
+      const regSnap = await getDoc(doc(db, 'settings', COURIERS_REGISTRY_DOC));
+      if (regSnap.exists()) {
+        const data = regSnap.data() as {
+          couriers?: DeliveryCourier[];
+          deletedIds?: string[];
+        };
+        if (Array.isArray(data.deletedIds)) {
+          data.deletedIds.forEach((id) => deletedCourierIds.add(id));
+        }
+        if (Array.isArray(data.couriers)) {
+          mergeCouriersIntoState(data.couriers);
+          matched = findCourierByPhone(cleanPhone);
+        }
+      }
+    } catch {
+      // Ignore offline registry lookup error; rely on local roster
+    }
+  }
+
+  if (!matched) {
+    throw new Error('رقم الموبايل غير مسجل ضمن المناديب — تواصل مع الإدارة');
+  }
+
+  const expectedHash = computeCourierAccessCodeHash(cleanPhone, cleanCode);
+  const directMatch =
+    Boolean(matched.accessCode) && normalizeNumericCode(matched.accessCode || '') === cleanCode;
+  const hashMatch = Boolean(matched.accessCodeHash) && matched.accessCodeHash === expectedHash;
+
+  if (!directMatch && !hashMatch) {
+    throw new Error('كود الدخول غير صحيح — تأكد من الكود وحاول مرة أخرى');
+  }
+
+  saveCourierPhoneSession({
+    courierId: matched.id,
+    phone: cleanPhone,
+    codeHash: expectedHash,
+    loggedInAt: new Date().toISOString(),
+  });
+
+  return matched;
 }
 
 export function findCourierByEmail(
@@ -378,7 +535,7 @@ export function resolveFaqousZoneFromCoords(lat: number, lng: number): string {
   if (minDistance < 0.035 && closest) {
     return closest.name;
   }
-  return `موقع GPS مباشر (${lat.toFixed(4)}, ${lng.toFixed(4)})`;
+  return `موقع محدد (${lat.toFixed(4)}، ${lng.toFixed(4)})`;
 }
 
 export function coordsToFaqousMapXY(lat: number, lng: number): { x: number; y: number } {
@@ -402,46 +559,15 @@ export function subscribeCouriers(
   onUpdate([...latestCouriersState]);
 
   let isDisposed = false;
+  let registryUnsub: Unsubscribe | null = null;
   let allCouriersUnsub: Unsubscribe | null = null;
   let selfCourierUnsub: Unsubscribe | null = null;
 
-  // 1. Subscribe to settings/couriers_registry so courier emails added by Admin are always synced
-  const registryUnsub = onSnapshot(
-    doc(db, 'settings', COURIERS_REGISTRY_DOC),
-    (docSnap) => {
-      if (isDisposed || !docSnap.exists()) return;
-      const data = docSnap.data() as {
-        couriers?: DeliveryCourier[];
-        deletedIds?: string[];
-      };
-      if (Array.isArray(data.deletedIds)) {
-        data.deletedIds.forEach((id) => deletedCourierIds.add(id));
-        saveDeletedCourierIds(deletedCourierIds);
-      }
-      if (Array.isArray(data.couriers)) {
-        // Merge identity fields without overwriting fresher live GPS fields already in memory
-        const mergedFromRegistry = data.couriers
-          .filter((rc) => rc && rc.id && !deletedCourierIds.has(rc.id))
-          .map((rc) => {
-            const existing = latestCouriersState.find((c) => c.id === rc.id);
-            if (!existing) return rc;
-            return {
-              ...rc,
-              ...existing,
-              email: rc.email || existing.email,
-              name: existing.name || rc.name,
-              isLeader: rc.isLeader !== undefined ? rc.isLeader : existing.isLeader,
-            };
-          });
-        mergeCouriersIntoState(mergedFromRegistry);
-      }
-    },
-    () => {}
-  );
-
-  const attachAuthAwareListeners = (userEmail?: string | null) => {
-    if (isDisposed) return;
-
+  const cleanupListeners = () => {
+    if (registryUnsub) {
+      registryUnsub();
+      registryUnsub = null;
+    }
     if (allCouriersUnsub) {
       allCouriersUnsub();
       allCouriersUnsub = null;
@@ -450,8 +576,46 @@ export function subscribeCouriers(
       selfCourierUnsub();
       selfCourierUnsub = null;
     }
+  };
 
-    const cleanEmail = userEmail ? userEmail.toLowerCase().trim() : '';
+  const attachAuthAwareListeners = async (user: User | null) => {
+    cleanupListeners();
+    if (isDisposed || !user) return;
+
+    // 1. Subscribe to settings/couriers_registry once signed in
+    registryUnsub = onSnapshot(
+      doc(db, 'settings', COURIERS_REGISTRY_DOC),
+      (docSnap) => {
+        if (isDisposed || !docSnap.exists()) return;
+        const data = docSnap.data() as {
+          couriers?: DeliveryCourier[];
+          deletedIds?: string[];
+        };
+        if (Array.isArray(data.deletedIds)) {
+          data.deletedIds.forEach((id) => deletedCourierIds.add(id));
+          saveDeletedCourierIds(deletedCourierIds);
+        }
+        if (Array.isArray(data.couriers)) {
+          const mergedFromRegistry = data.couriers
+            .filter((rc) => rc && rc.id && !deletedCourierIds.has(rc.id))
+            .map((rc) => {
+              const existing = latestCouriersState.find((c) => c.id === rc.id);
+              if (!existing) return rc;
+              return {
+                ...rc,
+                ...existing,
+                email: rc.email || existing.email,
+                name: existing.name || rc.name,
+                isLeader: rc.isLeader !== undefined ? rc.isLeader : existing.isLeader,
+              };
+            });
+          mergeCouriersIntoState(mergedFromRegistry);
+        }
+      },
+      () => {}
+    );
+
+    const cleanEmail = user.email ? user.email.toLowerCase().trim() : '';
 
     // 2. Targeted listener for the signed-in user's own courier record by email
     if (cleanEmail) {
@@ -477,7 +641,24 @@ export function subscribeCouriers(
       );
     }
 
-    // 3. Full collection listener (succeeds for Admin and Courier Leader)
+    // 3. Full collection listener only for Admin or Courier Leader
+    const [canAdminWrite, tokenResult] = await Promise.all([
+      isCurrentUserAdmin(),
+      user.getIdTokenResult().catch(() => null),
+    ]);
+    if (isDisposed) return;
+
+    const claims = tokenResult?.claims || {};
+    const matchedLocal = cleanEmail ? findCourierByEmail(cleanEmail) : null;
+    const isLeader =
+      claims.role === 'courier_leader' ||
+      claims.courierLeader === true ||
+      Boolean(matchedLocal?.isLeader);
+
+    if (!canAdminWrite && !isLeader) {
+      return;
+    }
+
     const allQuery = query(collection(db, COLLECTION_NAME), limit(50));
     allCouriersUnsub = onSnapshot(
       allQuery,
@@ -486,7 +667,9 @@ export function subscribeCouriers(
         const remoteIds = new Set<string>();
         snapshot.docs.forEach((d) => {
           if (LEGACY_DEMO_COURIER_IDS.has(d.id) || deletedCourierIds.has(d.id)) {
-            deleteDoc(doc(db, COLLECTION_NAME, d.id)).catch(() => {});
+            if (canAdminWrite) {
+              deleteDoc(doc(db, COLLECTION_NAME, d.id)).catch(() => {});
+            }
             return;
           }
           remoteIds.add(d.id);
@@ -496,20 +679,23 @@ export function subscribeCouriers(
           });
         });
 
-        // If Admin has local couriers in localStorage that aren't in Firestore yet, push them to Firestore
-        const unsyncedLocal = latestCouriersState.filter(
-          (lc) => lc && lc.id && !deletedCourierIds.has(lc.id) && !remoteIds.has(lc.id)
-        );
-        if (unsyncedLocal.length > 0) {
-          unsyncedLocal.forEach((lc) => {
-            setDoc(doc(db, COLLECTION_NAME, lc.id), stripUndefinedDeep(lc), { merge: true }).catch(
-              () => {}
-            );
-          });
+        if (canAdminWrite) {
+          const unsyncedLocal = latestCouriersState.filter(
+            (lc) => lc && lc.id && !deletedCourierIds.has(lc.id) && !remoteIds.has(lc.id)
+          );
+          if (unsyncedLocal.length > 0) {
+            unsyncedLocal.forEach((lc) => {
+              setDoc(doc(db, COLLECTION_NAME, lc.id), stripUndefinedDeep(lc), {
+                merge: true,
+              }).catch(() => {});
+            });
+          }
         }
 
         mergeCouriersIntoState(firestoreList);
-        syncCouriersRegistryToSettings(latestCouriersState).catch(() => {});
+        if (canAdminWrite) {
+          syncCouriersRegistryToSettings(latestCouriersState).catch(() => {});
+        }
       },
       () => {
         onUpdate([...latestCouriersState]);
@@ -517,20 +703,16 @@ export function subscribeCouriers(
     );
   };
 
-  attachAuthAwareListeners(auth.currentUser?.email);
-
   const authUnsub = onAuthStateChanged(auth, (user) => {
     if (isDisposed) return;
-    attachAuthAwareListeners(user?.email);
+    void attachAuthAwareListeners(user);
   });
 
   return () => {
     isDisposed = true;
     courierListeners.delete(onUpdate);
-    registryUnsub();
     authUnsub();
-    if (allCouriersUnsub) allCouriersUnsub();
-    if (selfCourierUnsub) selfCourierUnsub();
+    cleanupListeners();
   };
 }
 
@@ -546,31 +728,58 @@ export function subscribeSingleCourier(
   };
   courierListeners.add(localListener);
 
-  const firestoreUnsub = onSnapshot(
-    doc(db, COLLECTION_NAME, courierId),
-    (docSnap) => {
-      if (docSnap.exists() && !deletedCourierIds.has(docSnap.id)) {
-        onUpdate({ ...(docSnap.data() as DeliveryCourier), id: docSnap.id });
-      } else {
+  let firestoreUnsub: Unsubscribe | null = null;
+  let isDisposed = false;
+
+  const authUnsub = onAuthStateChanged(auth, (user) => {
+    if (isDisposed) return;
+    if (firestoreUnsub) {
+      firestoreUnsub();
+      firestoreUnsub = null;
+    }
+    if (!user) return;
+
+    firestoreUnsub = onSnapshot(
+      doc(db, COLLECTION_NAME, courierId),
+      (docSnap) => {
+        if (docSnap.exists() && !deletedCourierIds.has(docSnap.id)) {
+          onUpdate({ ...(docSnap.data() as DeliveryCourier), id: docSnap.id });
+        } else {
+          onUpdate(latestCouriersState.find((c) => c.id === courierId) || null);
+        }
+      },
+      () => {
         onUpdate(latestCouriersState.find((c) => c.id === courierId) || null);
       }
-    },
-    () => {
-      onUpdate(latestCouriersState.find((c) => c.id === courierId) || null);
-    }
-  );
+    );
+  });
 
   return () => {
+    isDisposed = true;
     courierListeners.delete(localListener);
-    firestoreUnsub();
+    authUnsub();
+    if (firestoreUnsub) firestoreUnsub();
   };
 }
 
 export async function saveCourier(courier: DeliveryCourier): Promise<DeliveryCourier> {
   const cleanEmail = courier.email ? courier.email.toLowerCase().trim() : undefined;
+  const cleanPhone = courier.phone ? normalizeCourierPhone(courier.phone) : '';
+  const resolvedAccessCode =
+    courier.accessCode && normalizeNumericCode(courier.accessCode)
+      ? normalizeNumericCode(courier.accessCode).slice(0, 6)
+      : undefined;
+  const resolvedAccessHash =
+    resolvedAccessCode && cleanPhone
+      ? computeCourierAccessCodeHash(cleanPhone, resolvedAccessCode)
+      : courier.accessCodeHash;
+
   const updated: DeliveryCourier = stripUndefinedDeep({
     ...courier,
+    phone: cleanPhone || courier.phone,
     email: cleanEmail,
+    accessCode: resolvedAccessCode,
+    accessCodeHash: resolvedAccessHash,
     lastLocationUpdate: courier.lastLocationUpdate || new Date().toISOString(),
     createdAt: courier.createdAt || new Date().toISOString(),
   });
@@ -581,7 +790,8 @@ export async function saveCourier(courier: DeliveryCourier): Promise<DeliveryCou
   const existingIndex = latestCouriersState.findIndex(
     (c) =>
       c.id === updated.id ||
-      (cleanEmail && c.email && c.email.toLowerCase().trim() === cleanEmail)
+      (cleanEmail && c.email && c.email.toLowerCase().trim() === cleanEmail) ||
+      (cleanPhone && c.phone && normalizeCourierPhone(c.phone) === cleanPhone)
   );
   if (existingIndex >= 0) {
     const existingId = latestCouriersState[existingIndex]?.id || updated.id;
@@ -604,11 +814,106 @@ export async function saveCourier(courier: DeliveryCourier): Promise<DeliveryCou
   return updated;
 }
 
+export async function addCourierByPhoneAndCode(input: {
+  name: string;
+  phone: string;
+  accessCode?: string;
+  email?: string;
+  vehicleType?: DeliveryCourier['vehicleType'];
+  vehicleDescription?: string;
+  plateNumber?: string;
+  zoneName?: string;
+  isLeader?: boolean;
+}): Promise<DeliveryCourier> {
+  const cleanPhone = normalizeCourierPhone(input.phone);
+  if (!/^01[0125][0-9]{8}$/.test(cleanPhone)) {
+    throw new Error('يرجى إدخال رقم موبايل مصري صحيح (١١ رقم)');
+  }
+  const cleanName = input.name.trim();
+  if (cleanName.length < 2) {
+    throw new Error('يرجى إدخال اسم المندوب');
+  }
+
+  const rawCode = normalizeNumericCode(input.accessCode || '');
+  const accessCode =
+    rawCode.length >= 4 && rawCode.length <= 6 ? rawCode : generateNumericAccessCode(4);
+  const accessCodeHash = computeCourierAccessCodeHash(cleanPhone, accessCode);
+  const cleanEmail = input.email?.trim().toLowerCase() || undefined;
+
+  const existing =
+    findCourierByPhone(cleanPhone) ||
+    (cleanEmail ? findCourierByEmail(cleanEmail) : null);
+
+  if (existing) {
+    return saveCourier({
+      ...existing,
+      name: cleanName.startsWith('كابتن') ? cleanName : `كابتن ${cleanName}`,
+      phone: cleanPhone,
+      accessCode,
+      accessCodeHash,
+      email: cleanEmail ?? existing.email,
+      vehicleType: input.vehicleType || existing.vehicleType || 'motorcycle',
+      vehicleDescription:
+        input.vehicleDescription?.trim() || existing.vehicleDescription || 'موتوسيكل توصيل',
+      plateNumber: input.plateNumber?.trim() || existing.plateNumber || 'ش ر ق ١١١١',
+      isLeader: input.isLeader !== undefined ? input.isLeader : existing.isLeader,
+    });
+  }
+
+  const zoneObj =
+    FAQOUS_ZONES.find((z) => z.name === input.zoneName) ||
+    FAQOUS_ZONES[0] || {
+      name: 'شارع الدروس - ميدان التحرير',
+      latitude: 30.7328,
+      longitude: 31.7981,
+    };
+
+  const created: DeliveryCourier = {
+    id: `courier-${cleanPhone}`,
+    code: String(101 + latestCouriersState.length),
+    accessCode,
+    accessCodeHash,
+    name: cleanName.startsWith('كابتن') ? cleanName : `كابتن ${cleanName}`,
+    phone: cleanPhone,
+    email: cleanEmail,
+    isLeader: Boolean(input.isLeader),
+    vehicleType: input.vehicleType || 'motorcycle',
+    vehicleDescription: input.vehicleDescription?.trim() || 'موتوسيكل توصيل',
+    plateNumber: input.plateNumber?.trim() || 'ش ر ق ١١١١',
+    status: 'available',
+    currentZone: zoneObj.name,
+    latitude: zoneObj.latitude,
+    longitude: zoneObj.longitude,
+    speedKmh: 0,
+    accuracyMeters: 10,
+    isLiveGpsActive: false,
+    completedDeliveriesCount: 0,
+    totalEarnings: 0,
+    settledCashAmount: 0,
+    cashSettlements: [],
+    platformCommissionPercent: 20,
+    notificationSoundEnabled: true,
+    autoGpsEnabled: true,
+    documents: {
+      licenseStatus: 'missing',
+      nationalIdStatus: 'missing',
+    },
+    rating: 5.0,
+    ratingCount: 0,
+    lastLocationUpdate: new Date().toISOString(),
+    createdAt: new Date().toISOString(),
+  };
+
+  return saveCourier(created);
+}
+
 export async function addCourierByEmail(
   email: string,
   extra?: {
     name?: string;
     phone?: string;
+    accessCode?: string;
+    vehicleType?: DeliveryCourier['vehicleType'];
     vehicleDescription?: string;
     plateNumber?: string;
     zoneName?: string;
@@ -620,14 +925,25 @@ export async function addCourierByEmail(
     throw new Error('يرجى إدخال بريد إلكتروني صحيح لحساب جوجل');
   }
 
+  const cleanPhone = extra?.phone?.trim()
+    ? normalizeCourierPhone(extra.phone.trim())
+    : '';
+  const accessCode =
+    extra?.accessCode && normalizeNumericCode(extra.accessCode).length >= 4
+      ? normalizeNumericCode(extra.accessCode).slice(0, 6)
+      : generateNumericAccessCode(4);
+
   const existing = findCourierByEmail(cleanEmail);
   if (existing) {
     const merged: DeliveryCourier = {
       ...existing,
       name: extra?.name?.trim() || existing.name,
-      phone: extra?.phone?.trim() || existing.phone,
+      phone: cleanPhone || existing.phone,
+      accessCode: existing.accessCode || accessCode,
       email: cleanEmail,
+      vehicleType: extra?.vehicleType || existing.vehicleType,
       vehicleDescription: extra?.vehicleDescription?.trim() || existing.vehicleDescription,
+      plateNumber: extra?.plateNumber?.trim() || existing.plateNumber,
       isLeader: extra?.isLeader !== undefined ? extra.isLeader : existing.isLeader,
     };
     return saveCourier(merged);
@@ -648,16 +964,19 @@ export async function addCourierByEmail(
       longitude: 31.7981,
     };
 
+  const finalPhone = cleanPhone || '01000000000';
   const created: DeliveryCourier = {
     id: buildDeterministicCourierId(cleanEmail),
-    code: `CAP-${101 + latestCouriersState.length}`,
+    code: String(101 + latestCouriersState.length),
+    accessCode,
+    accessCodeHash: computeCourierAccessCodeHash(finalPhone, accessCode),
     name: defaultName,
-    phone: extra?.phone?.trim() || '01000000000',
+    phone: finalPhone,
     email: cleanEmail,
     isLeader: Boolean(extra?.isLeader),
-    vehicleType: 'motorcycle',
+    vehicleType: extra?.vehicleType || 'motorcycle',
     vehicleDescription: extra?.vehicleDescription?.trim() || 'موتوسيكل توصيل',
-    plateNumber: extra?.plateNumber?.trim() || 'ش ر ق 1111',
+    plateNumber: extra?.plateNumber?.trim() || 'ش ر ق ١١١١',
     status: 'available',
     currentZone: zoneObj.name,
     latitude: zoneObj.latitude,
@@ -667,7 +986,17 @@ export async function addCourierByEmail(
     isLiveGpsActive: false,
     completedDeliveriesCount: 0,
     totalEarnings: 0,
+    settledCashAmount: 0,
+    cashSettlements: [],
+    platformCommissionPercent: 20,
+    notificationSoundEnabled: true,
+    autoGpsEnabled: true,
+    documents: {
+      licenseStatus: 'missing',
+      nationalIdStatus: 'missing',
+    },
     rating: 5.0,
+    ratingCount: 0,
     lastLocationUpdate: new Date().toISOString(),
     createdAt: new Date().toISOString(),
   };
@@ -700,11 +1029,15 @@ export async function ensureCourierProfileForDomainUser(
   };
 
   const courierId = buildDeterministicCourierId(cleanEmail);
+  const finalPhone = phoneNumber?.trim() || '01000000000';
+  const generatedAccessCode = generateNumericAccessCode(4);
   const created: DeliveryCourier = stripUndefinedDeep({
     id: courierId,
-    code: `CAP-${101 + latestCouriersState.length}`,
+    code: String(101 + latestCouriersState.length),
+    accessCode: generatedAccessCode,
+    accessCodeHash: computeCourierAccessCodeHash(finalPhone, generatedAccessCode),
     name: formattedName,
-    phone: phoneNumber?.trim() || '01000000000',
+    phone: finalPhone,
     email: cleanEmail,
     isLeader: false,
     vehicleType: 'motorcycle',
@@ -890,6 +1223,104 @@ export async function updateCourierLocationAndStatus(
   }
 }
 
+export async function updateCourierProfileAndSettings(
+  courierId: string,
+  updates: {
+    name?: string;
+    avatar?: string;
+    vehicleType?: DeliveryCourier['vehicleType'];
+    vehicleDescription?: string;
+    plateNumber?: string;
+    notificationSoundEnabled?: boolean;
+    autoGpsEnabled?: boolean;
+    documents?: CourierDocuments;
+  }
+): Promise<DeliveryCourier | null> {
+  const existing = latestCouriersState.find((c) => c.id === courierId);
+  if (!existing) return null;
+
+  const mergedDocs = updates.documents
+    ? stripUndefinedDeep({ ...(existing.documents || {}), ...updates.documents })
+    : existing.documents;
+
+  const nextCourier: DeliveryCourier = stripUndefinedDeep({
+    ...existing,
+    ...updates,
+    documents: mergedDocs,
+    lastLocationUpdate: new Date().toISOString(),
+  });
+
+  latestCouriersState = latestCouriersState.map((c) =>
+    c.id === courierId ? nextCourier : c
+  );
+  notifyCourierListeners();
+
+  try {
+    await setDoc(doc(db, COLLECTION_NAME, courierId), nextCourier, { merge: true });
+  } catch (error) {
+    logFirestoreWarning(error, OperationType.UPDATE, `${COLLECTION_NAME}/${courierId}`);
+  }
+  await syncCouriersRegistryToSettings(latestCouriersState);
+  return nextCourier;
+}
+
+export async function recordCourierCashSettlement(
+  courierId: string,
+  amount: number,
+  note = 'توريد كاش للخزينة',
+  recordedBy?: string
+): Promise<DeliveryCourier | null> {
+  const existing = latestCouriersState.find((c) => c.id === courierId);
+  if (!existing) return null;
+
+  const cleanAmount = Math.max(0, Math.round(Number(amount) || 0));
+  if (cleanAmount <= 0) {
+    throw new Error('لا يوجد مبلغ كاش مطلوب توريده حالياً');
+  }
+
+  const now = new Date().toISOString();
+  const entry: CourierCashSettlement = stripUndefinedDeep({
+    id: `settle-${Date.now()}`,
+    amount: cleanAmount,
+    settledAt: now,
+    note: note.trim() || 'توريد كاش للخزينة',
+    recordedBy: recordedBy || existing.name,
+  });
+
+  const nextSettled = (existing.settledCashAmount || 0) + cleanAmount;
+  const nextHistory = [entry, ...(existing.cashSettlements || [])].slice(0, 50);
+
+  const nextCourier: DeliveryCourier = stripUndefinedDeep({
+    ...existing,
+    settledCashAmount: nextSettled,
+    cashSettlements: nextHistory,
+    lastSettlementAt: now,
+    lastLocationUpdate: now,
+  });
+
+  latestCouriersState = latestCouriersState.map((c) =>
+    c.id === courierId ? nextCourier : c
+  );
+  notifyCourierListeners();
+
+  try {
+    await setDoc(
+      doc(db, COLLECTION_NAME, courierId),
+      {
+        settledCashAmount: nextSettled,
+        cashSettlements: nextHistory,
+        lastSettlementAt: now,
+        lastLocationUpdate: now,
+      },
+      { merge: true }
+    );
+  } catch (error) {
+    logFirestoreWarning(error, OperationType.UPDATE, `${COLLECTION_NAME}/${courierId}`);
+  }
+  await syncCouriersRegistryToSettings(latestCouriersState);
+  return nextCourier;
+}
+
 export async function assignCourierToOrder(
   order: Order,
   courier: DeliveryCourier,
@@ -898,8 +1329,8 @@ export async function assignCourierToOrder(
   const now = new Date().toISOString();
   const nextStatus = autoSetOutForDelivery ? 'out_for_delivery' : order.status;
   const noteText = autoSetOutForDelivery
-    ? `تم تسليم الطلب للمندوب (${courier.name}) وهو الآن في الطريق إليك`
-    : `تم تعيين الكابتن ${courier.name} لتوصيل طلبك`;
+    ? `استلم المندوب (${courier.name}) الطلب وهو الآن في الطريق للعميل`
+    : `تم تعيين المندوب (${courier.name}) لتوصيل الطلب`;
 
   const orderUpdate: Partial<Order> = stripUndefinedDeep({
     courierId: courier.id,
@@ -931,6 +1362,9 @@ export async function assignCourierToOrder(
     updatedAt: now,
   });
 
+  const normalized = normalizeOrder({ ...order, ...orderUpdate });
+  saveMemoryFallbackOrder(normalized);
+
   latestCouriersState = latestCouriersState.map((c) =>
     c.id === courier.id
       ? {
@@ -956,11 +1390,199 @@ export async function assignCourierToOrder(
       },
       { merge: true }
     );
-    return normalizeOrder({ ...order, ...orderUpdate });
   } catch (error) {
     logFirestoreWarning(error, OperationType.UPDATE, `orders/${order.id}`);
-    return null;
   }
+  return normalized;
+}
+
+export async function rejectOrderByCourier(
+  order: Order,
+  courier: DeliveryCourier,
+  reason = 'غير مناسب حالياً'
+): Promise<Order> {
+  const now = new Date().toISOString();
+  const cleanReason = reason.trim() || 'غير مناسب حالياً';
+  const wasAssignedToThisCourier = order.courierId === courier.id;
+  const nextStatus =
+    wasAssignedToThisCourier && order.status === 'out_for_delivery'
+      ? ('accepted' as const)
+      : order.status;
+  const noteText = `رفض المندوب (${courier.name}) الطلب — السبب: ${cleanReason}`;
+  const nextRejected = Array.from(
+    new Set([...(order.rejectedCourierIds || []), courier.id])
+  );
+
+  const nextHistory = [
+    ...(order.statusHistory || []),
+    stripUndefinedDeep({
+      status: nextStatus,
+      previousStatus: order.status !== nextStatus ? order.status : undefined,
+      timestamp: now,
+      note: noteText,
+      actor: 'courier' as const,
+    }),
+  ];
+
+  const mergedOrder = normalizeOrder({
+    ...order,
+    status: nextStatus,
+    statusNotes: noteText,
+    rejectedCourierIds: nextRejected,
+    ...(wasAssignedToThisCourier
+      ? {
+          courierId: '',
+          courierName: '',
+          courierPhone: '',
+        }
+      : {}),
+    statusHistory: nextHistory,
+    updatedAt: now,
+  });
+  if (wasAssignedToThisCourier) {
+    delete mergedOrder.courierTrack;
+  }
+
+  saveMemoryFallbackOrder(mergedOrder);
+
+  if (wasAssignedToThisCourier) {
+    latestCouriersState = latestCouriersState.map((c) =>
+      c.id === courier.id
+        ? {
+            ...c,
+            status: c.status === 'offline' ? 'offline' : 'available',
+            activeOrderId: undefined,
+            activeOrderNumber: undefined,
+            lastLocationUpdate: now,
+          }
+        : c
+    );
+    notifyCourierListeners();
+  }
+
+  try {
+    await setDoc(
+      doc(db, 'orders', order.id),
+      stripUndefinedDeep({
+        status: nextStatus,
+        statusNotes: noteText,
+        rejectedCourierIds: nextRejected,
+        ...(wasAssignedToThisCourier
+          ? {
+              courierId: '',
+              courierName: '',
+              courierPhone: '',
+            }
+          : {}),
+        statusHistory: nextHistory,
+        updatedAt: now,
+      }),
+      { merge: true }
+    );
+    if (wasAssignedToThisCourier) {
+      await setDoc(
+        doc(db, COLLECTION_NAME, courier.id),
+        {
+          status: courier.status === 'offline' ? 'offline' : 'available',
+          activeOrderId: '',
+          activeOrderNumber: '',
+          lastLocationUpdate: now,
+        },
+        { merge: true }
+      );
+    }
+  } catch (error) {
+    logFirestoreWarning(error, OperationType.UPDATE, `orders/${order.id}`);
+  }
+
+  return mergedOrder;
+}
+
+export async function unassignCourierFromOrder(
+  order: Order,
+  reason = 'توجيه لطلب أو مندوب آخر'
+): Promise<Order> {
+  const now = new Date().toISOString();
+  const prevCourierId = order.courierId;
+  const prevCourierName = order.courierName || 'المندوب';
+  const nextStatus =
+    order.status === 'out_for_delivery' ? ('accepted' as const) : order.status;
+  const noteText = `تم سحب الطلب من المندوب (${prevCourierName}) بواسطة الإدارة${
+    reason.trim() ? ` — ${reason.trim()}` : ''
+  }`;
+
+  const nextHistory = [
+    ...(order.statusHistory || []),
+    stripUndefinedDeep({
+      status: nextStatus,
+      previousStatus: order.status !== nextStatus ? order.status : undefined,
+      timestamp: now,
+      note: noteText,
+      actor: 'admin' as const,
+    }),
+  ];
+
+  const mergedOrder = normalizeOrder({
+    ...order,
+    status: nextStatus,
+    statusNotes: noteText,
+    courierId: '',
+    courierName: '',
+    courierPhone: '',
+    statusHistory: nextHistory,
+    updatedAt: now,
+  });
+  delete mergedOrder.courierTrack;
+
+  saveMemoryFallbackOrder(mergedOrder);
+
+  if (prevCourierId) {
+    latestCouriersState = latestCouriersState.map((c) =>
+      c.id === prevCourierId
+        ? {
+            ...c,
+            status: c.status === 'offline' ? 'offline' : 'available',
+            activeOrderId: undefined,
+            activeOrderNumber: undefined,
+            lastLocationUpdate: now,
+          }
+        : c
+    );
+    notifyCourierListeners();
+  }
+
+  try {
+    await setDoc(
+      doc(db, 'orders', order.id),
+      stripUndefinedDeep({
+        status: nextStatus,
+        statusNotes: noteText,
+        courierId: '',
+        courierName: '',
+        courierPhone: '',
+        statusHistory: nextHistory,
+        updatedAt: now,
+      }),
+      { merge: true }
+    );
+    if (prevCourierId) {
+      const targetCourier = latestCouriersState.find((c) => c.id === prevCourierId);
+      await setDoc(
+        doc(db, COLLECTION_NAME, prevCourierId),
+        {
+          status: targetCourier?.status === 'offline' ? 'offline' : 'available',
+          activeOrderId: '',
+          activeOrderNumber: '',
+          lastLocationUpdate: now,
+        },
+        { merge: true }
+      );
+    }
+  } catch (error) {
+    logFirestoreWarning(error, OperationType.UPDATE, `orders/${order.id}`);
+  }
+
+  return mergedOrder;
 }
 
 export async function completeOrderByCourier(
@@ -969,16 +1591,16 @@ export async function completeOrderByCourier(
   verifiedPin?: string
 ): Promise<Order | null> {
   if (!verifiedPin || !verifiedPin.trim()) {
-    throw new Error('يرجى إدخال كود تأكيد الاستلام المكون من 4 أرقام');
+    throw new Error('يرجى إدخال كود الاستلام المكون من ٤ أرقام');
   }
 
-  const check = await verifyOrderDeliveryPin(order.id, verifiedPin);
+  const check = await verifyOrderDeliveryPin(order.id, verifiedPin, order);
   if (!check.valid) {
-    throw new Error(check.error || 'كود تأكيد الاستلام غير صحيح');
+    throw new Error(check.error || 'كود الاستلام غير صحيح');
   }
 
   const now = new Date().toISOString();
-  const noteText = `تم توصيل الطلب بنجاح بواسطة ${courier.name}`;
+  const noteText = `تم تسليم الطلب بنجاح بواسطة ${courier.name}`;
 
   const orderUpdate: Partial<Order> = stripUndefinedDeep({
     status: 'delivered',
@@ -999,7 +1621,52 @@ export async function completeOrderByCourier(
     updatedAt: now,
   });
 
-  return normalizeOrder({ ...order, ...orderUpdate });
+  const normalized = normalizeOrder({ ...order, ...orderUpdate });
+  saveMemoryFallbackOrder(normalized);
+
+  const fee = Math.max(0, Number(order.deliveryFee) || 0);
+  const commissionPct = Math.min(
+    50,
+    Math.max(0, Number(courier.platformCommissionPercent ?? 20) || 0)
+  );
+  const netEarning = Math.max(0, fee - Math.round((fee * commissionPct) / 100));
+
+  latestCouriersState = latestCouriersState.map((c) =>
+    c.id === courier.id
+      ? {
+          ...c,
+          status: c.status === 'offline' ? 'offline' : 'available',
+          activeOrderId: undefined,
+          activeOrderNumber: undefined,
+          completedDeliveriesCount: (c.completedDeliveriesCount || 0) + 1,
+          totalEarnings: (c.totalEarnings || 0) + netEarning,
+          lastLocationUpdate: now,
+        }
+      : c
+  );
+  notifyCourierListeners();
+
+  try {
+    if (auth.currentUser) {
+      await setDoc(doc(db, 'orders', order.id), orderUpdate, { merge: true }).catch(() => {});
+      await setDoc(
+        doc(db, COLLECTION_NAME, courier.id),
+        {
+          status: courier.status === 'offline' ? 'offline' : 'available',
+          activeOrderId: '',
+          activeOrderNumber: '',
+          completedDeliveriesCount: (courier.completedDeliveriesCount || 0) + 1,
+          totalEarnings: (courier.totalEarnings || 0) + netEarning,
+          lastLocationUpdate: now,
+        },
+        { merge: true }
+      ).catch(() => {});
+    }
+  } catch {
+    // Fallback already updated
+  }
+
+  return normalized;
 }
 
 export async function deleteCourierById(courierId: string): Promise<void> {

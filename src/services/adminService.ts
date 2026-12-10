@@ -11,7 +11,7 @@ import {
   limit,
 } from 'firebase/firestore';
 import { logEvent } from 'firebase/analytics';
-import { db, analytics } from '../firebase/config';
+import { db, analytics, isCurrentUserAdmin } from '../firebase/config';
 import { logFirestoreWarning, OperationType, stripUndefinedDeep } from '../firebase/errors';
 import {
   Store,
@@ -547,6 +547,12 @@ export async function recordAppInstall(
     const platform = customPlatform || detected.platform;
     const deviceLabel = detected.deviceLabel;
 
+    if (analytics) {
+      logEvent(analytics, 'pwa_app_installed', { platform, deviceLabel });
+    }
+
+    if (!(await isCurrentUserAdmin())) return;
+
     const docRef = doc(db, 'settings', 'app_analytics');
     const fieldMap: Record<'android' | 'ios' | 'desktop', string> = {
       android: 'androidInstalls',
@@ -564,10 +570,6 @@ export async function recordAppInstall(
       },
       { merge: true }
     );
-
-    if (analytics) {
-      logEvent(analytics, 'pwa_app_installed', { platform, deviceLabel });
-    }
   } catch {
     // ignore
   }
@@ -579,6 +581,8 @@ export async function recordAppVisit(isStandalone: boolean): Promise<void> {
     const sessionKey = 'orderak_session_recorded_v1';
     if (sessionStorage.getItem(sessionKey)) return;
     sessionStorage.setItem(sessionKey, '1');
+
+    if (!(await isCurrentUserAdmin())) return;
 
     const docRef = doc(db, 'settings', 'app_analytics');
     await setDoc(

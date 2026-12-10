@@ -20,54 +20,41 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onSelect }) =
     : 0;
 
   return (
-    <article className="bg-white rounded-[14px] p-3.5 border border-sand flex flex-col justify-between gap-3">
+    <article
+      className={`bg-white rounded-[14px] p-3.5 border border-sand flex flex-col justify-between gap-3 ${
+        !product.isAvailable ? 'opacity-75' : ''
+      }`}
+    >
       <button
         type="button"
         onClick={() => onSelect(product)}
         aria-label={`عرض تفاصيل ${product.name}`}
-        className="w-full text-start flex gap-3.5 items-start focus:outline-none"
+        className="w-full text-start flex flex-col gap-1.5 focus:outline-none"
       >
-        {/* Product Details */}
-        <div className="flex-1 min-w-0">
-          <div className="flex items-start justify-between gap-2 mb-1">
-            <h4 className="text-[15px] font-bold text-ink line-clamp-1">
-              {product.name}
-            </h4>
+        {/* Product Header */}
+        <div className="flex items-start justify-between gap-2 w-full">
+          <h4 className="text-[15px] font-bold text-ink line-clamp-2 leading-snug">
+            {product.name}
+          </h4>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {!product.isAvailable && (
+              <span className="px-2 py-0.5 rounded-full bg-sand/70 text-ink-muted text-[12px] font-bold">
+                نفد حالياً
+              </span>
+            )}
             {hasDiscount && (
-              <span className="shrink-0 px-2 py-0.5 rounded-full bg-hibiscus text-white text-[13px] font-semibold">
+              <span className="px-2 py-0.5 rounded-full bg-hibiscus text-white text-[13px] font-semibold">
                 -{discountPercent}%
               </span>
             )}
           </div>
+        </div>
 
-          <p className="text-[13px] text-ink-muted line-clamp-2">
+        {product.description && (
+          <p className="text-[13px] text-ink-muted line-clamp-2 leading-relaxed">
             {product.description}
           </p>
-        </div>
-
-        {/* Product Image with fixed aspect ratio */}
-        <div className="relative w-20 h-20 sm:w-24 sm:h-24 rounded-[8px] overflow-hidden shrink-0 bg-paper border border-sand aspect-square">
-          <img
-            src={product.image || '/placeholders/product.svg'}
-            alt={product.name}
-            width={96}
-            height={96}
-            loading="lazy"
-            decoding="async"
-            onError={(e) => {
-              const target = e.currentTarget;
-              if (target.src !== window.location.origin + '/placeholders/product.svg') {
-                target.src = '/placeholders/product.svg';
-              }
-            }}
-            className="w-full h-full object-cover"
-          />
-          {!product.isAvailable && (
-            <div className="absolute inset-0 bg-ink/75 flex items-center justify-center text-white text-[13px] font-semibold">
-              نفد حالياً
-            </div>
-          )}
-        </div>
+        )}
       </button>
 
       {/* Price & Add to Cart Button (>= 44px height) */}

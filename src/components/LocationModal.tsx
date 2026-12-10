@@ -6,6 +6,7 @@ import {
   DeliveryLocation,
 } from '../context/LocationContext';
 import { useDialogAccessibility } from '../hooks/useDialogAccessibility';
+import { useInputFocusScroll, useVisualViewport } from '../hooks/useVisualViewport';
 
 export const LocationModal: React.FC = () => {
   const {
@@ -18,6 +19,8 @@ export const LocationModal: React.FC = () => {
   const dialogRef = useDialogAccessibility(isLocationModalOpen, () =>
     setIsLocationModalOpen(false)
   );
+  const { viewportHeight } = useVisualViewport(isLocationModalOpen);
+  const handleInputFocus = useInputFocusScroll();
 
   const [search, setSearch] = useState('');
   const [customCity, setCustomCity] = useState('');
@@ -57,6 +60,7 @@ export const LocationModal: React.FC = () => {
         aria-modal="true"
         aria-labelledby="location-modal-title"
         tabIndex={-1}
+        style={{ maxHeight: `${Math.max(280, Math.round(viewportHeight - 16))}px` }}
         className="relative w-full sm:max-w-md bg-white rounded-t-[14px] sm:rounded-[14px] overflow-hidden border border-sand flex flex-col max-h-[90dvh]"
       >
         {/* Header */}
@@ -97,7 +101,8 @@ export const LocationModal: React.FC = () => {
               placeholder="ابحث عن المنطقة أو الشارع..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full ps-10 pe-4 min-h-[44px] bg-paper border border-sand rounded-[8px] text-[15px] focus:outline-none focus:border-brand focus:bg-white"
+              onFocus={handleInputFocus}
+              className="w-full ps-10 pe-4 min-h-[44px] bg-paper border border-sand rounded-[8px] text-[16px] focus:outline-none focus:border-brand focus:bg-white scroll-mb-24"
             />
           </div>
 
@@ -168,8 +173,9 @@ export const LocationModal: React.FC = () => {
                       placeholder="المدينة (مثال: فاقوس)"
                       value={customCity}
                       onChange={(e) => setCustomCity(e.target.value)}
+                      onFocus={handleInputFocus}
                       required
-                      className="w-full px-3 min-h-[44px] text-[15px] bg-paper border border-sand rounded-[8px] focus:outline-none focus:border-brand focus:bg-white"
+                      className="w-full px-3 min-h-[44px] text-[16px] bg-paper border border-sand rounded-[8px] focus:outline-none focus:border-brand focus:bg-white scroll-mb-24"
                     />
                   </div>
                   <div>
@@ -182,8 +188,9 @@ export const LocationModal: React.FC = () => {
                       placeholder="الحي / الشارع (مثال: كفر البلاسي)"
                       value={customDistrict}
                       onChange={(e) => setCustomDistrict(e.target.value)}
+                      onFocus={handleInputFocus}
                       required
-                      className="w-full px-3 min-h-[44px] text-[15px] bg-paper border border-sand rounded-[8px] focus:outline-none focus:border-brand focus:bg-white"
+                      className="w-full px-3 min-h-[44px] text-[16px] bg-paper border border-sand rounded-[8px] focus:outline-none focus:border-brand focus:bg-white scroll-mb-24"
                     />
                   </div>
                 </div>

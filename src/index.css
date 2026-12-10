@@ -86,6 +86,14 @@
     outline: 2px solid var(--color-brand);
     outline-offset: 2px;
   }
+
+  /* Prevent mobile Safari auto-zoom on focus & ensure keyboard clearance */
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+    scroll-margin-bottom: 120px;
+  }
 }
 
 /* Hover lift/shadow only on devices that support hover */

@@ -149,7 +149,7 @@ export const ProductFormAndDeleteModal: React.FC<ProductFormAndDeleteModalProps>
                   onClick={() => catalog.setShowProductAdvanced((prev) => !prev)}
                   className="w-full min-h-[44px] px-4 py-2.5 bg-paper flex items-center justify-between text-[13px] font-bold text-ink-secondary hover:text-ink"
                 >
-                  <span>خيارات إضافية (الوصف، السعر قبل الخصم، الصورة)</span>
+                  <span>خيارات إضافية (الوصف، السعر قبل الخصم)</span>
                   {catalog.showProductAdvanced ? (
                     <ChevronUp className="w-4 h-4" />
                   ) : (
@@ -183,19 +183,6 @@ export const ProductFormAndDeleteModal: React.FC<ProductFormAndDeleteModalProps>
                         onChange={(e) => catalog.setProdOrigPrice(e.target.value)}
                         placeholder="اتركه فارغاً إن لم يكن هناك خصم"
                         className="w-full min-h-[44px] bg-paper border border-sand rounded-[8px] px-3 py-2 text-[15px] text-ink"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-[13px] font-bold text-ink-secondary mb-1">
-                        رابط صورة الصنف
-                      </label>
-                      <input
-                        type="text"
-                        dir="ltr"
-                        value={catalog.prodImage}
-                        onChange={(e) => catalog.setProdImage(e.target.value)}
-                        className="w-full min-h-[44px] bg-paper border border-sand rounded-[8px] px-3 py-2 text-[13px] text-ink"
                       />
                     </div>
                   </div>

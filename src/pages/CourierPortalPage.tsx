@@ -1,10 +1,20 @@
 import React, { useState } from 'react';
-import { Bike, Mail, Radio, Crown, Lock } from 'lucide-react';
-import { useCourierPortal } from './courier/useCourierPortal';
-import { CourierHeroAndNav } from './courier/CourierHeroAndNav';
-import { CourierGpsAndMapPanel } from './courier/CourierGpsAndMapPanel';
-import { CourierOrdersSection } from './courier/CourierOrdersSection';
-import { AdminCourierRadarTab } from '../components/AdminCourierRadarTab';
+import {
+  Bell,
+  Bike,
+  ClipboardList,
+  Home,
+  User,
+  Wallet,
+  X,
+} from 'lucide-react';
+import { useCourierPortal, CourierTabKey } from './courier/useCourierPortal';
+import { CourierLoginView } from './courier/CourierLoginView';
+import { CourierAvailabilityHeader } from './courier/CourierAvailabilityHeader';
+import { CourierHomeTab } from './courier/CourierHomeTab';
+import { CourierOrderDetailsTab } from './courier/CourierOrderDetailsTab';
+import { CourierEarningsTab } from './courier/CourierEarningsTab';
+import { CourierProfileTab } from './courier/CourierProfileTab';
 
 interface CourierPortalPageProps {
   initialCourierId?: string | null;
@@ -13,6 +23,13 @@ interface CourierPortalPageProps {
   onOpenAuth?: () => void;
 }
 
+const REJECT_REASONS = [
+  'بعيد عن موقعي الحالي',
+  'معي طلب آخر دلوقتي',
+  'المركبة فيها عطل مؤقت',
+  'في فترة استراحة',
+];
+
 export const CourierPortalPage: React.FC<CourierPortalPageProps> = ({
   initialCourierId,
   onBackToHome,
@@ -20,214 +37,298 @@ export const CourierPortalPage: React.FC<CourierPortalPageProps> = ({
   onOpenAuth,
 }) => {
   const portal = useCourierPortal(initialCourierId);
-  const [showLeaderFleetRadar, setShowLeaderFleetRadar] = useState(false);
+  const [selectedRejectReason, setSelectedRejectReason] = useState(REJECT_REASONS[0] || '');
+  const [customRejectReason, setCustomRejectReason] = useState('');
 
-  if (!portal.isAdmin && !portal.matchedCourier) {
-    const signedInEmail = portal.currentUser?.email || portal.userProfile?.email;
+  if (!portal.isAuthenticatedCourierOrAdmin) {
     return (
-      <div className="max-w-xl mx-auto my-8 bg-white rounded-[14px] p-6 sm:p-8 border border-sand text-center space-y-5">
-        <div className="w-16 h-16 rounded-[14px] bg-brand-light text-brand flex items-center justify-center mx-auto shadow-inner">
-          <Bike className="w-9 h-9" />
-        </div>
-
-        <div className="space-y-2">
-          <h2 className="text-lg sm:text-xl font-bold text-ink">
-            بوابة كباتن التوصيل المعتمدين — أوردرك فاقوس
-          </h2>
-          <p className="text-xs sm:text-sm text-ink-muted leading-relaxed">
-            قم بتسجيل الدخول باستخدام <strong>بريد Google الإلكتروني</strong> الذي قامت الإدارة بتسجيله لك ليتم فتح صفحة الكابتن الخاصة بك فقط وتفعيل تتبع GPS واستلام الطلبات.
-          </p>
-        </div>
-
-        {signedInEmail && (
-          <div className="p-3.5 rounded-[14px] bg-warning-light border border-sand text-xs text-warning space-y-1">
-            <div className="font-bold">
-              أنت مسجل الدخول حالياً بالحساب:{' '}
-              <span className="font-mono" dir="ltr">
-                {signedInEmail}
-              </span>
-            </div>
-            <div className="text-[13px] text-warning">
-              هذا الإيميل غير مربوط بصفحة مندوب حالياً. تواصل مع الإدارة لربط إيميلك أو سجل الدخول بحساب Google المخصص للكابتن.
-            </div>
-          </div>
-        )}
-
-        <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
-          <button
-            disabled={portal.googleAuthLoading}
-            onClick={async () => {
-              portal.setGoogleAuthLoading(true);
-              try {
-                await portal.loginWithGoogle();
-              } catch {
-                onOpenAuth?.();
-              } finally {
-                portal.setGoogleAuthLoading(false);
-              }
-            }}
-            className="w-full sm:w-auto px-6 py-3 rounded-[14px] bg-brand hover:bg-brand text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-all"
-          >
-            <Mail className="w-4 h-4" />
-            <span>
-              {portal.googleAuthLoading
-                ? 'جاري التحقق من حساب Google...'
-                : 'تسجيل الدخول بحساب Google للكابتن'}
-            </span>
-          </button>
-
-          <button
-            onClick={onBackToHome}
-            className="w-full sm:w-auto px-5 py-3 rounded-[14px] bg-paper hover:bg-paper text-ink text-xs sm:text-sm font-bold transition-all"
-          >
-            العودة للرئيسية
-          </button>
-        </div>
-      </div>
+      <CourierLoginView
+        signedInEmail={portal.currentUser?.email || portal.userProfile?.email}
+        googleAuthLoading={portal.googleAuthLoading}
+        onLoginPhoneCode={async (phone, code) => {
+          await portal.handleLoginWithPhoneAndCode(phone, code);
+        }}
+        onLoginGoogle={async () => {
+          portal.setGoogleAuthLoading(true);
+          try {
+            await portal.loginWithGoogle();
+          } catch {
+            onOpenAuth?.();
+          } finally {
+            portal.setGoogleAuthLoading(false);
+          }
+        }}
+        onBackToHome={onBackToHome}
+      />
     );
   }
 
   if (!portal.activeCourier) {
     return (
-      <div className="max-w-xl mx-auto my-8 bg-white rounded-[14px] p-6 sm:p-8 border border-sand text-center space-y-4">
-        <div className="w-14 h-14 rounded-[14px] bg-brand-light text-brand flex items-center justify-center mx-auto">
+      <div className="max-w-md mx-auto my-8 bg-white rounded-[18px] p-6 sm:p-8 border border-[#E6EBE8] text-center space-y-4">
+        <div className="w-16 h-16 rounded-full bg-[#E8F5EF] text-[#0B6B4C] flex items-center justify-center mx-auto">
           <Bike className="w-8 h-8" />
         </div>
-        <h2 className="text-lg font-bold text-ink">
-          لا يوجد مناديب مسجلين حالياً
-        </h2>
-        <p className="text-xs sm:text-sm text-ink-muted">
-          قم بإضافة إيميل المندوب من لوحة الإدارة (قسم المناديب) ليتم التعرف عليه تلقائياً عند تسجيل الدخول بحساب Google.
+        <h2 className="text-xl font-extrabold text-[#17231E]">مفيش مناديب مسجلين حالياً</h2>
+        <p className="text-base text-[#5E6D66]">
+          تقدر تضيف مندوب برقم الموبايل وكود الدخول من لوحة الإدارة.
         </p>
-        <div className="flex items-center justify-center gap-3 pt-2">
-          {portal.isAdmin && onNavigateToAdmin && (
-            <button
-              onClick={onNavigateToAdmin}
-              className="px-5 py-2.5 rounded-[10px] bg-brand text-white text-xs sm:text-sm font-bold"
-            >
-              الذهاب للوحة الإدارة لإضافة مندوب
-            </button>
-          )}
+        {portal.isAdmin && onNavigateToAdmin ? (
           <button
-            onClick={onBackToHome}
-            className="px-5 py-2.5 rounded-[10px] bg-paper text-ink text-xs sm:text-sm font-bold border border-sand"
+            type="button"
+            onClick={onNavigateToAdmin}
+            className="w-full min-h-[52px] px-5 py-3 rounded-[14px] bg-[#0B6B4C] text-white text-base font-extrabold cursor-pointer"
           >
-            العودة للرئيسية
+            الذهاب للوحة الإدارة
           </button>
-        </div>
+        ) : (
+          <button
+            type="button"
+            onClick={onBackToHome}
+            className="w-full min-h-[52px] px-5 py-3 rounded-[14px] bg-[#0B6B4C] text-white text-base font-extrabold cursor-pointer"
+          >
+            الرجوع لصفحة الطلبات
+          </button>
+        )}
       </div>
     );
   }
 
+  const tabs: Array<{ key: CourierTabKey; label: string; icon: React.ReactNode }> = [
+    { key: 'home', label: 'الرئيسية', icon: <Home className="w-5 h-5" /> },
+    { key: 'order_details', label: 'الطلب', icon: <ClipboardList className="w-5 h-5" /> },
+    { key: 'earnings', label: 'الأرباح', icon: <Wallet className="w-5 h-5" /> },
+    { key: 'profile', label: 'البروفايل', icon: <User className="w-5 h-5" /> },
+  ];
+
+  const finalRejectReason =
+    customRejectReason.trim() || selectedRejectReason || 'غير متاح حالياً';
+
   return (
-    <div className="max-w-5xl mx-auto space-y-6 pb-24">
-      {/* Privacy & Leader Radar Bar */}
-      {portal.canViewAllCouriersLocations && !portal.isLockedToSingleCourier ? (
-        <div className="bg-white rounded-[14px] p-4 border border-brand flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-[10px] bg-warning-light text-warning flex items-center justify-center shrink-0">
-              <Crown className="w-5 h-5" />
+    <div className="max-w-2xl mx-auto space-y-4 pb-28">
+      {/* Live New Order Notification Banner */}
+      {portal.bannerAlert && !portal.isOffline && (
+        <div className="bg-[#0B6B4C] text-white rounded-[16px] p-4 shadow-md flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-full bg-white/15 flex items-center justify-center shrink-0">
+              <Bell className="w-5 h-5" />
             </div>
-            <div>
-              <div className="text-xs sm:text-sm font-bold text-ink flex items-center gap-2">
-                <span>
-                  {portal.isAdmin
-                    ? 'صلاحية المدير: يمكنك متابعة مواقع جميع المندوبين'
-                    : 'صلاحية قائد المندوبين: يمكنك متابعة مواقع جميع الكباتن لحظياً'}
-                </span>
+            <div className="min-w-0">
+              <div className="text-base font-extrabold truncate">
+                {portal.bannerAlert.kind === 'assigned'
+                  ? 'تم توجيه طلب جديد ليك!'
+                  : 'طلب جديد قريب منك الآن!'}
               </div>
-              <p className="text-[12px] text-ink-muted">
-                الطيارون العاديون معزولون تماماً ولا يمكن لأي طيار معرفة مكان طيار آخر — فقط المدير والقائد.
-              </p>
+              <div className="text-sm text-white/90 truncate">
+                {portal.bannerAlert.storeName} • {portal.bannerAlert.total} ج.م
+              </div>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setShowLeaderFleetRadar((prev) => !prev)}
-            className={`px-4 py-2 rounded-[10px] text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
-              showLeaderFleetRadar
-                ? 'bg-ink text-white'
-                : 'bg-brand text-white hover:bg-brand-deep'
-            }`}
-          >
-            <Radio className="w-4 h-4" />
-            <span>
-              {showLeaderFleetRadar
-                ? 'إخفاء رادار مواقع المندوبين'
-                : `فتح رادار مواقع كل المندوبين (${portal.couriers.length})`}
-            </span>
-          </button>
-        </div>
-      ) : (
-        <div className="bg-white rounded-[14px] p-3.5 border border-sand flex items-center gap-2.5 text-xs text-ink-muted">
-          <Lock className="w-4 h-4 text-brand shrink-0" />
-          <span>
-            <strong>خصوصية موقعك محمية:</strong> لا يمكن لأي طيار آخر رؤية أو معرفة موقعك الجغرافي — يظهر موقعك فقط للمدير ولقائد المندوبين.
-          </span>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                if (portal.bannerAlert?.kind === 'assigned') {
+                  portal.setFocusedOrderId(portal.bannerAlert.id);
+                  portal.setActiveTab('order_details');
+                } else {
+                  portal.setActiveTab('home');
+                }
+                portal.setBannerAlert(null);
+              }}
+              className="px-3.5 py-2 rounded-[10px] bg-white text-[#0B6B4C] text-sm font-extrabold cursor-pointer"
+            >
+              عرض
+            </button>
+            <button
+              type="button"
+              aria-label="إغلاق التنبيه"
+              onClick={() => portal.setBannerAlert(null)}
+              className="p-1.5 rounded-full hover:bg-white/15 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
       )}
 
-      {showLeaderFleetRadar &&
-        portal.canViewAllCouriersLocations &&
-        !portal.isLockedToSingleCourier && (
-          <AdminCourierRadarTab
-            couriers={portal.couriers}
-            orders={portal.orders}
-            onOpenCourierPortal={(courierId) => {
-              portal.setSelectedCourierId(courierId);
-              setShowLeaderFleetRadar(false);
-            }}
-          />
-        )}
+      {/* Toast Feedback */}
+      {portal.toastMessage && (
+        <div className="p-3.5 rounded-[14px] bg-[#17231E] text-white text-sm font-bold text-center shadow-sm">
+          {portal.toastMessage}
+        </div>
+      )}
 
-      <CourierHeroAndNav
+      {/* Single-Screen Availability Header */}
+      <CourierAvailabilityHeader
         activeCourier={portal.activeCourier}
         couriers={portal.couriers}
-        matchedCourier={portal.matchedCourier}
-        isAdmin={portal.isAdmin}
-        isCourierLeader={portal.isCourierLeader}
-        canViewAllCouriersLocations={portal.canViewAllCouriersLocations}
-        isLockedToSingleCourier={portal.isLockedToSingleCourier}
-        previewLockedCourierMode={portal.previewLockedCourierMode}
-        setPreviewLockedCourierMode={portal.setPreviewLockedCourierMode}
-        copiedLink={portal.copiedLink}
-        myCompletedOrders={portal.myCompletedOrders}
-        onBackToHome={onBackToHome}
-        onNavigateToAdmin={onNavigateToAdmin}
-        onSelectCourier={(id) => {
-          portal.setSelectedCourierId(id);
-          portal.setIsSimulatingMovement(false);
-          portal.setGpsStatusMessage(null);
-        }}
-        onCopyLink={portal.handleCopyCourierPageLink}
+        canSelectOtherCouriers={portal.canViewAllCouriersLocations}
+        onSelectCourier={(id) => portal.setSelectedCourierId(id)}
         onStatusChange={portal.handleStatusChange}
+        onOpenAdmin={portal.isAdmin ? onNavigateToAdmin : undefined}
       />
 
-      <CourierGpsAndMapPanel
-        activeCourier={portal.activeCourier}
-        myActiveOrders={portal.myActiveOrders}
-        isWatchingBrowserGps={portal.isWatchingBrowserGps}
-        isSimulatingMovement={portal.isSimulatingMovement}
-        setIsSimulatingMovement={portal.setIsSimulatingMovement}
-        gpsStatusMessage={portal.gpsStatusMessage}
-        setGpsStatusMessage={portal.setGpsStatusMessage}
-        onToggleRealGps={portal.handleToggleRealGps}
-        onSelectFaqousZone={portal.handleSelectFaqousZone}
-      />
+      {/* Active Screen Content */}
+      {portal.activeTab === 'home' && (
+        <CourierHomeTab
+          activeCourier={portal.activeCourier}
+          isOffline={portal.isOffline}
+          financialSummary={portal.financialSummary}
+          currentOrder={portal.myActiveOrders[0] || null}
+          availableOrders={portal.availableOrdersWithDistance}
+          actionLoadingOrderId={portal.actionLoadingOrderId}
+          onStartPickup={portal.handleAcceptOrder}
+          onOpenOrderDetails={(orderId) => {
+            portal.setFocusedOrderId(orderId);
+            portal.setActiveTab('order_details');
+          }}
+          onAcceptAvailableOrder={portal.handleAcceptOrder}
+          onRequestRejectOrder={(ord) => {
+            setSelectedRejectReason(REJECT_REASONS[0] || '');
+            setCustomRejectReason('');
+            portal.setRejectModalOrder(ord);
+          }}
+        />
+      )}
 
-      <CourierOrdersSection
-        activeCourier={portal.activeCourier}
-        myActiveOrders={portal.myActiveOrders}
-        availableOrdersToClaim={portal.availableOrdersToClaim}
-        actionLoadingOrderId={portal.actionLoadingOrderId}
-        setActionLoadingOrderId={portal.setActionLoadingOrderId}
-        setOrders={portal.setOrders}
-        pinInputs={portal.pinInputs}
-        setPinInputs={portal.setPinInputs}
-        pinErrors={portal.pinErrors}
-        setPinErrors={portal.setPinErrors}
-      />
+      {portal.activeTab === 'order_details' && (
+        <CourierOrderDetailsTab
+          activeCourier={portal.activeCourier}
+          order={portal.focusedOrder}
+          geofence={portal.activeOrderGeofence}
+          pinValue={
+            portal.focusedOrder ? portal.pinInputs[portal.focusedOrder.id] || '' : ''
+          }
+          pinError={
+            portal.focusedOrder ? portal.pinErrors[portal.focusedOrder.id] : undefined
+          }
+          locatingOnce={portal.locatingOnce}
+          gpsStatusMessage={portal.gpsStatusMessage}
+          actionLoadingOrderId={portal.actionLoadingOrderId}
+          onPinChange={(orderId, digits) => {
+            portal.setPinInputs((prev) => ({ ...prev, [orderId]: digits }));
+            if (portal.pinErrors[orderId]) {
+              portal.setPinErrors((prev) => ({ ...prev, [orderId]: '' }));
+            }
+          }}
+          onCaptureCurrentLocation={portal.handleCaptureCurrentLocationOnce}
+          onStartPickup={portal.handleAcceptOrder}
+          onCompleteOrder={portal.handleCompleteOrder}
+          onBackToHome={() => portal.setActiveTab('home')}
+        />
+      )}
+
+      {portal.activeTab === 'earnings' && (
+        <CourierEarningsTab
+          activeCourier={portal.activeCourier}
+          financialSummary={portal.financialSummary}
+          completedOrders={portal.myCompletedOrders}
+          onSettleCash={portal.handleSettleCash}
+        />
+      )}
+
+      {portal.activeTab === 'profile' && (
+        <CourierProfileTab
+          activeCourier={portal.activeCourier}
+          isWatchingBrowserGps={portal.isWatchingBrowserGps}
+          onToggleRealGps={portal.handleToggleRealGps}
+          onSelectZone={portal.handleSelectFaqousZone}
+          onUpdateProfile={portal.handleUpdateProfileAndSettings}
+          onLogout={portal.handleLogoutCourier}
+        />
+      )}
+
+      {/* Reject Order Modal */}
+      {portal.rejectModalOrder && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center p-4">
+          <div className="bg-white w-full max-w-md rounded-[20px] p-6 space-y-4 shadow-xl">
+            <h3 className="text-xl font-extrabold text-[#17231E]">
+              سبب رفض الطلب {portal.rejectModalOrder.orderNumber}
+            </h3>
+            <p className="text-sm text-[#5E6D66]">
+              سيتم تسجيل سبب الرفض في تاريخ الطلب وتوجيهه لمندوب آخر.
+            </p>
+
+            <div className="space-y-2">
+              {REJECT_REASONS.map((reason) => (
+                <button
+                  key={reason}
+                  type="button"
+                  onClick={() => {
+                    setSelectedRejectReason(reason);
+                    setCustomRejectReason('');
+                  }}
+                  className={`w-full text-right px-4 py-3 rounded-[12px] border text-base font-bold cursor-pointer ${
+                    selectedRejectReason === reason && !customRejectReason
+                      ? 'border-[#0B6B4C] bg-[#E8F5EF] text-[#0B6B4C]'
+                      : 'border-[#DCE3DF] bg-[#F8FAF9] text-[#17231E]'
+                  }`}
+                >
+                  {reason}
+                </button>
+              ))}
+            </div>
+
+            <input
+              type="text"
+              value={customRejectReason}
+              onChange={(e) => setCustomRejectReason(e.target.value)}
+              placeholder="أو اكتب سبب آخر..."
+              className="w-full px-4 py-3 text-base rounded-[12px] border border-[#DCE3DF] bg-[#F8FAF9]"
+            />
+
+            <div className="flex items-center gap-2.5 pt-1">
+              <button
+                type="button"
+                disabled={portal.actionLoadingOrderId === portal.rejectModalOrder.id}
+                onClick={() =>
+                  portal.rejectModalOrder &&
+                  portal.handleConfirmRejectOrder(portal.rejectModalOrder, finalRejectReason)
+                }
+                className="flex-1 min-h-[48px] px-4 py-3 rounded-[12px] bg-[#B91C1C] text-white text-base font-extrabold cursor-pointer"
+              >
+                تأكيد الرفض
+              </button>
+              <button
+                type="button"
+                onClick={() => portal.setRejectModalOrder(null)}
+                className="min-h-[48px] px-4 py-3 rounded-[12px] bg-[#F1F4F2] text-[#17231E] text-base font-bold cursor-pointer"
+              >
+                تراجع
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Fixed Thumb Bottom Navigation Bar */}
+      <nav
+        aria-label="التنقل في حساب المندوب"
+        className="fixed bottom-0 inset-x-0 z-40 bg-white border-t border-[#E6EBE8] shadow-[0_-4px_16px_rgba(0,0,0,0.06)]"
+      >
+        <div className="max-w-2xl mx-auto grid grid-cols-4 gap-1 px-2 py-1.5">
+          {tabs.map((tab) => {
+            const isActive = portal.activeTab === tab.key;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => portal.setActiveTab(tab.key)}
+                className={`min-h-[54px] rounded-[12px] flex flex-col items-center justify-center gap-1 text-xs sm:text-sm font-extrabold transition-colors cursor-pointer ${
+                  isActive
+                    ? 'bg-[#E8F5EF] text-[#0B6B4C]'
+                    : 'text-[#5E6D66] hover:bg-[#F8FAF9]'
+                }`}
+              >
+                {tab.icon}
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
     </div>
   );
 };

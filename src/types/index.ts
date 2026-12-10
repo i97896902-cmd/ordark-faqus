@@ -101,7 +101,7 @@ export interface Product {
   price: number;
   originalPrice?: number;
   category: string;
-  image: string;
+  image?: string;
   isAvailable: boolean;
   optionGroups?: ProductOptionGroup[];
   createdAt?: string;
@@ -164,12 +164,34 @@ export interface CourierLiveTrack {
 
 export type CourierStatus = 'available' | 'busy' | 'offline';
 
+export type CourierDocumentStatus = 'missing' | 'pending' | 'uploaded' | 'verified';
+
+export interface CourierDocuments {
+  licenseNumber?: string;
+  licenseImage?: string;
+  licenseStatus?: CourierDocumentStatus;
+  nationalIdNumber?: string;
+  nationalIdImage?: string;
+  nationalIdStatus?: CourierDocumentStatus;
+  verifiedAt?: string;
+}
+
+export interface CourierCashSettlement {
+  id: string;
+  amount: number;
+  settledAt: string;
+  note?: string;
+  recordedBy?: string;
+}
+
 export interface DeliveryCourier {
   id: string;
-  code: string; // e.g. "CAP-101"
+  code: string; // Numeric captain code e.g. "101"
+  accessCode?: string; // 4-6 digit login code set by Admin
+  accessCodeHash?: string; // Safe hash stored in registry
   name: string;
   phone: string;
-  email?: string; // Google email address for courier login binding
+  email?: string; // Optional Google email address for courier login binding
   isLeader?: boolean; // Appointed by Admin as Courier Leader (قائد المناديب) who can see all couriers' locations
   avatar?: string;
   vehicleType: 'motorcycle' | 'scooter' | 'bicycle' | 'car';
@@ -186,7 +208,15 @@ export interface DeliveryCourier {
   activeOrderNumber?: string;
   completedDeliveriesCount: number;
   totalEarnings: number;
+  settledCashAmount?: number;
+  cashSettlements?: CourierCashSettlement[];
+  lastSettlementAt?: string;
+  platformCommissionPercent?: number;
+  notificationSoundEnabled?: boolean;
+  autoGpsEnabled?: boolean;
+  documents?: CourierDocuments;
   rating: number;
+  ratingCount?: number;
   lastLocationUpdate: string;
   createdAt: string;
 }
@@ -197,6 +227,29 @@ export interface OrderStatusHistoryEntry {
   timestamp: string; // ISO string
   note?: string;
   actor?: 'customer' | 'admin' | 'store' | 'courier' | 'system';
+}
+
+export interface CustomerGpsLocation {
+  lat: number;
+  lng: number;
+  accuracyMeters: number;
+  capturedAt: string;
+  consentGranted: boolean;
+}
+
+export interface CustomerProfileRecord {
+  phone: string; // Primary key: normalized Egyptian 11-digit mobile (01XXXXXXXXX)
+  name: string;
+  address: string;
+  gpsLocation?: CustomerGpsLocation;
+  locationConsentGranted: boolean;
+  ordersCount: number;
+  totalSpent: number;
+  lastOrderAt: string;
+  lastOrderId?: string;
+  lastOrderNumber?: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface Order {
@@ -216,6 +269,7 @@ export interface Order {
         details?: string;
         phone: string;
       };
+  deliveryCoordinates?: CustomerGpsLocation;
   storeId: string;
   storeName: string;
   storePhone?: string;
@@ -267,9 +321,11 @@ export interface Order {
   courierId?: string;
   courierName?: string;
   courierPhone?: string;
-  deliveryPin?: string; // 4-digit PIN for confirming delivery
+  deliveryPin?: string; // 4-digit PIN for confirming delivery (local/customer view only)
+  deliveryPinHash?: string; // Safe hash for courier verification
   deliveryPinVerified?: boolean;
   deliveryPinVerifiedAt?: string;
+  rejectedCourierIds?: string[];
   isCustomErrand?: boolean;
   pickupAddressText?: string;
   createdAt: string;

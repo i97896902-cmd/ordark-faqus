@@ -15,13 +15,17 @@ import {
   CupSoda,
   Salad,
 } from 'lucide-react';
-import { Store } from '../types';
+import { Store, Product } from '../types';
 import {
   HOME_CATEGORY_TILES,
   HomeCategoryTile,
   doesStoreMatchTile,
 } from '../config/homeCategories';
 import { StoreCard } from '../components/StoreCard';
+import { ProductCard } from '../components/ProductCard';
+import { ProductModal } from '../components/ProductModal';
+import { INITIAL_PRODUCTS } from '../data/initialData';
+import { normalizeArabicSearch, searchCatalogProducts } from '../utils/productSearch';
 
 interface CategoriesPageProps {
   stores: Store[];
@@ -86,6 +90,10 @@ export const CategoriesPage: React.FC<CategoriesPageProps> = ({
   const [localSearch, setLocalSearch] = useState('');
   const [openOnly, setOpenOnly] = useState(false);
   const [sortBy, setSortBy] = useState<'rating' | 'deliveryFee' | 'fastest'>('rating');
+  const [selectedSearchProduct, setSelectedSearchProduct] = useState<{
+    product: Product;
+    store: Store;
+  } | null>(null);
 
   const activeStores = useMemo(
     () => stores.filter((s) => s.status !== 'suspended'),
@@ -108,8 +116,24 @@ export const CategoriesPage: React.FC<CategoriesPageProps> = ({
     [selectedTileId]
   );
 
+  const matchingProducts = useMemo(() => {
+    if (!localSearch.trim()) return [];
+    const hits = searchCatalogProducts(INITIAL_PRODUCTS, activeStores, localSearch, 30);
+    return hits.filter((hit) => {
+      if (!hit.store) return false;
+      if (openOnly && !(hit.store.isOpen && hit.store.status === 'active')) return false;
+      if (selectedTile && !doesStoreMatchTile(hit.store, selectedTile)) return false;
+      return true;
+    });
+  }, [activeStores, localSearch, openOnly, selectedTile]);
+
+  const productMatchedStoreIds = useMemo(
+    () => new Set(matchingProducts.map((h) => h.product.storeId)),
+    [matchingProducts]
+  );
+
   const filteredStores = useMemo(() => {
-    const q = localSearch.trim().toLowerCase();
+    const q = normalizeArabicSearch(localSearch);
 
     return activeStores
       .filter((store) => {
@@ -120,10 +144,12 @@ export const CategoriesPage: React.FC<CategoriesPageProps> = ({
           return false;
         }
         if (q) {
-          const blob = `${store.name} ${store.arabicName || ''} ${
-            store.categoryNameAr || ''
-          } ${store.description || ''} ${(store.tags || []).join(' ')}`.toLowerCase();
-          if (!blob.includes(q)) return false;
+          const blob = normalizeArabicSearch(
+            `${store.name} ${store.arabicName || ''} ${store.categoryNameAr || ''} ${
+              store.description || ''
+            } ${(store.tags || []).join(' ')}`
+          );
+          if (!blob.includes(q) && !productMatchedStoreIds.has(store.id)) return false;
         }
         return true;
       })
@@ -143,7 +169,7 @@ export const CategoriesPage: React.FC<CategoriesPageProps> = ({
         if (b.ratingScore !== a.ratingScore) return b.ratingScore - a.ratingScore;
         return (b.ratingCount || 0) - (a.ratingCount || 0);
       });
-  }, [activeStores, openOnly, selectedTile, localSearch, sortBy]);
+  }, [activeStores, openOnly, selectedTile, localSearch, sortBy, productMatchedStoreIds]);
 
   return (
     <div className="space-y-7 pb-6">
@@ -226,7 +252,7 @@ export const CategoriesPage: React.FC<CategoriesPageProps> = ({
                 : 'ابحث باسم المطعم أو الأكلة أو القسم...'
             }
             aria-label="ابحث داخل الأقسام"
-            className="w-full ps-10 pe-9 min-h-[44px] bg-paper rounded-full text-[14px] font-medium text-ink placeholder:text-ink-soft border border-sand focus:border-brand focus:outline-none"
+            className="w-full ps-10 pe-9 min-h-[44px] bg-paper rounded-full text-[16px] font-medium text-ink placeholder:text-ink-soft border border-sand focus:border-brand focus:outline-none"
           />
           {localSearch && (
             <button
@@ -325,6 +351,38 @@ export const CategoriesPage: React.FC<CategoriesPageProps> = ({
           )}
         </div>
 
+        {localSearch.trim() && matchingProducts.length > 0 && (
+          <div className="space-y-3 pt-1">
+            <h3 className="text-[17px] font-extrabold text-ink">
+              المنتجات المطابقة ({matchingProducts.length})
+            </h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {matchingProducts.map(({ product, store }) => (
+                <div key={product.id} className="flex flex-col gap-1.5">
+                  {store && (
+                    <button
+                      type="button"
+                      onClick={() => onSelectStore(store)}
+                      className="self-start text-[12px] font-bold text-brand hover:underline px-1 inline-flex items-center gap-1"
+                    >
+                      <StoreIcon className="w-3.5 h-3.5 shrink-0" />
+                      <span>من: {store.arabicName || store.name}</span>
+                    </button>
+                  )}
+                  <ProductCard
+                    product={product}
+                    onSelect={(p) => {
+                      if (store) {
+                        setSelectedSearchProduct({ product: p, store });
+                      }
+                    }}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         {loading ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {Array.from({ length: 8 }).map((_, idx) => (
@@ -340,11 +398,11 @@ export const CategoriesPage: React.FC<CategoriesPageProps> = ({
               </div>
             ))}
           </div>
-        ) : filteredStores.length === 0 ? (
+        ) : filteredStores.length === 0 && matchingProducts.length === 0 ? (
           <div className="rounded-[16px] bg-tile/60 border border-sand p-8 text-center max-w-md mx-auto space-y-3">
             <StoreIcon className="w-10 h-10 text-ink-soft mx-auto" />
             <p className="text-[16px] font-bold text-ink">
-              لا توجد متاجر مطابقة للبحث أو القسم المحدد
+              لا توجد منتجات أو متاجر مطابقة للبحث أو القسم المحدد
             </p>
             <p className="text-[14px] text-ink-soft">
               جرّب اختيار قسم آخر أو عرض جميع المتاجر المتاحة في فاقوس.
@@ -362,17 +420,25 @@ export const CategoriesPage: React.FC<CategoriesPageProps> = ({
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {filteredStores.map((store) => (
-              <StoreCard
-                key={store.id}
-                store={store}
-                onClick={onSelectStore}
-              />
-            ))}
-          </div>
+          filteredStores.length > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {filteredStores.map((store) => (
+                <StoreCard
+                  key={store.id}
+                  store={store}
+                  onClick={onSelectStore}
+                />
+              ))}
+            </div>
+          )
         )}
       </section>
+
+      <ProductModal
+        product={selectedSearchProduct?.product || null}
+        store={selectedSearchProduct?.store || null}
+        onClose={() => setSelectedSearchProduct(null)}
+      />
     </div>
   );
 };

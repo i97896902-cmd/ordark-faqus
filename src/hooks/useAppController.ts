@@ -9,6 +9,7 @@ import {
   getOrderById,
   subscribeCustomerOrders,
 } from '../services/orderService';
+import { INITIAL_PRODUCTS } from '../data/initialData';
 import {
   ORDER_STATUS_VISUAL_META,
   OrderNotificationItem,
@@ -145,13 +146,23 @@ export function useAppController() {
   const { addToCart, setIsCartDrawerOpen } = useCart();
 
   // Tag initial browser history entry via replaceState without pushing an extra entry
-  // so Back from landing page returns cleanly to Google Search or previous site.
+  // so Back from landing page returns cleanly to Google Search or previous site,
+  // and cleanly normalize alias paths (e.g. /kitchen -> /categories, /special-request -> /custom-order).
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const currentUrl =
-      window.location.pathname + window.location.search + window.location.hash;
+    const normalizedPath = (window.location.pathname || '/').replace(/\/+$/, '') || '/';
+    const canonicalPath =
+      initialRoute.page !== 'not_found'
+        ? buildRouteUrl(initialRoute)
+        : normalizedPath;
+    const targetPath =
+      initialRoute.page !== 'not_found' && normalizedPath !== canonicalPath
+        ? canonicalPath
+        : window.location.pathname;
+    const targetUrl =
+      targetPath + window.location.search + window.location.hash;
     try {
-      window.history.replaceState(toHistoryState(initialRoute), '', currentUrl);
+      window.history.replaceState(toHistoryState(initialRoute), '', targetUrl);
     } catch {
       // Ignore History API restrictions in sandboxed environments
     }
@@ -663,15 +674,17 @@ export function useAppController() {
           ownerId: order.storeOwnerId || '',
         } as Store);
 
+      const catalogProduct = INITIAL_PRODUCTS.find((p) => p.id === item.productId);
+
       addToCart({
         product: {
           id: item.productId,
           storeId: resolvedStoreId,
           name: item.productName,
-          description: '',
+          description: catalogProduct?.description || '',
           price: item.unitPrice,
-          category: 'وجبة سابقة',
-          image: '/placeholders/restaurant.svg',
+          category: catalogProduct?.category || 'وجبة سابقة',
+          image: '',
           isAvailable: true,
         },
         store: targetStore,

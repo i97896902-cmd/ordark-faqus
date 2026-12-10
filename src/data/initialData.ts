@@ -3,7 +3,7 @@ import { Store, Product, Offer } from '../types';
 function makeProducts(
   storeId: string,
   prefix: string,
-  defaultImage: string,
+  _defaultImage: string,
   items: Array<
     [
       name: string,
@@ -15,18 +15,22 @@ function makeProducts(
     ]
   >
 ): Product[] {
-  return items.map(([name, price, category, description, image, originalPrice], idx) => ({
-    id: `${prefix}-${idx + 1}`,
-    storeId,
-    name,
-    description: description || `${name} - ${category}`,
-    price,
-    ...(originalPrice !== undefined ? { originalPrice } : {}),
-    category,
-    image: image || defaultImage,
-    isAvailable: true,
-    createdAt: new Date(Date.UTC(2026, 0, 1, 10, idx % 60, Math.floor(idx / 60))).toISOString(),
-  }));
+  return items.map(([name, price, category, description, _image, originalPrice], idx) => {
+    const id = `${prefix}-${idx + 1}`;
+    const resolvedDescription = description || `${name} - ${category}`;
+    return {
+      id,
+      storeId,
+      name,
+      description: resolvedDescription,
+      price,
+      ...(originalPrice !== undefined ? { originalPrice } : {}),
+      category,
+      image: '',
+      isAvailable: true,
+      createdAt: new Date(Date.UTC(2026, 0, 1, 10, idx % 60, Math.floor(idx / 60))).toISOString(),
+    };
+  });
 }
 
 /**

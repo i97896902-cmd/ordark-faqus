@@ -9,7 +9,7 @@ import {
   query,
   limit,
 } from 'firebase/firestore';
-import { db } from '../firebase/config';
+import { db, isCurrentUserAdmin } from '../firebase/config';
 import { logFirestoreWarning, OperationType, stripUndefinedDeep } from '../firebase/errors';
 import { Store, StoreStatus } from '../types';
 import { INITIAL_STORES } from '../data/initialData';
@@ -67,21 +67,27 @@ export function saveLocalStores(stores: Store[]): void {
 
 export async function getStores(): Promise<Store[]> {
   try {
+    const canAdminWrite = await isCurrentUserAdmin();
     const snap = await Promise.race([
       getDocs(query(collection(db, COLLECTION_NAME), limit(100))),
       new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error('Firestore stores fetch timeout')), 3000)
+        setTimeout(() => reject(new Error('Firestore stores fetch timeout')), 5000)
       ),
     ]);
     const stores: Store[] = [];
     snap.forEach((d) => {
       const raw = { id: d.id, ...d.data() } as Store;
       if (isLegacyDemoStore(raw)) {
-        deleteDoc(doc(db, COLLECTION_NAME, d.id)).catch(() => {});
+        if (canAdminWrite) {
+          deleteDoc(doc(db, COLLECTION_NAME, d.id)).catch(() => {});
+        }
         return;
       }
       const candidate = normalizeStoreText(raw);
-      if (candidate.logo !== raw.logo || candidate.coverImage !== raw.coverImage) {
+      if (
+        canAdminWrite &&
+        (candidate.logo !== raw.logo || candidate.coverImage !== raw.coverImage)
+      ) {
         setDoc(
           doc(db, COLLECTION_NAME, d.id),
           { logo: candidate.logo, coverImage: candidate.coverImage },
@@ -95,9 +101,11 @@ export async function getStores(): Promise<Store[]> {
     for (const initStore of INITIAL_STORES) {
       if (!existingIds.has(initStore.id)) {
         stores.push(initStore);
-        setDoc(doc(db, COLLECTION_NAME, initStore.id), stripUndefinedDeep(initStore), {
-          merge: true,
-        }).catch(() => {});
+        if (canAdminWrite) {
+          setDoc(doc(db, COLLECTION_NAME, initStore.id), stripUndefinedDeep(initStore), {
+            merge: true,
+          }).catch(() => {});
+        }
       }
     }
 

@@ -10,8 +10,11 @@ import {
   normalizeEgyptianPhone,
   hasUserUsedFirstOrderFreeDelivery,
 } from '../services/orderService';
-import { Order, PaymentMethod } from '../types';
+import { CustomerGpsLocation, Order, PaymentMethod } from '../types';
 import { FAQOUS_DELIVERY_PROMO, isFaqousDeliveryPromoActive } from '../../shared';
+import { getSavedGuestContact, saveGuestContact } from '../utils/guestContact';
+import { useInputFocusScroll, useVisualViewport } from '../hooks/useVisualViewport';
+import { ConsentGeolocationCard } from '../components/ConsentGeolocationCard';
 
 interface CustomOrderPageProps {
   onBackToHome: () => void;
@@ -34,6 +37,9 @@ export const CustomOrderPage: React.FC<CustomOrderPageProps> = ({
   onOpenAuth: _onOpenAuth,
 }) => {
   const { userProfile, currentUser } = useAuth();
+  const { keyboardHeight } = useVisualViewport();
+  const handleInputFocus = useInputFocusScroll();
+  const savedGuest = React.useMemo(() => getSavedGuestContact(), []);
 
   // Form states
   const [storePlaceName, setStorePlaceName] = useState('');
@@ -41,12 +47,16 @@ export const CustomOrderPage: React.FC<CustomOrderPageProps> = ({
   const [itemsDescription, setItemsDescription] = useState('');
   const [estimatedBudget, setEstimatedBudget] = useState('100');
   const [deliveryArea, setDeliveryArea] = useState<'city' | 'village'>('city');
-  const [recipientName, setRecipientName] = useState(userProfile?.displayName || '');
-  const [recipientPhone, setRecipientPhone] = useState(userProfile?.phoneNumber || '');
+  const [recipientName, setRecipientName] = useState(
+    userProfile?.displayName || savedGuest.name || ''
+  );
+  const [recipientPhone, setRecipientPhone] = useState(
+    userProfile?.phoneNumber || savedGuest.phone || ''
+  );
   const [dropoffAddress, setDropoffAddress] = useState(
-    userProfile?.addresses?.[0]?.street
+    (userProfile?.addresses?.[0]?.street
       ? `${userProfile.addresses[0].district} - ${userProfile.addresses[0].street}`
-      : ''
+      : '') || savedGuest.detailedAddress || ''
   );
 
   React.useEffect(() => {
@@ -59,6 +69,7 @@ export const CustomOrderPage: React.FC<CustomOrderPageProps> = ({
     }
   }, [userProfile]);
   const [specialNotes, setSpecialNotes] = useState('');
+  const [gpsLocation, setGpsLocation] = useState<CustomerGpsLocation | null>(null);
   const paymentMethod: PaymentMethod = 'cash_on_delivery';
   const [submitting, setSubmitting] = useState(false);
   const isSubmittingRef = React.useRef(false);
@@ -123,6 +134,14 @@ export const CustomOrderPage: React.FC<CustomOrderPageProps> = ({
     try {
       const customerUid = currentUser?.uid || `guest-${cleanPhone}`;
       const budgetNum = parsedBudget || 100;
+      const resolvedRecipientName =
+        recipientName.trim().length >= 2 ? recipientName.trim() : 'عميل فاقوس';
+
+      saveGuestContact({
+        name: resolvedRecipientName,
+        phone: cleanPhone,
+        detailedAddress: dropoffAddress.trim(),
+      });
 
       const formattedDeliveryAddress = `${
         deliveryArea === 'city' ? 'فاقوس - داخل مدينة فاقوس' : 'فاقوس - قرى ومراكز فاقوس'
@@ -130,9 +149,10 @@ export const CustomOrderPage: React.FC<CustomOrderPageProps> = ({
 
       const newOrder = await createOrder({
         customerId: customerUid,
-        customerName: recipientName.trim().length >= 2 ? recipientName.trim() : 'عميل فاقوس',
+        customerName: resolvedRecipientName,
         customerPhone: cleanPhone,
         deliveryAddress: formattedDeliveryAddress,
+        deliveryCoordinates: gpsLocation?.consentGranted ? gpsLocation : undefined,
         storeId: 'errand-faqous-special',
         storeName: `خدمة هاتلي: ${storePlaceName}`,
         items: [
@@ -170,7 +190,10 @@ export const CustomOrderPage: React.FC<CustomOrderPageProps> = ({
   };
 
   return (
-    <div className="max-w-4xl mx-auto space-y-8 pb-20">
+    <div
+      className="max-w-4xl mx-auto space-y-8 pb-32"
+      style={keyboardHeight > 0 ? { paddingBottom: `${keyboardHeight + 120}px` } : undefined}
+    >
       {/* Top Hero Banner */}
       <div className="bg-gradient-to-r from-brand-deep via-brand to-paper rounded-[14px] p-6 sm:p-10 text-white relative overflow-hidden ">
         <div className="absolute top-0 start-0 w-96 h-96 bg-warning-light rounded-full blur-3xl pointer-events-none" />
@@ -242,8 +265,9 @@ export const CustomOrderPage: React.FC<CustomOrderPageProps> = ({
                 required
                 value={storePlaceName}
                 onChange={(e) => setStorePlaceName(e.target.value)}
+                onFocus={handleInputFocus}
                 placeholder="مثال: صيدلية الطرشوبي أو حلويات توينكي"
-                className="w-full px-4 py-3 bg-paper border border-sand rounded-[8px] text-xs focus:outline-none focus:border-brand focus:bg-white transition-all"
+                className="w-full px-4 py-3 bg-paper border border-sand rounded-[8px] text-[16px] focus:outline-none focus:border-brand focus:bg-white transition-all scroll-mb-32"
               />
             </div>
 
@@ -255,8 +279,9 @@ export const CustomOrderPage: React.FC<CustomOrderPageProps> = ({
                 type="text"
                 value={storePlaceAddress}
                 onChange={(e) => setStorePlaceAddress(e.target.value)}
+                onFocus={handleInputFocus}
                 placeholder="مثال: شارع الدروس أمام البنك الأهلي"
-                className="w-full px-4 py-3 bg-paper border border-sand rounded-[8px] text-xs focus:outline-none focus:border-brand focus:bg-white transition-all"
+                className="w-full px-4 py-3 bg-paper border border-sand rounded-[8px] text-[16px] focus:outline-none focus:border-brand focus:bg-white transition-all scroll-mb-32"
               />
             </div>
           </div>
@@ -280,8 +305,9 @@ export const CustomOrderPage: React.FC<CustomOrderPageProps> = ({
               rows={4}
               value={itemsDescription}
               onChange={(e) => setItemsDescription(e.target.value)}
+              onFocus={handleInputFocus}
               placeholder="اكتب كل الأصناف والكميات، مثال:&#10;1- علبة بنادول إكسترا من الصيدلية&#10;2- شريط بنادول أزرق&#10;3- كيلو موز تفاحي طازج&#10;4- خبز بلدي ساخن من الفرن"
-              className="w-full p-4 bg-paper border border-sand rounded-[8px] text-xs focus:outline-none focus:border-brand focus:bg-white transition-all leading-relaxed"
+              className="w-full p-4 bg-paper border border-sand rounded-[8px] text-[16px] focus:outline-none focus:border-brand focus:bg-white transition-all leading-relaxed scroll-mb-32"
             />
           </div>
 
@@ -297,7 +323,8 @@ export const CustomOrderPage: React.FC<CustomOrderPageProps> = ({
                   step="5"
                   value={estimatedBudget}
                   onChange={(e) => setEstimatedBudget(e.target.value)}
-                  className="w-full ps-4 pe-12 py-3 bg-paper border border-sand rounded-[8px] text-xs font-bold focus:outline-none focus:border-brand focus:bg-white transition-all"
+                  onFocus={handleInputFocus}
+                  className="w-full ps-4 pe-12 py-3 bg-paper border border-sand rounded-[8px] text-[16px] font-bold focus:outline-none focus:border-brand focus:bg-white transition-all scroll-mb-32"
                 />
                 <span className="absolute end-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-ink-muted">
                   ج.م
@@ -316,8 +343,9 @@ export const CustomOrderPage: React.FC<CustomOrderPageProps> = ({
                 type="text"
                 value={specialNotes}
                 onChange={(e) => setSpecialNotes(e.target.value)}
+                onFocus={handleInputFocus}
                 placeholder="مثال: يرجى إحضار فاتورة الصيدلية، أو الاتصال بي قبل الشراء"
-                className="w-full px-4 py-3 bg-paper border border-sand rounded-[8px] text-xs focus:outline-none focus:border-brand focus:bg-white transition-all"
+                className="w-full px-4 py-3 bg-paper border border-sand rounded-[8px] text-[16px] focus:outline-none focus:border-brand focus:bg-white transition-all scroll-mb-32"
               />
             </div>
           </div>
@@ -378,18 +406,19 @@ export const CustomOrderPage: React.FC<CustomOrderPageProps> = ({
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
               <label className="text-xs font-bold text-ink block mb-1.5">
-                عنوان التوصيل بالتفصيل *
+                الاسم الكامل *
               </label>
               <input
                 type="text"
                 required
-                value={dropoffAddress}
-                onChange={(e) => setDropoffAddress(e.target.value)}
-                placeholder="مثال: شارع الدروس، عمارة النور الدور الثالث شقة 5"
-                className="w-full px-4 py-3 bg-paper border border-sand rounded-[8px] text-xs focus:outline-none focus:border-brand focus:bg-white transition-all"
+                value={recipientName}
+                onChange={(e) => setRecipientName(e.target.value)}
+                onFocus={handleInputFocus}
+                placeholder="مثال: أحمد محمد"
+                className="w-full px-4 py-3 bg-paper border border-sand rounded-[8px] text-[16px] focus:outline-none focus:border-brand focus:bg-white transition-all scroll-mb-32"
               />
             </div>
 
@@ -399,14 +428,40 @@ export const CustomOrderPage: React.FC<CustomOrderPageProps> = ({
               </label>
               <input
                 type="tel"
+                inputMode="tel"
+                dir="ltr"
                 required
                 value={recipientPhone}
                 onChange={(e) => setRecipientPhone(e.target.value)}
+                onFocus={handleInputFocus}
                 placeholder="010XXXXXXXX"
-                className="w-full px-4 py-3 bg-paper border border-sand rounded-[8px] text-xs font-mono focus:outline-none focus:border-brand focus:bg-white transition-all"
+                className="w-full px-4 py-3 bg-paper border border-sand rounded-[8px] text-[16px] text-end font-mono focus:outline-none focus:border-brand focus:bg-white transition-all scroll-mb-32"
+              />
+            </div>
+
+            <div>
+              <label className="text-xs font-bold text-ink block mb-1.5">
+                عنوان التوصيل بالتفصيل *
+              </label>
+              <input
+                type="text"
+                required
+                value={dropoffAddress}
+                onChange={(e) => setDropoffAddress(e.target.value)}
+                onFocus={handleInputFocus}
+                placeholder="مثال: شارع الدروس، عمارة النور الدور الثالث شقة 5"
+                className="w-full px-4 py-3 bg-paper border border-sand rounded-[8px] text-[16px] focus:outline-none focus:border-brand focus:bg-white transition-all scroll-mb-32"
               />
             </div>
           </div>
+
+          <ConsentGeolocationCard
+            gpsLocation={gpsLocation}
+            onGpsLocationChange={setGpsLocation}
+            onResolvedAddress={(readable) => {
+              setDropoffAddress(readable);
+            }}
+          />
         </div>
 
         {/* Payment and Cost summary */}

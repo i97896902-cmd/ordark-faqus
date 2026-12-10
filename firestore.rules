@@ -59,6 +59,12 @@ service cloud.firestore {
       );
     }
 
+    function isUnassignedReadyOrder(orderData) {
+      return isCourier()
+        && (!('courierId' in orderData) || orderData.courierId == '')
+        && orderData.status in ['accepted', 'preparing'];
+    }
+
     function hasBoundedQueryLimit() {
       return request.query.limit == null || request.query.limit <= 100;
     }
@@ -150,7 +156,33 @@ service cloud.firestore {
         ('items' in data) && data.items is list && data.items.size() >= 1 && data.items.size() <= 50 &&
         ('createdAt' in data) && data.createdAt is string && data.createdAt.size() >= 10 && data.createdAt.size() <= 64 &&
         ('updatedAt' in data) && data.updatedAt is string && data.updatedAt.size() >= 10 && data.updatedAt.size() <= 64 &&
+        (!('deliveryCoordinates' in data) || (
+          data.deliveryCoordinates is map &&
+          isValidEgyptLatLng(data.deliveryCoordinates.lat, data.deliveryCoordinates.lng) &&
+          data.deliveryCoordinates.consentGranted == true &&
+          (!('accuracyMeters' in data.deliveryCoordinates) ||
+            (data.deliveryCoordinates.accuracyMeters is number && data.deliveryCoordinates.accuracyMeters >= 0))
+        )) &&
         !('deliveryPin' in data);
+    }
+
+    function isValidCustomerProfileFields(data, phone) {
+      return phone.matches('^01[0125][0-9]{8}$') &&
+        ('phone' in data) && data.phone == phone &&
+        ('name' in data) && data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        ('address' in data) && data.address is string && data.address.size() >= 2 && data.address.size() <= 400 &&
+        ('locationConsentGranted' in data) && data.locationConsentGranted is bool &&
+        ('ordersCount' in data) && data.ordersCount is number && data.ordersCount >= 0 && data.ordersCount <= 100000 &&
+        ('totalSpent' in data) && data.totalSpent is number && data.totalSpent >= 0 && data.totalSpent <= 10000000 &&
+        ('lastOrderAt' in data) && data.lastOrderAt is string && data.lastOrderAt.size() >= 10 && data.lastOrderAt.size() <= 64 &&
+        (!('gpsLocation' in data) || (
+          data.locationConsentGranted == true &&
+          data.gpsLocation is map &&
+          isValidEgyptLatLng(data.gpsLocation.lat, data.gpsLocation.lng) &&
+          data.gpsLocation.consentGranted == true &&
+          (!('accuracyMeters' in data.gpsLocation) ||
+            (data.gpsLocation.accuracyMeters is number && data.gpsLocation.accuracyMeters >= 0))
+        ));
     }
 
     // Immutable order fields that no client may alter after creation (7.3.2)
@@ -246,6 +278,22 @@ service cloud.firestore {
     }
 
     // ===============================================================
+    // Customer Profiles (CRM): Keyed by Egyptian phone; Admin-only read/list/delete;
+    // validated merge/create from checkout with explicit GPS consent check
+    // ===============================================================
+    match /customer_profiles/{phone} {
+      allow get, list: if isAdmin() && hasBoundedQueryLimit();
+      allow create: if isAdmin() || isValidCustomerProfileFields(request.resource.data, phone);
+      allow update: if isAdmin() || (
+        isValidCustomerProfileFields(request.resource.data, phone) &&
+        request.resource.data.phone == resource.data.phone &&
+        request.resource.data.ordersCount >= resource.data.ordersCount &&
+        request.resource.data.totalSpent >= resource.data.totalSpent
+      );
+      allow delete: if isAdmin();
+    }
+
+    // ===============================================================
     // Orders Collection: Scoped read, validated create, immutable core fields
     // ===============================================================
     match /orders/{orderId} {
@@ -253,12 +301,14 @@ service cloud.firestore {
         || isCourierLeader()
         || (isSignedIn() && resource.data.customerId == request.auth.uid)
         || isAssignedCourier(resource.data)
+        || isUnassignedReadyOrder(resource.data)
         || (resource.data.customerId is string && resource.data.customerId.matches('^guest-01[0125][0-9]{8}$'));
       allow list: if (
         isAdmin()
         || isCourierLeader()
         || (isSignedIn() && resource.data.customerId == request.auth.uid)
         || isAssignedCourier(resource.data)
+        || isUnassignedReadyOrder(resource.data)
       ) && hasBoundedQueryLimit();
 
       // Order creation requires full schema validation (cash_on_delivery, unpaid, status == 'new', valid Egyptian phone)
@@ -289,6 +339,53 @@ service cloud.firestore {
             'updatedAt',
             'statusNotes'
           ])
+        )
+        || (
+          isAssignedCourier(resource.data)
+          && !(resource.data.status in ['delivered', 'cancelled'])
+          && request.resource.data.status in ['accepted', 'preparing']
+          && request.resource.data.courierId == ''
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'courierId',
+            'courierName',
+            'courierPhone',
+            'status',
+            'statusNotes',
+            'rejectedCourierIds',
+            'statusHistory',
+            'updatedAt'
+          ])
+        )
+        || (
+          isUnassignedReadyOrder(resource.data)
+          && request.resource.data.status == 'out_for_delivery'
+          && request.resource.data.courierId is string
+          && request.resource.data.courierId.size() >= 3
+          && isAssignedCourier(request.resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'courierId',
+            'courierName',
+            'courierPhone',
+            'status',
+            'statusNotes',
+            'courierTrack',
+            'statusHistory',
+            'updatedAt'
+          ])
+        )
+        || (
+          isUnassignedReadyOrder(resource.data)
+          && request.resource.data.status == resource.data.status
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'rejectedCourierIds',
+            'statusNotes',
+            'statusHistory',
+            'updatedAt'
+          ])
+          && (!('rejectedCourierIds' in request.resource.data) || (
+            request.resource.data.rejectedCourierIds is list &&
+            request.resource.data.rejectedCourierIds.size() <= 50
+          ))
         )
       );
 
@@ -409,7 +506,19 @@ service cloud.firestore {
             'lastLocationUpdate',
             'updatedAt',
             'name',
-            'phone'
+            'phone',
+            'avatar',
+            'vehicleType',
+            'vehicleDescription',
+            'plateNumber',
+            'notificationSoundEnabled',
+            'autoGpsEnabled',
+            'documents',
+            'settledCashAmount',
+            'cashSettlements',
+            'lastSettlementAt',
+            'completedDeliveriesCount',
+            'totalEarnings'
           ])
         )
       );

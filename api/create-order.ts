@@ -43,6 +43,13 @@ export interface CreateOrderRequestBody {
   items: OrderItemRequest[];
   couponCode?: string;
   deliveryAddress: string;
+  deliveryCoordinates?: {
+    lat: number;
+    lng: number;
+    accuracyMeters?: number;
+    capturedAt?: string;
+    consentGranted: true;
+  };
   customerName: string;
   customerPhone: string;
   paymentMethod?: 'cash_on_delivery';
@@ -644,6 +651,20 @@ export default async function handler(
       const pinSalt = generatePinSalt();
       const deliveryPinHash = hashDeliveryPin(plainPin, pinSalt);
 
+      const safeDeliveryCoords =
+        body.deliveryCoordinates && body.deliveryCoordinates.consentGranted === true
+          ? {
+              lat: Number(body.deliveryCoordinates.lat.toFixed(6)),
+              lng: Number(body.deliveryCoordinates.lng.toFixed(6)),
+              accuracyMeters:
+                typeof body.deliveryCoordinates.accuracyMeters === 'number'
+                  ? Math.round(body.deliveryCoordinates.accuracyMeters)
+                  : 25,
+              capturedAt: body.deliveryCoordinates.capturedAt || nowIso,
+              consentGranted: true as const,
+            }
+          : undefined;
+
       const buildOrderDocument = (orderNumber: string) => ({
         id: orderId,
         orderNumber,
@@ -651,6 +672,7 @@ export default async function handler(
         customerName: cleanName,
         customerPhone: cleanPhone,
         deliveryAddress: cleanAddress,
+        ...(safeDeliveryCoords ? { deliveryCoordinates: safeDeliveryCoords } : {}),
         storeId,
         storeName: sanitizeUserText(String(storeData.name || 'متجر أوردرك'), 120),
         items: pricing.verifiedItems,
@@ -685,6 +707,7 @@ export default async function handler(
           const orderRef = adminDb.collection(COLLECTIONS.ORDERS).doc(orderId);
           const privateOrderRef = adminDb.collection(COLLECTIONS.ORDERS_PRIVATE).doc(orderId);
           const phoneRegistryRef = adminDb.collection(COLLECTIONS.PHONE_REGISTRY).doc(cleanPhone);
+          const customerProfileRef = adminDb.collection(COLLECTIONS.CUSTOMER_PROFILES).doc(cleanPhone);
           const redemptionRef = pricing.appliedCouponCode
             ? adminDb
                 .collection(COLLECTIONS.COUPON_REDEMPTIONS)
@@ -697,9 +720,10 @@ export default async function handler(
             : null;
 
           const txOutcome = await adminDb.runTransaction(async (tx) => {
-            const [counterSnap, phoneRegSnap, redemptionSnap, idemSnap] = await Promise.all([
+            const [counterSnap, phoneRegSnap, customerProfileSnap, redemptionSnap, idemSnap] = await Promise.all([
               tx.get(counterRef),
               tx.get(phoneRegistryRef),
+              tx.get(customerProfileRef),
               redemptionRef ? tx.get(redemptionRef) : Promise.resolve(null),
               idempotencyRef ? tx.get(idempotencyRef) : Promise.resolve(null),
             ]);
@@ -747,6 +771,41 @@ export default async function handler(
               {
                 phone: cleanPhone,
                 uid: decoded.uid,
+                updatedAt: nowIso,
+              },
+              { merge: true }
+            );
+
+            const prevProfile = customerProfileSnap.exists ? customerProfileSnap.data() : undefined;
+            const prevOrdersCount = Math.max(0, Number(prevProfile?.ordersCount) || 0);
+            const prevTotalSpent = Math.max(0, Number(prevProfile?.totalSpent) || 0);
+            const existingGps = prevProfile?.gpsLocation;
+            tx.set(
+              customerProfileRef,
+              {
+                phone: cleanPhone,
+                name: cleanName,
+                address: cleanAddress,
+                ...(safeDeliveryCoords
+                  ? {
+                      gpsLocation: safeDeliveryCoords,
+                      locationConsentGranted: true,
+                    }
+                  : existingGps
+                  ? {
+                      gpsLocation: existingGps,
+                      locationConsentGranted: true,
+                    }
+                  : {
+                      locationConsentGranted: false,
+                    }),
+                ordersCount: prevOrdersCount + 1,
+                totalSpent: Math.round((prevTotalSpent + pricing.total) * 100) / 100,
+                lastOrderAt: nowIso,
+                lastOrderId: orderId,
+                lastOrderNumber: orderNumber,
+                createdAt:
+                  typeof prevProfile?.createdAt === 'string' ? prevProfile.createdAt : nowIso,
                 updatedAt: nowIso,
               },
               { merge: true }

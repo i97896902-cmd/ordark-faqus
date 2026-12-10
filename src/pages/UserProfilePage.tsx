@@ -24,6 +24,7 @@ import {
 } from '../services/orderService';
 import { StoreCard } from '../components/StoreCard';
 import { ORDER_STATUS_VISUAL_META } from '../components/CustomerOrderNotificationCenter';
+import { useInputFocusScroll } from '../hooks/useVisualViewport';
 
 interface UserProfilePageProps {
   stores: StoreType[];
@@ -60,6 +61,7 @@ export const UserProfilePage: React.FC<UserProfilePageProps> = ({
     deleteAddress,
   } = useAuth();
 
+  const handleInputFocus = useInputFocusScroll();
   const [activeTab, setActiveTab] = useState<TabType>(initialTab);
   const [orders, setOrders] = useState<Order[]>([]);
   const [showAddAddressModal, setShowAddAddressModal] = useState(false);
@@ -496,8 +498,9 @@ export const UserProfilePage: React.FC<UserProfilePageProps> = ({
                       type="text"
                       value={newTitle}
                       onChange={(e) => setNewTitle(e.target.value)}
+                      onFocus={handleInputFocus}
                       required
-                      className="w-full p-2.5 bg-paper border border-sand rounded-[8px] text-xs"
+                      className="w-full p-2.5 bg-paper border border-sand rounded-[8px] text-[16px] scroll-mb-24"
                     />
                   </div>
 
@@ -508,8 +511,9 @@ export const UserProfilePage: React.FC<UserProfilePageProps> = ({
                         type="text"
                         value={newCity}
                         onChange={(e) => setNewCity(e.target.value)}
+                        onFocus={handleInputFocus}
                         required
-                        className="w-full p-2.5 bg-paper border border-sand rounded-[8px] text-xs"
+                        className="w-full p-2.5 bg-paper border border-sand rounded-[8px] text-[16px] scroll-mb-24"
                       />
                     </div>
                     <div>
@@ -518,8 +522,9 @@ export const UserProfilePage: React.FC<UserProfilePageProps> = ({
                         type="text"
                         value={newDistrict}
                         onChange={(e) => setNewDistrict(e.target.value)}
+                        onFocus={handleInputFocus}
                         required
-                        className="w-full p-2.5 bg-paper border border-sand rounded-[8px] text-xs"
+                        className="w-full p-2.5 bg-paper border border-sand rounded-[8px] text-[16px] scroll-mb-24"
                       />
                     </div>
                   </div>
@@ -530,9 +535,10 @@ export const UserProfilePage: React.FC<UserProfilePageProps> = ({
                       type="text"
                       value={newStreet}
                       onChange={(e) => setNewStreet(e.target.value)}
+                      onFocus={handleInputFocus}
                       required
                       placeholder="اسم الشارع"
-                      className="w-full p-2.5 bg-paper border border-sand rounded-[8px] text-xs"
+                      className="w-full p-2.5 bg-paper border border-sand rounded-[8px] text-[16px] scroll-mb-24"
                     />
                   </div>
 
@@ -542,8 +548,9 @@ export const UserProfilePage: React.FC<UserProfilePageProps> = ({
                       type="text"
                       value={newBuilding}
                       onChange={(e) => setNewBuilding(e.target.value)}
+                      onFocus={handleInputFocus}
                       placeholder="مبنى 5، الدور 3"
-                      className="w-full p-2.5 bg-paper border border-sand rounded-[8px] text-xs"
+                      className="w-full p-2.5 bg-paper border border-sand rounded-[8px] text-[16px] scroll-mb-24"
                     />
                   </div>
 
@@ -553,9 +560,10 @@ export const UserProfilePage: React.FC<UserProfilePageProps> = ({
                       type="tel"
                       value={newPhone}
                       onChange={(e) => setNewPhone(e.target.value)}
+                      onFocus={handleInputFocus}
                       required
                       dir="ltr"
-                      className="w-full p-2.5 bg-paper border border-sand rounded-[8px] text-xs text-start"
+                      className="w-full p-2.5 bg-paper border border-sand rounded-[8px] text-[16px] text-start scroll-mb-24"
                     />
                   </div>
 
@@ -586,7 +594,8 @@ export const UserProfilePage: React.FC<UserProfilePageProps> = ({
                 type="text"
                 value={editName}
                 onChange={(e) => setEditName(e.target.value)}
-                className="w-full p-3 bg-paper border border-sand rounded-[8px] text-xs"
+                onFocus={handleInputFocus}
+                className="w-full p-3 bg-paper border border-sand rounded-[8px] text-[16px] scroll-mb-24"
               />
             </div>
 
@@ -596,8 +605,9 @@ export const UserProfilePage: React.FC<UserProfilePageProps> = ({
                 type="tel"
                 value={editPhone}
                 onChange={(e) => setEditPhone(e.target.value)}
+                onFocus={handleInputFocus}
                 dir="ltr"
-                className="w-full p-3 bg-paper border border-sand rounded-[8px] text-xs text-start"
+                className="w-full p-3 bg-paper border border-sand rounded-[8px] text-[16px] text-start scroll-mb-24"
               />
             </div>
 

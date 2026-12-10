@@ -163,27 +163,12 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onProceedToCheckout }) =
                               key={item.id}
                               className="p-2.5 bg-white border border-sand rounded-[8px] flex items-center justify-between gap-3"
                             >
-                              <div className="flex items-center gap-2.5 flex-1 min-w-0">
-                                <img
-                                  src={item.product.image || '/placeholders/product.svg'}
-                                  alt={item.product.name}
-                                  width={48}
-                                  height={48}
-                                  loading="lazy"
-                                  decoding="async"
-                                  onError={(e) => {
-                                    (e.target as HTMLImageElement).src =
-                                      '/placeholders/product.svg';
-                                  }}
-                                  className="w-12 h-12 rounded-[8px] object-cover shrink-0 bg-paper"
-                                />
-                                <div className="min-w-0 flex-1">
-                                  <h4 className="text-[15px] font-bold text-ink truncate">
-                                    {item.product.name}
-                                  </h4>
-                                  <div className="text-[15px] font-bold text-brand mt-0.5">
-                                    {item.totalPrice} ج.م
-                                  </div>
+                              <div className="flex-1 min-w-0">
+                                <h4 className="text-[15px] font-bold text-ink truncate">
+                                  {item.product.name}
+                                </h4>
+                                <div className="text-[15px] font-bold text-brand mt-0.5">
+                                  {item.totalPrice} ج.م
                                 </div>
                               </div>
 

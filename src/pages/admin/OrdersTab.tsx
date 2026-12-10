@@ -17,12 +17,7 @@ interface OrdersTabProps {
   handleRefreshOrders?: () => Promise<void>;
   filteredOrders: Order[];
   couriers: DeliveryCourier[];
-  todayStats: {
-    newCount: number;
-    inProgressCount: number;
-    completedTodayCount: number;
-    todayRevenue: number;
-  };
+  todayStats: React.ComponentProps<typeof OrdersToolbarAndKpi>['todayStats'];
   queueCounts: Record<OrderQueueFilter, number>;
   queueFilter: OrderQueueFilter;
   setQueueFilter: (f: OrderQueueFilter) => void;
@@ -63,6 +58,7 @@ interface OrdersTabProps {
     customSuccessMessage?: string
   ) => Promise<void>;
   handleAssignCourierInOneStep: (order: Order, courier: DeliveryCourier) => Promise<void>;
+  handleUnassignCourier?: (order: Order) => Promise<void>;
   handleUpdatePaymentStatus: (
     orderId: string,
     newPaymentStatus: PaymentStatus,
@@ -112,6 +108,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
   setPreviewImage,
   handleUpdateOrderStatus,
   handleAssignCourierInOneStep,
+  handleUnassignCourier,
   handleUpdatePaymentStatus,
   handleOpenEditOrder,
   handleSaveOrderEdit,
@@ -133,11 +130,11 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
       />
 
       {filteredOrders.length === 0 ? (
-        <div className="bg-white rounded-[12px] border border-[#E5EAE7] p-10 text-center space-y-3">
-          <div className="w-11 h-11 rounded-[10px] bg-[#F5F7F6] text-ink-muted flex items-center justify-center mx-auto">
+        <div className="bg-white rounded-[18px] border border-[#E6EBE8] shadow-[0_2px_10px_rgba(15,23,42,0.03)] p-10 text-center space-y-3">
+          <div className="w-11 h-11 rounded-[12px] bg-[#F2F6F4] text-[#5C6B64] flex items-center justify-center mx-auto">
             <ShoppingBag className="w-5 h-5" />
           </div>
-          <h3 className="text-[16px] font-bold text-ink">
+          <h3 className="text-[16px] font-bold text-[#14221C]">
             {orders.length === 0
               ? 'لا توجد طلبات مسجلة حالياً.'
               : 'لا توجد طلبات تطابق البحث أو التصفية الحالية.'}
@@ -150,7 +147,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
                 setPaymentFilter('all');
                 setSearchQuery('');
               }}
-              className="min-h-[40px] px-4 py-2 rounded-[8px] bg-brand text-white text-[13px] font-bold transition-colors cursor-pointer"
+              className="min-h-[40px] px-4 py-2 rounded-[10px] bg-[#0B6B4C] hover:bg-[#09593F] text-white text-[13px] font-bold transition-colors cursor-pointer"
             >
               عرض كل الطلبات ({orders.length})
             </button>
@@ -176,6 +173,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
               onOpenEditOrder={handleOpenEditOrder}
               onUpdateOrderStatus={handleUpdateOrderStatus}
               onUpdatePaymentStatus={handleUpdatePaymentStatus}
+              onUnassignCourier={handleUnassignCourier}
               onTrackOrderAsCustomer={onTrackOrderAsCustomer}
             />
           ))}

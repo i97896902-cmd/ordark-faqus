@@ -74,6 +74,17 @@
         "customerId": { "type": "string", "maxLength": 128 },
         "customerName": { "type": "string", "maxLength": 128 },
         "customerPhone": { "type": "string", "maxLength": 32 },
+        "deliveryAddress": { "type": "string", "maxLength": 400 },
+        "deliveryCoordinates": {
+          "type": "object",
+          "properties": {
+            "lat": { "type": "number" },
+            "lng": { "type": "number" },
+            "accuracyMeters": { "type": "number" },
+            "capturedAt": { "type": "string" },
+            "consentGranted": { "type": "boolean" }
+          }
+        },
         "storeId": { "type": "string", "maxLength": 128 },
         "storeName": { "type": "string", "maxLength": 150 },
         "subtotal": { "type": "number" },
@@ -85,6 +96,8 @@
         "status": { "type": "string", "enum": ["new", "under_review", "accepted", "preparing", "out_for_delivery", "delivered", "rejected", "cancelled"] },
         "notes": { "type": "string", "maxLength": 500 },
         "rejectionReason": { "type": "string", "maxLength": 300 },
+        "deliveryPinHash": { "type": "string", "maxLength": 128 },
+        "rejectedCourierIds": { "type": "array" },
         "adminModified": { "type": "boolean" },
         "adminModificationNotes": { "type": "string", "maxLength": 300 },
         "createdAt": { "type": "string" },
@@ -133,9 +146,11 @@
       "properties": {
         "id": { "type": "string", "maxLength": 128 },
         "code": { "type": "string", "maxLength": 32 },
+        "accessCodeHash": { "type": "string", "maxLength": 128 },
         "name": { "type": "string", "maxLength": 128 },
         "phone": { "type": "string", "maxLength": 32 },
         "email": { "type": "string", "maxLength": 256 },
+        "avatar": { "type": "string", "maxLength": 1000 },
         "vehicleType": { "type": "string", "enum": ["motorcycle", "scooter", "bicycle", "car"] },
         "vehicleDescription": { "type": "string", "maxLength": 150 },
         "plateNumber": { "type": "string", "maxLength": 32 },
@@ -150,17 +165,57 @@
         "activeOrderNumber": { "type": "string", "maxLength": 64 },
         "completedDeliveriesCount": { "type": "number" },
         "totalEarnings": { "type": "number" },
+        "settledCashAmount": { "type": "number" },
+        "lastSettlementAt": { "type": "string" },
+        "platformCommissionPercent": { "type": "number" },
+        "notificationSoundEnabled": { "type": "boolean" },
+        "autoGpsEnabled": { "type": "boolean" },
+        "documents": { "type": "object" },
         "rating": { "type": "number" },
+        "ratingCount": { "type": "number" },
         "lastLocationUpdate": { "type": "string" },
         "createdAt": { "type": "string" }
       },
       "required": ["id", "name", "phone", "status", "latitude", "longitude"]
+    },
+    "CustomerProfile": {
+      "title": "CustomerProfile",
+      "description": "CRM customer profile keyed by normalized Egyptian phone number with order totals and explicitly consented GPS location",
+      "type": "object",
+      "properties": {
+        "phone": { "type": "string", "maxLength": 20 },
+        "name": { "type": "string", "maxLength": 120 },
+        "address": { "type": "string", "maxLength": 400 },
+        "gpsLocation": {
+          "type": "object",
+          "properties": {
+            "lat": { "type": "number" },
+            "lng": { "type": "number" },
+            "accuracyMeters": { "type": "number" },
+            "capturedAt": { "type": "string" },
+            "consentGranted": { "type": "boolean" }
+          }
+        },
+        "locationConsentGranted": { "type": "boolean" },
+        "ordersCount": { "type": "number" },
+        "totalSpent": { "type": "number" },
+        "lastOrderAt": { "type": "string" },
+        "lastOrderId": { "type": "string", "maxLength": 128 },
+        "lastOrderNumber": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["phone", "name", "address", "locationConsentGranted", "ordersCount", "totalSpent", "lastOrderAt"]
     }
   },
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
       "description": "User profiles"
+    },
+    "/customer_profiles/{phone}": {
+      "schema": { "$ref": "#/entities/CustomerProfile" },
+      "description": "Customer profiles keyed by normalized Egyptian mobile number (Admin-only read & delete)"
     },
     "/stores/{storeId}": {
       "schema": { "$ref": "#/entities/Store" },

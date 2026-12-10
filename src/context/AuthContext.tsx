@@ -27,6 +27,8 @@ import {
   buildDeterministicCourierId,
   ensureCourierProfileForDomainUser,
 } from '../services/courierService';
+import { linkGuestOrdersToAccount } from '../services/orderService';
+import { getSavedGuestContact } from '../utils/guestContact';
 
 interface AuthContextType {
   currentUser: User | null;
@@ -143,6 +145,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       courierMatch?.id ||
       (isDomainCourier ? buildDeterministicCourierId(userEmail) : undefined);
 
+    const savedGuest = getSavedGuestContact();
     return {
       uid: firebaseUser.uid,
       email: firebaseUser.email || '',
@@ -150,6 +153,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         extraDetails?.displayName ||
         courierMatch?.name ||
         firebaseUser.displayName ||
+        savedGuest.name ||
         (isEffectiveAdmin
           ? 'إدارة أوردرك'
           : isDomainCourier
@@ -160,6 +164,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         extraDetails?.phoneNumber ||
         courierMatch?.phone ||
         firebaseUser.phoneNumber ||
+        savedGuest.phone ||
         '',
       role: resolvedRole,
       courierId: resolvedCourierId,
@@ -283,6 +288,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         };
 
         setUserProfile(profile);
+        linkGuestOrdersToAccount(firebaseUser.uid, profile.phoneNumber);
 
         updateDoc(userRef, {
           displayName: profile.displayName,
@@ -326,6 +332,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         };
 
         setUserProfile(newProfile);
+        linkGuestOrdersToAccount(firebaseUser.uid, newProfile.phoneNumber);
 
         const cleanNewProfile = Object.fromEntries(
           Object.entries(newProfile).filter(([, v]) => v !== undefined)

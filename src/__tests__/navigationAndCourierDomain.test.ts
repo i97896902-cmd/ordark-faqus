@@ -86,6 +86,26 @@ describe('Browser Navigation & Routing Utilities', () => {
     ).toBe(true);
   });
 
+  it('resolves /kitchen and /special-request aliases cleanly without 404', () => {
+    expect(parseLocationToRoute('/kitchen', '')).toEqual({ page: 'categories' });
+    expect(parseLocationToRoute('/kitchen/', '')).toEqual({ page: 'categories' });
+    expect(parseLocationToRoute('/kitchens', '')).toEqual({ page: 'categories' });
+    expect(parseLocationToRoute('/special-request', '')).toEqual({ page: 'custom_order' });
+    expect(parseLocationToRoute('/special_request/', '')).toEqual({ page: 'custom_order' });
+    expect(parseLocationToRoute('/', '?page=kitchen')).toEqual({
+      page: 'categories',
+      storeId: null,
+      orderId: null,
+      courierId: null,
+    });
+    expect(parseLocationToRoute('/', '?page=special-request')).toEqual({
+      page: 'custom_order',
+      storeId: null,
+      orderId: null,
+      courierId: null,
+    });
+  });
+
   it('returns not_found for unknown paths', () => {
     expect(parseLocationToRoute('/non-existent-section/abc', '')).toEqual({
       page: 'not_found',

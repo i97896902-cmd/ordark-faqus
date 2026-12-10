@@ -1,6 +1,7 @@
 import React from 'react';
 import { X, CheckCircle2, AlertCircle } from 'lucide-react';
 import { useDialogAccessibility } from '../hooks/useDialogAccessibility';
+import { useVisualViewport } from '../hooks/useVisualViewport';
 import { useAuthModalController } from './auth/useAuthModalController';
 import { LoggedInProfilePanel } from './auth/LoggedInProfilePanel';
 import { GuestAuthFormsPanel } from './auth/GuestAuthFormsPanel';
@@ -17,6 +18,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   onNavigate,
 }) => {
   const dialogRef = useDialogAccessibility(isOpen, onClose);
+  const { viewportHeight } = useVisualViewport(isOpen);
   const ctrl = useAuthModalController(onClose);
 
   if (!isOpen) return null;
@@ -34,6 +36,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         aria-modal="true"
         aria-labelledby="auth-modal-title"
         tabIndex={-1}
+        style={{ maxHeight: `${Math.max(300, Math.round(viewportHeight - 16))}px` }}
         className="relative w-full sm:max-w-md bg-paper rounded-t-[14px] sm:rounded-[14px] border border-sand flex flex-col max-h-[92dvh] overflow-hidden"
       >
         {/* Header */}
@@ -59,7 +62,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         </div>
 
         {/* Body */}
-        <div className="p-5 space-y-4 overflow-y-auto">
+        <div className="p-5 pb-10 space-y-4 overflow-y-auto">
           <div id="recaptcha-container" />
 
           {ctrl.errorMsg && (

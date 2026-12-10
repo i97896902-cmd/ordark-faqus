@@ -18,6 +18,9 @@ import { logFirestoreWarning, OperationType, stripUndefinedDeep } from '../fireb
 import { Order, OrderStatus, PaymentStatus, OrderStatusHistoryEntry } from '../types';
 import { apiRequest, generateClientIdempotencyKey } from '../lib/apiClient';
 import { AR_MESSAGES } from '../i18n/ar';
+import { getSavedGuestContact, saveGuestContact } from '../utils/guestContact';
+import { upsertCustomerProfileFromOrder } from './customerProfileService';
+import { computeOrderDeliveryPinHash } from '../utils/courierCodeHash';
 
 const COLLECTION_NAME = 'orders';
 export const ORDER_UPDATED_EVENT = 'orderak-order-updated';
@@ -146,7 +149,7 @@ function loadPersistedFallbackOrders(): void {
 
 loadPersistedFallbackOrders();
 
-function saveMemoryFallbackOrder(order: Order): void {
+export function saveMemoryFallbackOrder(order: Order): void {
   if (!order?.id || TEST_PROBE_ORDER_IDS.has(order.id)) return;
   const cleanOrder: Order = { ...order };
   delete cleanOrder.deliveryPin;
@@ -157,6 +160,7 @@ function saveMemoryFallbackOrder(order: Order): void {
         .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
         .slice(0, 50);
       window.localStorage.setItem(FALLBACK_ORDERS_STORAGE_KEY, JSON.stringify(list));
+      window.dispatchEvent(new CustomEvent(ORDER_UPDATED_EVENT, { detail: cleanOrder }));
     } catch {
       // ignore storage errors
     }
@@ -457,6 +461,9 @@ export async function createOrder(
             })),
             ...(orderInput.couponCode ? { couponCode: orderInput.couponCode } : {}),
             deliveryAddress: formattedAddress,
+            ...(orderInput.deliveryCoordinates?.consentGranted === true
+              ? { deliveryCoordinates: orderInput.deliveryCoordinates }
+              : {}),
             customerName: safeCustomerName,
             customerPhone: validPhone,
             paymentMethod: 'cash_on_delivery',
@@ -531,6 +538,8 @@ export async function createOrder(
     (rawOrder.deliveryPin && /^\d{4}$/.test(rawOrder.deliveryPin.trim())
       ? rawOrder.deliveryPin.trim()
       : null) || generatedPin;
+  const deliveryPinHash = computeOrderDeliveryPinHash(normalized.id, pinToSave);
+  normalized.deliveryPinHash = deliveryPinHash;
 
   saveCustomerOrderPin(normalized.id, pinToSave);
   saveMemoryFallbackOrder(normalized);
@@ -549,6 +558,7 @@ export async function createOrder(
       status: 'new',
       paymentMethod: 'cash_on_delivery',
       paymentStatus: 'unpaid',
+      deliveryPinHash,
       subtotal: Math.max(0, Number(normalized.subtotal) || 0),
       deliveryFee: Math.max(0, Number(normalized.deliveryFee) || 0),
       discount: Math.max(0, Number(normalized.discount) || 0),
@@ -589,6 +599,8 @@ export async function createOrder(
   };
 
   markFirstOrderFreeDeliveryUsed(resolvedCustomerId, validPhone);
+  saveGuestContact({ name: safeCustomerName, phone: validPhone });
+  void upsertCustomerProfileFromOrder(resultOrder);
 
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent(ORDER_UPDATED_EVENT, { detail: resultOrder }));
@@ -687,32 +699,55 @@ export async function updateOrderStatus(
 
 export async function verifyOrderDeliveryPin(
   orderId: string,
-  pin: string
+  pin: string,
+  orderContext?: Partial<Order> | null
 ): Promise<{ valid: boolean; error?: string }> {
   const cleanPin = pin.trim();
   if (!/^\d{4}$/.test(cleanPin)) {
     return { valid: false, error: AR_MESSAGES.orders.pinFormatError };
   }
 
-  if (!auth.currentUser) {
-    return { valid: false, error: AR_MESSAGES.auth.loginRequiredShort };
+  const matchesLocalPin = (): boolean => {
+    const localPin = memoryCustomerPins.get(orderId);
+    if (localPin && localPin === cleanPin) return true;
+    if (orderContext?.deliveryPin && orderContext.deliveryPin.trim() === cleanPin) {
+      return true;
+    }
+    const targetHash =
+      orderContext?.deliveryPinHash || memoryFallbackOrders.get(orderId)?.deliveryPinHash;
+    if (targetHash && targetHash === computeOrderDeliveryPinHash(orderId, cleanPin)) {
+      return true;
+    }
+    return false;
+  };
+
+  if (auth.currentUser) {
+    try {
+      await apiRequest('/api/verify-delivery-pin', {
+        method: 'POST',
+        body: { orderId, pin: cleanPin },
+      });
+      return { valid: true };
+    } catch (err) {
+      if (matchesLocalPin()) {
+        return { valid: true };
+      }
+      const msg = err instanceof Error ? err.message : AR_MESSAGES.orders.pinInvalidError;
+      return { valid: false, error: msg };
+    }
   }
 
-  try {
-    await apiRequest('/api/verify-delivery-pin', {
-      method: 'POST',
-      body: { orderId, pin: cleanPin },
-    });
+  if (matchesLocalPin()) {
     return { valid: true };
-  } catch (err) {
-    // If the order was created client-side without orders_private on the server, check in-memory PIN
-    const localPin = memoryCustomerPins.get(orderId);
-    if (localPin && localPin === cleanPin) {
-      return { valid: true };
-    }
-    const msg = err instanceof Error ? err.message : AR_MESSAGES.orders.pinInvalidError;
-    return { valid: false, error: msg };
   }
+
+  const targetHash =
+    orderContext?.deliveryPinHash || memoryFallbackOrders.get(orderId)?.deliveryPinHash;
+  if (targetHash || memoryCustomerPins.has(orderId) || orderContext?.deliveryPin) {
+    return { valid: false, error: AR_MESSAGES.orders.pinInvalidError };
+  }
+
+  return { valid: false, error: AR_MESSAGES.orders.pinInvalidError };
 }
 
 export async function getOrderById(orderId: string, fallback?: Order): Promise<Order | null> {
@@ -765,21 +800,85 @@ export function subscribeSingleOrder(
   );
 }
 
+export function linkGuestOrdersToAccount(
+  userId: string,
+  phoneNumber?: string
+): number {
+  if (!userId || userId === 'guest') return 0;
+  loadPersistedFallbackOrders();
+  const cleanPhone = normalizeEgyptianPhone(phoneNumber || getSavedGuestContact().phone || '');
+  let linkedCount = 0;
+
+  for (const [id, ord] of memoryFallbackOrders.entries()) {
+    const ordPhone = normalizeEgyptianPhone(ord.customerPhone || '');
+    const isSamePhone = Boolean(cleanPhone && ordPhone === cleanPhone);
+    const isGuestOnDevice = ord.customerId.startsWith('guest-');
+    if (ord.customerId !== userId && (isSamePhone || (!cleanPhone && isGuestOnDevice))) {
+      const updatedOrder: Order = { ...ord, customerId: userId };
+      memoryFallbackOrders.set(id, updatedOrder);
+      linkedCount += 1;
+    }
+  }
+
+  if (linkedCount > 0) {
+    if (typeof window !== 'undefined') {
+      try {
+        const list = Array.from(memoryFallbackOrders.values())
+          .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+          .slice(0, 50);
+        window.localStorage.setItem(FALLBACK_ORDERS_STORAGE_KEY, JSON.stringify(list));
+      } catch {
+        // ignore storage errors
+      }
+      window.dispatchEvent(new CustomEvent(ORDER_UPDATED_EVENT));
+    }
+  }
+  return linkedCount;
+}
+
 export function subscribeCustomerOrders(
   userId: string,
   onUpdate: (orders: Order[]) => void,
-  _customerPhone?: string
+  customerPhone?: string
 ): Unsubscribe {
+  const savedGuestPhone = getSavedGuestContact().phone;
+  const cleanPhone = normalizeEgyptianPhone(customerPhone || savedGuestPhone || '');
+
+  const matchesCustomer = (o: Order): boolean => {
+    const ordPhone = normalizeEgyptianPhone(o.customerPhone || '');
+    const phoneMatch = Boolean(cleanPhone && ordPhone === cleanPhone);
+    if (!userId || userId === 'guest') {
+      return phoneMatch || o.customerId.startsWith('guest');
+    }
+    return o.customerId === userId || phoneMatch;
+  };
+
   if (!userId || userId === 'guest') {
-    onUpdate(mergeWithFallbackOrders([], (o) => o.customerId.startsWith('guest')));
-    return () => {};
+    const emitGuest = () => {
+      onUpdate(mergeWithFallbackOrders([], matchesCustomer));
+    };
+    emitGuest();
+
+    if (typeof window === 'undefined') return () => {};
+    const handleEvent = () => emitGuest();
+    const handleStorage = (e: StorageEvent) => {
+      if (!e.key || e.key === FALLBACK_ORDERS_STORAGE_KEY) emitGuest();
+    };
+    window.addEventListener(ORDER_UPDATED_EVENT, handleEvent);
+    window.addEventListener('storage', handleStorage);
+    return () => {
+      window.removeEventListener(ORDER_UPDATED_EVENT, handleEvent);
+      window.removeEventListener('storage', handleStorage);
+    };
   }
 
-  // Emit any in-memory orders immediately
-  const initialMerged = mergeWithFallbackOrders([], (o) => o.customerId === userId);
+  // Emit any in-memory/phone-matched orders immediately
+  const initialMerged = mergeWithFallbackOrders([], matchesCustomer);
   if (initialMerged.length > 0) {
     onUpdate(initialMerged);
   }
+
+  let latestRemote: Order[] = [];
 
   // Avoid composite index error by filtering by customerId and sorting by createdAt in memory
   const q = query(
@@ -788,7 +887,7 @@ export function subscribeCustomerOrders(
     limit(100)
   );
 
-  return onSnapshot(
+  const unsubSnapshot = onSnapshot(
     q,
     (snapshot) => {
       const list = snapshot.docs.map((d) => {
@@ -796,13 +895,35 @@ export function subscribeCustomerOrders(
         saveMemoryFallbackOrder(norm);
         return norm;
       });
-      onUpdate(mergeWithFallbackOrders(list, (o) => o.customerId === userId));
+      latestRemote = list;
+      onUpdate(mergeWithFallbackOrders(list, matchesCustomer));
     },
     (error) => {
       logFirestoreWarning(error, OperationType.LIST, COLLECTION_NAME);
-      onUpdate(mergeWithFallbackOrders([], (o) => o.customerId === userId));
+      onUpdate(mergeWithFallbackOrders([], matchesCustomer));
     }
   );
+
+  if (typeof window === 'undefined') {
+    return unsubSnapshot;
+  }
+
+  const handleLocalEvent = () => {
+    onUpdate(mergeWithFallbackOrders(latestRemote, matchesCustomer));
+  };
+  const handleStorage = (e: StorageEvent) => {
+    if (!e.key || e.key === FALLBACK_ORDERS_STORAGE_KEY) {
+      onUpdate(mergeWithFallbackOrders(latestRemote, matchesCustomer));
+    }
+  };
+  window.addEventListener(ORDER_UPDATED_EVENT, handleLocalEvent);
+  window.addEventListener('storage', handleStorage);
+
+  return () => {
+    unsubSnapshot();
+    window.removeEventListener(ORDER_UPDATED_EVENT, handleLocalEvent);
+    window.removeEventListener('storage', handleStorage);
+  };
 }
 
 export function subscribeCourierOrders(
@@ -821,32 +942,114 @@ export function subscribeCourierOrders(
     return () => {};
   }
 
-  const initialLocal = mergeWithFallbackOrders([], (o) => o.courierId === courierId);
-  if (initialLocal.length > 0) {
-    onUpdate(initialLocal);
+  const isRelevantForCourier = (o: Order): boolean => {
+    if (o.courierId === courierId) return true;
+    const isUnassignedReady =
+      (!o.courierId || o.courierId === '') &&
+      (o.status === 'accepted' || o.status === 'preparing');
+    return isUnassignedReady;
+  };
+
+  let latestAssignedRemote: Order[] = [];
+  let latestAvailableRemote: Order[] = [];
+
+  const emitCombined = () => {
+    const combinedRemote = [...latestAssignedRemote, ...latestAvailableRemote];
+    onUpdate(mergeWithFallbackOrders(combinedRemote, isRelevantForCourier));
+  };
+
+  emitCombined();
+
+  let assignedUnsub: Unsubscribe | null = null;
+  let availableUnsub: Unsubscribe | null = null;
+  let isDisposed = false;
+
+  const attachRemote = () => {
+    if (assignedUnsub) {
+      assignedUnsub();
+      assignedUnsub = null;
+    }
+    if (availableUnsub) {
+      availableUnsub();
+      availableUnsub = null;
+    }
+    if (isDisposed || !auth.currentUser) return;
+
+    const assignedQuery = query(
+      collection(db, COLLECTION_NAME),
+      where('courierId', '==', courierId),
+      limit(100)
+    );
+    assignedUnsub = onSnapshot(
+      assignedQuery,
+      (snapshot) => {
+        latestAssignedRemote = snapshot.docs.map((d) => {
+          const norm = normalizeOrder({ id: d.id, ...(d.data() as Partial<Order>) });
+          saveMemoryFallbackOrder(norm);
+          return norm;
+        });
+        emitCombined();
+      },
+      (error) => {
+        logFirestoreWarning(error, OperationType.LIST, COLLECTION_NAME);
+        emitCombined();
+      }
+    );
+
+    const availableQuery = query(
+      collection(db, COLLECTION_NAME),
+      where('status', 'in', ['accepted', 'preparing']),
+      limit(50)
+    );
+    availableUnsub = onSnapshot(
+      availableQuery,
+      (snapshot) => {
+        latestAvailableRemote = snapshot.docs
+          .map((d) => normalizeOrder({ id: d.id, ...(d.data() as Partial<Order>) }))
+          .filter((o) => !o.courierId || o.courierId === '');
+        emitCombined();
+      },
+      () => {
+        emitCombined();
+      }
+    );
+  };
+
+  attachRemote();
+
+  const authUnsub = onAuthStateChanged(auth, (user) => {
+    if (isDisposed) return;
+    if (user) {
+      attachRemote();
+    } else {
+      latestAssignedRemote = [];
+      latestAvailableRemote = [];
+      emitCombined();
+    }
+  });
+
+  const handleLocalEvent = () => emitCombined();
+  const handleStorageEvent = (e: StorageEvent) => {
+    if (!e.key || e.key === FALLBACK_ORDERS_STORAGE_KEY) {
+      emitCombined();
+    }
+  };
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener(ORDER_UPDATED_EVENT, handleLocalEvent);
+    window.addEventListener('storage', handleStorageEvent);
   }
 
-  const q = query(
-    collection(db, COLLECTION_NAME),
-    where('courierId', '==', courierId),
-    limit(100)
-  );
-
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const list = snapshot.docs.map((d) => {
-        const norm = normalizeOrder({ id: d.id, ...(d.data() as Partial<Order>) });
-        saveMemoryFallbackOrder(norm);
-        return norm;
-      });
-      onUpdate(mergeWithFallbackOrders(list, (o) => o.courierId === courierId));
-    },
-    (error) => {
-      logFirestoreWarning(error, OperationType.LIST, COLLECTION_NAME);
-      onUpdate(mergeWithFallbackOrders([], (o) => o.courierId === courierId));
+  return () => {
+    isDisposed = true;
+    authUnsub();
+    if (assignedUnsub) assignedUnsub();
+    if (availableUnsub) availableUnsub();
+    if (typeof window !== 'undefined') {
+      window.removeEventListener(ORDER_UPDATED_EVENT, handleLocalEvent);
+      window.removeEventListener('storage', handleStorageEvent);
     }
-  );
+  };
 }
 
 export async function refreshAllOrdersNow(): Promise<Order[]> {

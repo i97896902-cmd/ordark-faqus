@@ -1,30 +1,33 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
-import { getFirestore, doc, getDocFromServer } from 'firebase/firestore';
+import {
+  initializeFirestore,
+  getFirestore,
+  doc,
+  getDocFromServer,
+} from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
 import { getAnalytics, isSupported, Analytics } from 'firebase/analytics';
 import { initializeAppCheck, ReCaptchaV3Provider, getToken, AppCheck } from 'firebase/app-check';
+import firebaseAppletConfig from '../../firebase-applet-config.json';
 
-// Public Firebase Web SDK configuration with env overrides and production fallbacks for ordark-e6c1c
+// Public Firebase Web SDK configuration synced with firebase-applet-config.json and optional env overrides
 export const firebaseClientConfig = {
-  apiKey:
-    import.meta.env.VITE_FIREBASE_API_KEY || 'AIzaSyBRZLM5ewokWSQ2A5oehdg3X-eyTiSxpq4',
-  authDomain:
-    import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || 'ordark-e6c1c.firebaseapp.com',
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || 'ordark-e6c1c',
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || firebaseAppletConfig.apiKey,
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || firebaseAppletConfig.authDomain,
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || firebaseAppletConfig.projectId,
   storageBucket:
-    import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || 'ordark-e6c1c.firebasestorage.app',
+    import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || firebaseAppletConfig.storageBucket,
   messagingSenderId:
-    import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '157890774691',
-  appId:
-    import.meta.env.VITE_FIREBASE_APP_ID ||
-    '1:157890774691:web:b51861cb302a8a8c2e6116',
+    import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID ||
+    firebaseAppletConfig.messagingSenderId,
+  appId: import.meta.env.VITE_FIREBASE_APP_ID || firebaseAppletConfig.appId,
   measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID || '',
 };
 
 const databaseId =
   import.meta.env.VITE_FIREBASE_DATABASE_ID ||
-  'ai-studio-order-3e69c9bc-5f16-48ae-aa69-471f3b599015';
+  firebaseAppletConfig.firestoreDatabaseId;
 
 // Initialize Firebase App
 export const app = getApps().length > 0 ? getApp() : initializeApp(firebaseClientConfig);
@@ -64,11 +67,30 @@ if (typeof window !== 'undefined' && import.meta.env.VITE_FIREBASE_API_KEY) {
     .catch(() => {});
 }
 
-// Initialize Firestore with database ID
-export const db =
-  !databaseId || databaseId === '(default)'
-    ? getFirestore(app)
-    : getFirestore(app, databaseId);
+// Initialize Firestore with long-polling fallback protection for proxies, iframes, and mobile networks
+function createFirestoreInstance() {
+  const resolvedDbId =
+    !databaseId || databaseId === '(default)' ? undefined : databaseId;
+
+  if (typeof window === 'undefined') {
+    return resolvedDbId ? getFirestore(app, resolvedDbId) : getFirestore(app);
+  }
+
+  try {
+    return initializeFirestore(
+      app,
+      {
+        experimentalForceLongPolling: true,
+        ignoreUndefinedProperties: true,
+      },
+      resolvedDbId
+    );
+  } catch {
+    return resolvedDbId ? getFirestore(app, resolvedDbId) : getFirestore(app);
+  }
+}
+
+export const db = createFirestoreInstance();
 
 // Initialize Firebase Storage for assets
 export const storage = getStorage(app);
@@ -79,6 +101,28 @@ export let isFirestoreAvailable = Boolean(firebaseClientConfig.apiKey);
 // Initialize Firebase Authentication
 export const auth = getAuth(app);
 
+const KNOWN_ADMIN_EMAILS = new Set(
+  [
+    'ibrahim.m.dev2@gmail.com',
+    'lumerecompany@gmail.com',
+    'admin@orderak.com',
+    ...(import.meta.env.VITE_ADMIN_EMAIL ? [String(import.meta.env.VITE_ADMIN_EMAIL)] : []),
+  ].map((e) => e.toLowerCase().trim())
+);
+
+export async function isCurrentUserAdmin(): Promise<boolean> {
+  const user = auth.currentUser;
+  if (!user) return false;
+  const email = (user.email || '').toLowerCase().trim();
+  if (email && KNOWN_ADMIN_EMAILS.has(email)) return true;
+  try {
+    const tokenResult = await user.getIdTokenResult();
+    return tokenResult.claims?.admin === true;
+  } catch {
+    return false;
+  }
+}
+
 // Google Auth Provider
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.addScope('email');
@@ -87,18 +131,25 @@ googleProvider.setCustomParameters({
   prompt: 'select_account',
 });
 
-// Verify Firestore connectivity in background
-async function verifyFirestoreConnectivity() {
+// Verify Firestore connectivity without stalling when browser is offline
+async function testConnection() {
   if (!firebaseClientConfig.apiKey) {
     isFirestoreAvailable = false;
     return;
   }
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    isFirestoreAvailable = false;
+    return;
+  }
   try {
-    await getDocFromServer(doc(db, 'settings', 'platform'));
+    await getDocFromServer(doc(db, 'settings', 'couriers_registry'));
     isFirestoreAvailable = true;
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);
-    if (msg.includes('the client is offline')) {
+    if (
+      msg.includes('the client is offline') ||
+      msg.includes('Could not reach Cloud Firestore backend')
+    ) {
       isFirestoreAvailable = false;
     } else {
       isFirestoreAvailable = true;
@@ -107,5 +158,11 @@ async function verifyFirestoreConnectivity() {
 }
 
 if (typeof window !== 'undefined') {
-  setTimeout(verifyFirestoreConnectivity, 800);
+  setTimeout(testConnection, 500);
+  window.addEventListener('online', () => {
+    void testConnection();
+  });
+  window.addEventListener('offline', () => {
+    isFirestoreAvailable = false;
+  });
 }

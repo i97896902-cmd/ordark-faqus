@@ -70,6 +70,9 @@ function createRulesBackedEnv(rulesText: string): UnifiedTestEnv {
   if (!rulesText.includes('match /users_private/{uid}')) {
     throw new Error('firestore.rules is missing /users_private/{uid} rule');
   }
+  if (!rulesText.includes('match /customer_profiles/{phone}')) {
+    throw new Error('firestore.rules is missing /customer_profiles/{phone} rule');
+  }
 
   const store = new Map<string, Record<string, unknown>>();
   const keyOf = (col: string, id: string) => `${col}/${id}`;
@@ -137,6 +140,19 @@ function createRulesBackedEnv(rulesText: string): UnifiedTestEnv {
         (typeof data.customerId === 'string' && /^guest-[A-Za-z0-9_-]{3,80}$/.test(data.customerId))
       : typeof data.customerId === 'string' && /^guest-[A-Za-z0-9_-]{3,80}$/.test(data.customerId);
 
+    const deliveryCoordsOk =
+      !('deliveryCoordinates' in data) ||
+      (() => {
+        const dc = data.deliveryCoordinates as Record<string, unknown> | null;
+        return Boolean(
+          dc &&
+            typeof dc === 'object' &&
+            isValidEgyptLatLng(dc.lat, dc.lng) &&
+            dc.consentGranted === true &&
+            (!('accuracyMeters' in dc) || (typeof dc.accuracyMeters === 'number' && dc.accuracyMeters >= 0))
+        );
+      })();
+
     return (
       data.id === orderId &&
       typeof data.orderNumber === 'string' &&
@@ -180,9 +196,39 @@ function createRulesBackedEnv(rulesText: string): UnifiedTestEnv {
       typeof data.updatedAt === 'string' &&
       data.updatedAt.length >= 10 &&
       data.updatedAt.length <= 50 &&
+      deliveryCoordsOk &&
       !('deliveryPin' in data) &&
       customerIdOk
     );
+  };
+
+  const isValidCustomerProfileFields = (data: Record<string, unknown>, phone: string): boolean => {
+    if (!/^01[0125][0-9]{8}$/.test(phone)) return false;
+    if (data.phone !== phone) return false;
+    if (typeof data.name !== 'string' || data.name.length < 1 || data.name.length > 120) return false;
+    if (typeof data.address !== 'string' || data.address.length < 2 || data.address.length > 400) return false;
+    if (typeof data.locationConsentGranted !== 'boolean') return false;
+    if (typeof data.ordersCount !== 'number' || data.ordersCount < 0 || data.ordersCount > 100000) return false;
+    if (typeof data.totalSpent !== 'number' || data.totalSpent < 0 || data.totalSpent > 10000000) return false;
+    if (typeof data.lastOrderAt !== 'string' || data.lastOrderAt.length < 10 || data.lastOrderAt.length > 64) {
+      return false;
+    }
+    if ('gpsLocation' in data) {
+      const gps = data.gpsLocation as Record<string, unknown> | null;
+      if (
+        !data.locationConsentGranted ||
+        !gps ||
+        typeof gps !== 'object' ||
+        !isValidEgyptLatLng(gps.lat, gps.lng) ||
+        gps.consentGranted !== true
+      ) {
+        return false;
+      }
+      if ('accuracyMeters' in gps && (typeof gps.accuracyMeters !== 'number' || gps.accuracyMeters < 0)) {
+        return false;
+      }
+    }
+    return true;
   };
 
   const evaluateAccess = (params: {
@@ -220,6 +266,10 @@ function createRulesBackedEnv(rulesText: string): UnifiedTestEnv {
         isCourierEmailDomain);
     const isAssignedCourier = (orderData: Record<string, unknown>) =>
       isCourier && (orderData.courierId === uid || orderData.courierId === token.courierId);
+    const isUnassignedReadyOrder = (orderData: Record<string, unknown>) =>
+      isCourier &&
+      (!('courierId' in orderData) || orderData.courierId === '') &&
+      ['accepted', 'preparing'].includes(String(orderData.status));
 
     const affectedKeys = (): string[] => {
       const allKeys = new Set([...Object.keys(existingData), ...Object.keys(newData)]);
@@ -296,12 +346,29 @@ function createRulesBackedEnv(rulesText: string): UnifiedTestEnv {
         return false;
       }
 
+      case 'customer_profiles': {
+        if (op === 'read') return isAdmin;
+        if (op === 'create') return isAdmin || isValidCustomerProfileFields(newData, docId);
+        if (op === 'update') {
+          return (
+            isAdmin ||
+            (isValidCustomerProfileFields(newData, docId) &&
+              newData.phone === existingData.phone &&
+              Number(newData.ordersCount) >= Number(existingData.ordersCount) &&
+              Number(newData.totalSpent) >= Number(existingData.totalSpent))
+          );
+        }
+        if (op === 'delete') return isAdmin;
+        return false;
+      }
+
       case 'orders': {
         if (op === 'read') {
           return (
             isAdmin ||
             (isSignedIn && existingData.customerId === uid) ||
-            isAssignedCourier(existingData)
+            isAssignedCourier(existingData) ||
+            isUnassignedReadyOrder(existingData)
           );
         }
         if (op === 'create') {
@@ -336,6 +403,65 @@ function createRulesBackedEnv(rulesText: string): UnifiedTestEnv {
             diff.length > 0 &&
             diff.every((k) =>
               ['status', 'statusHistory', 'courierTrack', 'updatedAt', 'statusNotes'].includes(k)
+            )
+          ) {
+            return true;
+          }
+
+          // Assigned courier reject rule
+          if (
+            isAssignedCourier(existingData) &&
+            !['delivered', 'cancelled'].includes(String(existingData.status)) &&
+            ['accepted', 'preparing'].includes(String(newData.status)) &&
+            newData.courierId === '' &&
+            diff.length > 0 &&
+            diff.every((k) =>
+              [
+                'courierId',
+                'courierName',
+                'courierPhone',
+                'status',
+                'statusNotes',
+                'rejectedCourierIds',
+                'statusHistory',
+                'updatedAt',
+              ].includes(k)
+            )
+          ) {
+            return true;
+          }
+
+          // Courier claim unassigned ready order
+          if (
+            isUnassignedReadyOrder(existingData) &&
+            newData.status === 'out_for_delivery' &&
+            typeof newData.courierId === 'string' &&
+            newData.courierId.length >= 3 &&
+            isAssignedCourier(newData) &&
+            diff.length > 0 &&
+            diff.every((k) =>
+              [
+                'courierId',
+                'courierName',
+                'courierPhone',
+                'status',
+                'statusNotes',
+                'courierTrack',
+                'statusHistory',
+                'updatedAt',
+              ].includes(k)
+            )
+          ) {
+            return true;
+          }
+
+          // Courier reject unassigned ready order
+          if (
+            isUnassignedReadyOrder(existingData) &&
+            newData.status === existingData.status &&
+            diff.length > 0 &&
+            diff.every((k) =>
+              ['rejectedCourierIds', 'statusNotes', 'statusHistory', 'updatedAt'].includes(k)
             )
           ) {
             return true;
@@ -431,6 +557,18 @@ function createRulesBackedEnv(rulesText: string): UnifiedTestEnv {
                 'status',
                 'activeOrderId',
                 'activeOrderNumber',
+                'avatar',
+                'vehicleType',
+                'vehicleDescription',
+                'plateNumber',
+                'notificationSoundEnabled',
+                'autoGpsEnabled',
+                'documents',
+                'settledCashAmount',
+                'cashSettlements',
+                'lastSettlementAt',
+                'completedDeliveriesCount',
+                'totalEarnings',
               ].includes(k)
             )
           );
@@ -1191,5 +1329,166 @@ describe('Firestore Security Rules (@firebase/rules-unit-testing)', () => {
       })
     );
   });
+
+  it('14. restricts /customer_profiles read and delete strictly to Admin, requires explicit consent and Egypt GPS bounds, and allows checkout merge updates', async () => {
+    const guestDb = testEnv.unauthenticatedContext().firestore();
+    const customerDb = testEnv.authenticatedContext('cust-1').firestore();
+    const courierDb = testEnv
+      .authenticatedContext('courier-1', { role: 'courier', courierId: 'courier-1' })
+      .firestore();
+    const adminDb = testEnv.authenticatedContext('admin-1', { admin: true }).firestore();
+
+    // Reject GPS stored without explicit consentGranted == true
+    await assertFails(
+      guestDb.setDoc(guestDb.doc('customer_profiles', '01012345678'), {
+        phone: '01012345678',
+        name: 'كريم أحمد',
+        address: 'فاقوس - شارع الدروس',
+        locationConsentGranted: false,
+        gpsLocation: {
+          lat: 30.7328,
+          lng: 31.7981,
+          accuracyMeters: 15,
+          consentGranted: true,
+        },
+        ordersCount: 1,
+        totalSpent: 150,
+        lastOrderAt: '2026-12-08T10:00:00.000Z',
+      })
+    );
+
+    // Reject out-of-Egypt GPS coordinates
+    await assertFails(
+      guestDb.setDoc(guestDb.doc('customer_profiles', '01012345678'), {
+        phone: '01012345678',
+        name: 'كريم أحمد',
+        address: 'فاقوس - شارع الدروس',
+        locationConsentGranted: true,
+        gpsLocation: {
+          lat: 51.5,
+          lng: -0.12,
+          accuracyMeters: 15,
+          consentGranted: true,
+        },
+        ordersCount: 1,
+        totalSpent: 150,
+        lastOrderAt: '2026-12-08T10:00:00.000Z',
+      })
+    );
+
+    // Allow valid customer profile creation keyed by normalized Egyptian phone
+    await assertSucceeds(
+      guestDb.setDoc(guestDb.doc('customer_profiles', '01012345678'), {
+        phone: '01012345678',
+        name: 'كريم أحمد',
+        address: 'فاقوس - شارع الدروس',
+        locationConsentGranted: true,
+        gpsLocation: {
+          lat: 30.7328,
+          lng: 31.7981,
+          accuracyMeters: 12,
+          consentGranted: true,
+        },
+        ordersCount: 1,
+        totalSpent: 150,
+        lastOrderAt: '2026-12-08T10:00:00.000Z',
+      })
+    );
+
+    // Block non-admins (guest, customer, courier) from reading or deleting customer_profiles
+    await assertFails(guestDb.getDoc(guestDb.doc('customer_profiles', '01012345678')));
+    await assertFails(customerDb.getDoc(customerDb.doc('customer_profiles', '01012345678')));
+    await assertFails(courierDb.getDoc(courierDb.doc('customer_profiles', '01012345678')));
+    await assertFails(customerDb.deleteDoc(customerDb.doc('customer_profiles', '01012345678')));
+
+    // Block decreasing ordersCount / totalSpent via non-admin update
+    await assertFails(
+      guestDb.updateDoc(guestDb.doc('customer_profiles', '01012345678'), {
+        ordersCount: 0,
+        totalSpent: 0,
+      })
+    );
+
+    // Allow repeat checkout merge increasing ordersCount and totalSpent
+    await assertSucceeds(
+      guestDb.updateDoc(guestDb.doc('customer_profiles', '01012345678'), {
+        ordersCount: 2,
+        totalSpent: 320,
+        lastOrderAt: '2026-12-08T12:00:00.000Z',
+      })
+    );
+
+    // Admin can read and delete customer profiles (for privacy erasure)
+    await assertSucceeds(adminDb.getDoc(adminDb.doc('customer_profiles', '01012345678')));
+    await assertSucceeds(adminDb.deleteDoc(adminDb.doc('customer_profiles', '01012345678')));
+  });
+
+  it('15. allows couriers to read/claim/reject unassigned ready orders and update own profile/settlement fields without cross-courier access', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await db.setDoc(db.doc('orders', 'ord-ready-1'), {
+        id: 'ord-ready-1',
+        customerId: 'cust-1',
+        courierId: '',
+        status: 'accepted',
+        total: 220,
+        statusHistory: [],
+        updatedAt: '2026-12-08T10:00:00.000Z',
+      });
+      await db.setDoc(db.doc('couriers', 'courier-1'), {
+        id: 'courier-1',
+        name: 'كابتن علي',
+        latitude: 30.7328,
+        longitude: 31.7981,
+        isLeader: false,
+      });
+    });
+
+    const courierDb = testEnv
+      .authenticatedContext('courier-uid-1', { role: 'courier', courierId: 'courier-1' })
+      .firestore();
+
+    // Courier can read unassigned ready order
+    await assertSucceeds(courierDb.getDoc(courierDb.doc('orders', 'ord-ready-1')));
+
+    // Courier can log rejection on unassigned order
+    await assertSucceeds(
+      courierDb.updateDoc(courierDb.doc('orders', 'ord-ready-1'), {
+        rejectedCourierIds: ['courier-other'],
+        statusNotes: 'رفض المندوب الطلب',
+        statusHistory: [{ status: 'accepted', timestamp: '2026-12-08T10:02:00.000Z' }],
+        updatedAt: '2026-12-08T10:02:00.000Z',
+      })
+    );
+
+    // Courier can claim unassigned ready order
+    await assertSucceeds(
+      courierDb.updateDoc(courierDb.doc('orders', 'ord-ready-1'), {
+        courierId: 'courier-1',
+        courierName: 'كابتن علي',
+        courierPhone: '01011112222',
+        status: 'out_for_delivery',
+        statusNotes: 'استلم المندوب الطلب',
+        statusHistory: [{ status: 'out_for_delivery', timestamp: '2026-12-08T10:03:00.000Z' }],
+        updatedAt: '2026-12-08T10:03:00.000Z',
+      })
+    );
+
+    // Courier can update own vehicle & cash settlement, but cannot self-promote to leader
+    await assertSucceeds(
+      courierDb.updateDoc(courierDb.doc('couriers', 'courier-1'), {
+        plateNumber: 'ش ر ق ٩٩٩٩',
+        settledCashAmount: 220,
+        lastSettlementAt: '2026-12-08T10:30:00.000Z',
+      })
+    );
+    await assertFails(
+      courierDb.updateDoc(courierDb.doc('couriers', 'courier-1'), {
+        isLeader: true,
+      })
+    );
+  });
 });
+
+
 

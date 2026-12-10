@@ -23,7 +23,14 @@ export const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = {
   refunded: 'مسترد',
 };
 
-export type AdminTabId = 'orders' | 'catalog' | 'couriers' | 'offers' | 'reports' | 'settings';
+export type AdminTabId =
+  | 'orders'
+  | 'customers'
+  | 'catalog'
+  | 'couriers'
+  | 'offers'
+  | 'reports'
+  | 'settings';
 
 export type OrderQueueFilter =
   | 'active'

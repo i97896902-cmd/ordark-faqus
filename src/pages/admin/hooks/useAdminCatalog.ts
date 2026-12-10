@@ -73,7 +73,6 @@ export function useAdminCatalog({
   const [prodAvailable, setProdAvailable] = useState(true);
   const [prodDesc, setProdDesc] = useState('');
   const [prodOrigPrice, setProdOrigPrice] = useState('');
-  const [prodImage, setProdImage] = useState('/placeholders/restaurant.svg');
   const [showProductAdvanced, setShowProductAdvanced] = useState(false);
   const [productErrors, setProductErrors] = useState<Record<string, string>>({});
   const [isSubmittingProduct, setIsSubmittingProduct] = useState(false);
@@ -370,7 +369,6 @@ export function useAdminCatalog({
     setProdAvailable(true);
     setProdDesc('');
     setProdOrigPrice('');
-    setProdImage('/placeholders/restaurant.svg');
     setShowProductAdvanced(false);
     setProductErrors({});
     setShowProductDrawer(true);
@@ -384,7 +382,6 @@ export function useAdminCatalog({
     setProdAvailable(prod.isAvailable);
     setProdDesc(prod.description || '');
     setProdOrigPrice(prod.originalPrice ? String(prod.originalPrice) : '');
-    setProdImage(prod.image || '/placeholders/restaurant.svg');
     setShowProductAdvanced(false);
     setProductErrors({});
     setShowProductDrawer(true);
@@ -418,7 +415,7 @@ export function useAdminCatalog({
             isAvailable: prodAvailable,
             description: prodDesc.trim(),
             originalPrice: prodOrigPrice ? Number(prodOrigPrice) : undefined,
-            image: prodImage.trim() || '/placeholders/restaurant.svg',
+            image: '',
           });
           recordAdminActivity(
             'تعديل بيانات الصنف',
@@ -435,7 +432,7 @@ export function useAdminCatalog({
             isAvailable: prodAvailable,
             description: prodDesc.trim(),
             originalPrice: prodOrigPrice ? Number(prodOrigPrice) : undefined,
-            image: prodImage.trim() || '/placeholders/restaurant.svg',
+            image: '',
           });
           recordAdminActivity(
             'إضافة صنف جديد',
@@ -468,7 +465,6 @@ export function useAdminCatalog({
       prodAvailable,
       prodDesc,
       prodOrigPrice,
-      prodImage,
       actorName,
       onNotify,
       onActivityLogged,
@@ -596,8 +592,6 @@ export function useAdminCatalog({
     setProdDesc,
     prodOrigPrice,
     setProdOrigPrice,
-    prodImage,
-    setProdImage,
     showProductAdvanced,
     setShowProductAdvanced,
     productErrors,

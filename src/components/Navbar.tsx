@@ -194,7 +194,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 value={searchQuery}
                 onChange={(e) => handleSearchInput(e.target.value)}
                 placeholder="ابحث عن مطعم، نوع أكلة، أو منتج..."
-                className="w-full ps-10 pe-9 min-h-[44px] bg-field rounded-full text-[14px] font-medium text-ink placeholder:text-ink-soft focus:bg-paper border border-transparent focus:border-brand focus:outline-none transition-colors"
+                className="w-full ps-10 pe-9 min-h-[44px] bg-field rounded-full text-[16px] font-medium text-ink placeholder:text-ink-soft focus:bg-paper border border-transparent focus:border-brand focus:outline-none transition-colors"
               />
               {searchQuery && (
                 <button
@@ -453,7 +453,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               value={searchQuery}
               onChange={(e) => handleSearchInput(e.target.value)}
               placeholder="ابحث عن مطعم، نوع أكلة، أو منتج..."
-              className="w-full ps-10 pe-9 min-h-[44px] bg-field rounded-full text-[14px] font-medium text-ink placeholder:text-ink-soft focus:bg-paper border border-transparent focus:border-brand focus:outline-none"
+              className="w-full ps-10 pe-9 min-h-[44px] bg-field rounded-full text-[16px] font-medium text-ink placeholder:text-ink-soft focus:bg-paper border border-transparent focus:border-brand focus:outline-none"
             />
             {searchQuery && (
               <button

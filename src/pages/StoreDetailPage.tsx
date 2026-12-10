@@ -302,7 +302,7 @@ export const StoreDetailPage: React.FC<StoreDetailPageProps> = ({ store, onBack 
               onChange={(e) => setSearchQuery(e.target.value)}
               aria-label="ابحث داخل قائمة المتجر"
               placeholder="ابحث داخل قائمة هذا المتجر..."
-              className="w-full min-h-11 ps-9 pe-3 py-2 bg-surface border border-sand rounded-[8px] text-[15px] text-ink focus:outline-none focus:border-brand"
+              className="w-full min-h-11 ps-9 pe-3 py-2 bg-surface border border-sand rounded-[8px] text-[16px] text-ink focus:outline-none focus:border-brand"
             />
           </div>
 

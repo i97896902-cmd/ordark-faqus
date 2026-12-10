@@ -125,6 +125,7 @@ export const COLLECTIONS = {
   AUDIT_LOGS: 'audit_logs',
   COUNTERS: 'counters',
   PHONE_REGISTRY: 'phone_registry',
+  CUSTOMER_PROFILES: 'customer_profiles',
   ANALYTICS: 'analytics',
 } as const;
 

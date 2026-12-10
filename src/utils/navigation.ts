@@ -40,6 +40,23 @@ function safeDecode(value: string): string {
   }
 }
 
+function normalizePageAlias(rawPage: string): string {
+  const key = rawPage.trim().toLowerCase();
+  switch (key) {
+    case 'kitchen':
+    case 'kitchens':
+    case 'restaurants':
+    case 'food':
+      return 'categories';
+    case 'special-request':
+    case 'special_request':
+    case 'errand':
+      return 'custom_order';
+    default:
+      return rawPage.trim();
+  }
+}
+
 /**
  * Parses both clean URL paths (e.g. /store/store-doner-ali, /offers, /track/ord-1)
  * and legacy query-string routes (e.g. /?page=store_detail&storeId=..., /?page=offers)
@@ -54,7 +71,7 @@ export function parseLocationToRoute(pathname: string, search: string): AppRoute
 
   if (queryPage) {
     return {
-      page: queryPage,
+      page: normalizePageAlias(queryPage),
       storeId: queryStoreId,
       orderId: queryOrderId,
       courierId: queryCourierId,
@@ -93,6 +110,10 @@ export function parseLocationToRoute(pathname: string, search: string): AppRoute
         ? { page: 'store_detail', storeId: second }
         : { page: 'home' };
     case 'categories':
+    case 'kitchen':
+    case 'kitchens':
+    case 'restaurants':
+    case 'food':
       return { page: 'categories' };
     case 'offers':
       return { page: 'offers' };
@@ -112,6 +133,9 @@ export function parseLocationToRoute(pathname: string, search: string): AppRoute
       return { page: 'orders' };
     case 'custom-order':
     case 'custom_order':
+    case 'special-request':
+    case 'special_request':
+    case 'errand':
       return { page: 'custom_order' };
     case 'courier':
     case 'courier-portal':

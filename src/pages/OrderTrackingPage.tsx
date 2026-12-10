@@ -10,18 +10,23 @@ import {
   Bike,
   CheckCircle2,
   Clock,
+  UserPlus,
+  Mail,
+  Lock,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { Order, OrderStatus } from '../types';
 import {
   updateOrderStatus,
   subscribeSingleOrder,
+  linkGuestOrdersToAccount,
 } from '../services/orderService';
 import { LiveCourierTracker } from '../components/LiveCourierTracker';
 import { OrderStatusTimeline } from '../components/OrderStatusTimeline';
 import { KitchenOrderTicket } from '../components/KitchenOrderTicket';
 import { COMPLAINTS_CONTACT } from '../../shared';
 import { useAuth } from '../context/AuthContext';
+import { useInputFocusScroll } from '../hooks/useVisualViewport';
 
 interface OrderTrackingPageProps {
   initialOrder: Order;
@@ -44,13 +49,23 @@ export const OrderTrackingPage: React.FC<OrderTrackingPageProps> = ({
   onReorder,
   onSwitchToAdminForOrder,
 }) => {
-  const { isAdmin } = useAuth();
+  const { isAdmin, currentUser, loginWithEmail, loginWithGoogle, updateProfileDetails } =
+    useAuth();
+  const handleInputFocus = useInputFocusScroll();
   const [order, setOrder] = useState<Order>(initialOrder);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [statusAnnouncement, setStatusAnnouncement] = useState<string>(
     'تم تأكيد الطلب'
   );
   const [cancelling, setCancelling] = useState(false);
+
+  // Optional Post-Order Account Creation (only shown AFTER order is completed for guests)
+  const [postOrderEmail, setPostOrderEmail] = useState('');
+  const [postOrderPassword, setPostOrderPassword] = useState('');
+  const [postOrderAuthBusy, setPostOrderAuthBusy] = useState(false);
+  const [postOrderAuthError, setPostOrderAuthError] = useState<string | null>(null);
+  const [postOrderAccountLinked, setPostOrderAccountLinked] = useState(false);
+  const [dismissPostOrderSignup, setDismissPostOrderSignup] = useState(false);
 
   useEffect(() => {
     setOrder(initialOrder);
@@ -104,6 +119,68 @@ export const OrderTrackingPage: React.FC<OrderTrackingPageProps> = ({
       setCancelling(false);
     }
   };
+
+  const handlePostOrderEmailSignup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (postOrderAuthBusy) return;
+    setPostOrderAuthError(null);
+
+    if (!postOrderEmail.trim() || !postOrderEmail.includes('@')) {
+      setPostOrderAuthError('يرجى إدخال بريد إلكتروني صحيح');
+      return;
+    }
+    if (postOrderPassword.length < 6) {
+      setPostOrderAuthError('كلمة المرور يجب أن لا تقل عن 6 أحرف');
+      return;
+    }
+
+    setPostOrderAuthBusy(true);
+    try {
+      await loginWithEmail(
+        postOrderEmail.trim(),
+        postOrderPassword,
+        order.customerName,
+        order.customerPhone,
+        true
+      );
+      setPostOrderAccountLinked(true);
+      setStatusAnnouncement('تم إنشاء حسابك وربط طلبك برقم الموبايل بنجاح');
+    } catch (err: unknown) {
+      const code = (err as { code?: string })?.code || '';
+      if (code === 'auth/email-already-in-use') {
+        setPostOrderAuthError('هذا البريد مسجل بالفعل — يمكنك تسجيل الدخول به.');
+      } else {
+        setPostOrderAuthError('تعذر إنشاء الحساب حالياً، تأكد من البريد وكلمة المرور.');
+      }
+    } finally {
+      setPostOrderAuthBusy(false);
+    }
+  };
+
+  const handlePostOrderGoogleSignup = async () => {
+    if (postOrderAuthBusy) return;
+    setPostOrderAuthError(null);
+    setPostOrderAuthBusy(true);
+    try {
+      await loginWithGoogle();
+      await updateProfileDetails({
+        displayName: order.customerName,
+        phoneNumber: order.customerPhone,
+      }).catch(() => {});
+      setPostOrderAccountLinked(true);
+      setStatusAnnouncement('تم حفظ الطلب بحساب جوجل بنجاح');
+    } catch {
+      setPostOrderAuthError('تعذر المتابعة بحساب جوجل، يمكنك المحاولة مرة أخرى.');
+    } finally {
+      setPostOrderAuthBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    if (currentUser?.uid && order.customerPhone) {
+      linkGuestOrdersToAccount(currentUser.uid, order.customerPhone);
+    }
+  }, [currentUser?.uid, order.customerPhone]);
 
   return (
     <div className="max-w-[1140px] mx-auto px-3 sm:px-6 lg:px-8 pt-4 pb-24 space-y-5">
@@ -262,6 +339,104 @@ export const OrderTrackingPage: React.FC<OrderTrackingPageProps> = ({
               واتساب الشكاوى
             </a>
           </div>
+
+          {/* Post-Order Account Creation Card (Shown strictly AFTER order placement for guests) */}
+          {!currentUser && !dismissPostOrderSignup && !postOrderAccountLinked && (
+            <section
+              aria-label="حفظ الطلب وإنشاء حساب"
+              className="bg-white rounded-[14px] border border-brand/30 p-4 sm:p-5 space-y-3"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-start gap-2.5">
+                  <div className="w-9 h-9 rounded-[8px] bg-brand-light text-brand flex items-center justify-center shrink-0">
+                    <UserPlus className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h2 className="text-[15px] font-bold text-ink">
+                      احفظ طلبك واطلب أسرع في المرة القادمة (اختياري)
+                    </h2>
+                    <p className="text-[13px] text-ink-muted mt-0.5">
+                      طلبك مسجّل بالفعل برقم{' '}
+                      <span dir="ltr" className="font-mono font-bold text-ink">
+                        {order.customerPhone}
+                      </span>{' '}
+                      — أنشئ حسابك لمتابعة كل طلباتك ومكافآتك من أي جهاز.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDismissPostOrderSignup(true)}
+                  className="text-[12px] font-semibold text-ink-muted hover:text-ink px-2 py-1 shrink-0"
+                >
+                  لاحقاً
+                </button>
+              </div>
+
+              {postOrderAuthError && (
+                <div
+                  role="alert"
+                  className="p-2.5 rounded-[8px] bg-hibiscus-light border border-hibiscus/30 text-[13px] text-hibiscus"
+                >
+                  {postOrderAuthError}
+                </div>
+              )}
+
+              <form onSubmit={handlePostOrderEmailSignup} className="space-y-2.5">
+                <div className="relative">
+                  <Mail className="w-4 h-4 text-ink-muted absolute start-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="email"
+                    dir="ltr"
+                    required
+                    value={postOrderEmail}
+                    onChange={(e) => setPostOrderEmail(e.target.value)}
+                    onFocus={handleInputFocus}
+                    placeholder="name@example.com"
+                    className="w-full ps-10 pe-3.5 min-h-[44px] bg-paper focus:bg-white rounded-[8px] border border-sand text-[16px] text-ink text-end focus:outline-none focus:border-brand scroll-mb-24"
+                  />
+                </div>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-ink-muted absolute start-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="password"
+                    dir="ltr"
+                    required
+                    minLength={6}
+                    value={postOrderPassword}
+                    onChange={(e) => setPostOrderPassword(e.target.value)}
+                    onFocus={handleInputFocus}
+                    placeholder="كلمة مرور الحساب (6 أحرف على الأقل)"
+                    className="w-full ps-10 pe-3.5 min-h-[44px] bg-paper focus:bg-white rounded-[8px] border border-sand text-[16px] text-ink text-end focus:outline-none focus:border-brand scroll-mb-24"
+                  />
+                </div>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <button
+                    type="submit"
+                    disabled={postOrderAuthBusy}
+                    className="flex-1 min-h-[44px] px-4 rounded-[8px] bg-brand text-white text-[14px] font-bold disabled:opacity-50"
+                  >
+                    {postOrderAuthBusy ? 'جارٍ الحفظ...' : 'إنشاء حساب وحفظ الطلب'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={postOrderAuthBusy}
+                    onClick={handlePostOrderGoogleSignup}
+                    className="min-h-[44px] px-4 rounded-[8px] bg-paper border border-sand text-ink text-[13px] font-bold hover:bg-brand-light disabled:opacity-50"
+                  >
+                    المتابعة بجوجل
+                  </button>
+                </div>
+              </form>
+            </section>
+          )}
+
+          {postOrderAccountLinked && (
+            <div className="bg-brand-light border border-brand/30 rounded-[12px] p-3.5 flex items-center gap-2 text-[13px] font-bold text-brand">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>تم ربط طلبك بنجاح بحسابك ورقم هاتفك {order.customerPhone}.</span>
+            </div>
+          )}
         </div>
 
         {/* End Column: Courier Contact, Live Map & Detailed Status Timeline */}

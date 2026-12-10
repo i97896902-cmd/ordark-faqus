@@ -21,6 +21,16 @@ export const orderItemRequestSchema = z
   })
   .strict();
 
+export const deliveryCoordinatesSchema = z
+  .object({
+    lat: z.number().finite().min(22).max(32),
+    lng: z.number().finite().min(24).max(37),
+    accuracyMeters: z.number().finite().min(0).max(50000).optional(),
+    capturedAt: sanitizedString(10, 64).optional(),
+    consentGranted: z.literal(true),
+  })
+  .strict();
+
 export const createOrderBodySchema = z
   .object({
     storeId: sanitizedString(1, 80),
@@ -47,6 +57,7 @@ export const createOrderBodySchema = z
       .transform((val) => sanitizeUserText(val, 32).toUpperCase())
       .optional(),
     deliveryAddress: sanitizedString(5, 300),
+    deliveryCoordinates: deliveryCoordinatesSchema.optional(),
     customerName: sanitizedString(2, 100),
     customerPhone: z
       .string()

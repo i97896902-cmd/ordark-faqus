@@ -3,6 +3,7 @@ import { X, Plus, Minus, ShoppingBag, Check } from 'lucide-react';
 import { Product, Store, ProductOptionItem } from '../types';
 import { useCart } from '../context/CartContext';
 import { useDialogAccessibility } from '../hooks/useDialogAccessibility';
+import { useInputFocusScroll, useVisualViewport } from '../hooks/useVisualViewport';
 
 interface ProductModalProps {
   product: Product | null;
@@ -18,6 +19,8 @@ export const ProductModal: React.FC<ProductModalProps> = ({
   const { addToCart, setIsCartDrawerOpen } = useCart();
   const isOpen = Boolean(product && store);
   const dialogRef = useDialogAccessibility(isOpen, onClose);
+  const { viewportHeight } = useVisualViewport(isOpen);
+  const handleInputFocus = useInputFocusScroll();
 
   const [quantity, setQuantity] = useState(1);
   const [selectedOptions, setSelectedOptions] = useState<{
@@ -99,9 +102,11 @@ export const ProductModal: React.FC<ProductModalProps> = ({
     }
   };
 
+  const modalMaxHeight = isOpen ? Math.max(300, Math.round(viewportHeight - 20)) : undefined;
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/60"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-2 sm:p-4 bg-ink/60"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -112,44 +117,35 @@ export const ProductModal: React.FC<ProductModalProps> = ({
         aria-modal="true"
         aria-labelledby="product-modal-title"
         tabIndex={-1}
-        className="relative w-full max-w-lg bg-white rounded-[14px] overflow-hidden border border-sand flex flex-col max-h-[90vh]"
+        style={modalMaxHeight ? { maxHeight: `${modalMaxHeight}px` } : undefined}
+        className="relative w-full max-w-lg bg-white rounded-[14px] overflow-hidden border border-sand flex flex-col max-h-[90dvh]"
       >
-        {/* Top Product Image */}
-        <div className="relative h-56 sm:h-64 w-full bg-paper shrink-0">
-          <img
-            src={product.image || '/placeholders/product.svg'}
-            alt={product.name}
-            width={512}
-            height={256}
-            loading="lazy"
-            decoding="async"
-            onError={(e) => {
-              (e.target as HTMLImageElement).src = '/placeholders/product.svg';
-            }}
-            className="w-full h-full object-cover"
-          />
+        {/* Compact Product Header (no image) */}
+        <div className="px-4 py-3.5 sm:px-5 sm:py-4 bg-paper border-b border-sand flex items-start justify-between gap-3 shrink-0">
+          <div className="min-w-0 flex-1">
+            <span className="text-[12px] sm:text-[13px] font-semibold text-brand block truncate">
+              {product.category}
+            </span>
+            <h2
+              id="product-modal-title"
+              className="text-[17px] sm:text-[20px] font-bold text-ink line-clamp-2 mt-0.5"
+            >
+              {product.name}
+            </h2>
+          </div>
 
           <button
             type="button"
             onClick={onClose}
             aria-label="إغلاق تفاصيل المنتج"
-            className="absolute top-3 end-3 min-w-[44px] min-h-[44px] rounded-[8px] bg-white/95 text-ink border border-sand flex items-center justify-center"
+            className="min-w-[44px] min-h-[44px] rounded-[8px] bg-white text-ink border border-sand flex items-center justify-center shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
-
-          <div className="absolute bottom-3 start-3 end-3 bg-white/95 border border-sand rounded-[8px] p-3">
-            <span className="text-[13px] font-semibold text-brand block">
-              {product.category}
-            </span>
-            <h2 id="product-modal-title" className="text-[20px] font-bold text-ink">
-              {product.name}
-            </h2>
-          </div>
         </div>
 
-        {/* Scrollable Content */}
-        <div className="p-5 overflow-y-auto space-y-5 flex-1">
+        {/* Scrollable Content with bottom clearance for footer & soft keyboard */}
+        <div className="p-4 sm:p-5 pb-20 sm:pb-6 overflow-y-auto space-y-4 sm:space-y-5 flex-1">
           <p className="text-[15px] text-ink-muted">{product.description}</p>
 
           {product.optionGroups?.map((group) => {
@@ -223,8 +219,9 @@ export const ProductModal: React.FC<ProductModalProps> = ({
               type="text"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
+              onFocus={handleInputFocus}
               placeholder="مثال: بدون بصل، ثوم إضافي، الصلصة على جنب..."
-              className="w-full px-3 min-h-[44px] bg-paper border border-sand rounded-[8px] text-[15px] focus:outline-none focus:border-brand focus:bg-white"
+              className="w-full px-3 min-h-[44px] bg-paper border border-sand rounded-[8px] text-[16px] text-ink focus:outline-none focus:border-brand focus:bg-white scroll-mb-28"
             />
           </div>
         </div>

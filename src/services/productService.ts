@@ -3,19 +3,25 @@ import {
   query,
   where,
   limit,
+  startAfter,
   getDocs,
   doc,
   setDoc,
   updateDoc,
   deleteDoc,
   deleteField,
+  Query,
+  QuerySnapshot,
+  QueryDocumentSnapshot,
+  DocumentData,
 } from 'firebase/firestore';
-import { db } from '../firebase/config';
+import { db, isCurrentUserAdmin } from '../firebase/config';
 import { logFirestoreWarning, OperationType, stripUndefinedDeep } from '../firebase/errors';
 import { Product } from '../types';
 import { INITIAL_PRODUCTS } from '../data/initialData';
 
 const COLLECTION_NAME = 'products';
+const FIRESTORE_PAGE_LIMIT = 100;
 
 const LEGACY_DEMO_PRODUCT_IDS = new Set([
   'prod-1',
@@ -34,19 +40,23 @@ function isLegacyDemoProduct(prod: Partial<Product>): boolean {
 }
 
 function normalizeProductText(prod: Product): Product {
+  const normalizedName = prod.name
+    ? prod.name
+        .replace(/السايحة/g, 'الذائبة')
+        .replace(/نعناع فريش/g, 'بالنعناع الطازج')
+    : prod.name;
+  const normalizedDesc = prod.description
+    ? prod.description
+        .replace(/ساندوتشين صاج مقطعين قطع/g, 'ساندوتشان صاج مقطعان')
+        .replace(/السايحة/g, 'الذائبة')
+        .replace(/عصير مانجو فريش/g, 'عصير مانجو طازج')
+    : prod.description;
+
   return {
     ...prod,
-    name: prod.name
-      ? prod.name
-          .replace(/السايحة/g, 'الذائبة')
-          .replace(/نعناع فريش/g, 'بالنعناع الطازج')
-      : prod.name,
-    description: prod.description
-      ? prod.description
-          .replace(/ساندوتشين صاج مقطعين قطع/g, 'ساندوتشان صاج مقطعان')
-          .replace(/السايحة/g, 'الذائبة')
-          .replace(/عصير مانجو فريش/g, 'عصير مانجو طازج')
-      : prod.description,
+    name: normalizedName,
+    description: normalizedDesc,
+    image: '',
   };
 }
 
@@ -58,34 +68,59 @@ export async function getProductsByStore(storeId: string): Promise<Product[]> {
   if (LEGACY_DEMO_STORE_IDS.has(storeId)) return [];
   const seededForStore = getInstantProductsByStore(storeId);
   try {
-    const q = query(
-      collection(db, COLLECTION_NAME),
-      where('storeId', '==', storeId),
-      limit(300)
-    );
-    const snap = await Promise.race([
-      getDocs(q),
-      new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error('Firestore products fetch timeout')), 3000)
-      ),
-    ]);
+    const canAdminWrite = await isCurrentUserAdmin();
     const products: Product[] = [];
-    snap.forEach((d) => {
-      const candidate = normalizeProductText({ id: d.id, ...d.data() } as Product);
-      if (isLegacyDemoProduct(candidate)) {
-        deleteDoc(doc(db, COLLECTION_NAME, d.id)).catch(() => {});
-        return;
+    let lastDoc: QueryDocumentSnapshot<DocumentData> | null = null;
+    const maxPages = 6;
+
+    for (let page = 0; page < maxPages; page++) {
+      const q: Query<DocumentData> = lastDoc
+        ? query(
+            collection(db, COLLECTION_NAME),
+            where('storeId', '==', storeId),
+            startAfter(lastDoc),
+            limit(FIRESTORE_PAGE_LIMIT)
+          )
+        : query(
+            collection(db, COLLECTION_NAME),
+            where('storeId', '==', storeId),
+            limit(FIRESTORE_PAGE_LIMIT)
+          );
+
+      const snap: QuerySnapshot<DocumentData> = await Promise.race([
+        getDocs(q),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error('Firestore products fetch timeout')), 5000)
+        ),
+      ]);
+
+      snap.forEach((d) => {
+        const candidate = normalizeProductText({ id: d.id, ...d.data() } as Product);
+        if (isLegacyDemoProduct(candidate)) {
+          if (canAdminWrite) {
+            deleteDoc(doc(db, COLLECTION_NAME, d.id)).catch(() => {});
+          }
+          return;
+        }
+        products.push(candidate);
+      });
+
+      if (snap.docs.length < FIRESTORE_PAGE_LIMIT) {
+        break;
       }
-      products.push(candidate);
-    });
+      lastDoc = snap.docs[snap.docs.length - 1] ?? null;
+      if (!lastDoc) break;
+    }
 
     const existingIds = new Set(products.map((p) => p.id));
     for (const initProd of seededForStore) {
       if (!existingIds.has(initProd.id)) {
         products.push(initProd);
-        setDoc(doc(db, COLLECTION_NAME, initProd.id), stripUndefinedDeep(initProd), {
-          merge: true,
-        }).catch(() => {});
+        if (canAdminWrite) {
+          setDoc(doc(db, COLLECTION_NAME, initProd.id), stripUndefinedDeep(initProd), {
+            merge: true,
+          }).catch(() => {});
+        }
       }
     }
 
@@ -97,16 +132,39 @@ export async function getProductsByStore(storeId: string): Promise<Product[]> {
 
 export async function getAllProducts(): Promise<Product[]> {
   try {
-    const snap = await getDocs(query(collection(db, COLLECTION_NAME), limit(500)));
+    const canAdminWrite = await isCurrentUserAdmin();
     const products: Product[] = [];
-    snap.forEach((d) => {
-      const candidate = normalizeProductText({ id: d.id, ...d.data() } as Product);
-      if (isLegacyDemoProduct(candidate)) {
-        deleteDoc(doc(db, COLLECTION_NAME, d.id)).catch(() => {});
-        return;
+    let lastDoc: QueryDocumentSnapshot<DocumentData> | null = null;
+    const maxPages = 25;
+
+    for (let page = 0; page < maxPages; page++) {
+      const q: Query<DocumentData> = lastDoc
+        ? query(
+            collection(db, COLLECTION_NAME),
+            startAfter(lastDoc),
+            limit(FIRESTORE_PAGE_LIMIT)
+          )
+        : query(collection(db, COLLECTION_NAME), limit(FIRESTORE_PAGE_LIMIT));
+
+      const snap: QuerySnapshot<DocumentData> = await getDocs(q);
+      snap.forEach((d) => {
+        const candidate = normalizeProductText({ id: d.id, ...d.data() } as Product);
+        if (isLegacyDemoProduct(candidate)) {
+          if (canAdminWrite) {
+            deleteDoc(doc(db, COLLECTION_NAME, d.id)).catch(() => {});
+          }
+          return;
+        }
+        products.push(candidate);
+      });
+
+      if (snap.docs.length < FIRESTORE_PAGE_LIMIT) {
+        break;
       }
-      products.push(candidate);
-    });
+      lastDoc = snap.docs[snap.docs.length - 1] ?? null;
+      if (!lastDoc) break;
+    }
+
     if (products.length === 0) return INITIAL_PRODUCTS;
 
     const existingIds = new Set(products.map((p) => p.id));
@@ -126,6 +184,7 @@ export async function addProduct(product: Omit<Product, 'id'>): Promise<Product>
   const fullProduct: Product = stripUndefinedDeep({
     ...product,
     id: newId,
+    image: '',
     createdAt: new Date().toISOString(),
   });
 

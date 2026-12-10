@@ -15,7 +15,10 @@ import {
   updateOrderPaymentStatus,
   modifyOrderDetails,
 } from '../../../services/adminService';
-import { assignCourierToOrder } from '../../../services/courierService';
+import {
+  assignCourierToOrder,
+  unassignCourierFromOrder,
+} from '../../../services/courierService';
 import { awardOrderCashback } from '../../../services/walletService';
 import {
   ORDER_STATUS_LABELS,
@@ -189,9 +192,15 @@ export function useAdminOrders({
     const todayMs = startOfToday.getTime();
 
     let newCount = 0;
+    let preparingCount = 0;
+    let outForDeliveryCount = 0;
     let inProgressCount = 0;
+    let todayTotalCount = 0;
     let completedTodayCount = 0;
+    let cancelledTodayCount = 0;
     let todayRevenue = 0;
+    let todayValidOrderCount = 0;
+    let todayValidOrderSum = 0;
 
     orders.forEach((o) => {
       const createdMs = new Date(o.createdAt).getTime();
@@ -199,25 +208,48 @@ export function useAdminOrders({
 
       if (o.status === 'new' || o.status === 'under_review') {
         newCount += 1;
-      } else if (
-        o.status === 'accepted' ||
-        o.status === 'preparing' ||
-        o.status === 'out_for_delivery'
-      ) {
+      } else if (o.status === 'accepted' || o.status === 'preparing') {
+        preparingCount += 1;
+        inProgressCount += 1;
+      } else if (o.status === 'out_for_delivery') {
+        outForDeliveryCount += 1;
         inProgressCount += 1;
       }
 
-      if (o.status === 'delivered' && isToday) {
-        completedTodayCount += 1;
-        todayRevenue += Number(o.total) || 0;
+      if (isToday) {
+        todayTotalCount += 1;
+        if (o.status === 'delivered') {
+          completedTodayCount += 1;
+          todayRevenue += Number(o.total) || 0;
+        } else if (o.status === 'rejected' || o.status === 'cancelled') {
+          cancelledTodayCount += 1;
+        }
+        if (o.status !== 'rejected' && o.status !== 'cancelled') {
+          todayValidOrderCount += 1;
+          todayValidOrderSum += Number(o.total) || 0;
+        }
       }
     });
 
+    const activeCount = newCount + preparingCount + outForDeliveryCount;
+    const todayAvgOrder =
+      completedTodayCount > 0
+        ? Math.round(todayRevenue / completedTodayCount)
+        : todayValidOrderCount > 0
+        ? Math.round(todayValidOrderSum / todayValidOrderCount)
+        : 0;
+
     return {
+      activeCount,
       newCount,
+      preparingCount,
+      outForDeliveryCount,
       inProgressCount,
+      todayTotalCount,
       completedTodayCount,
+      cancelledTodayCount,
       todayRevenue,
+      todayAvgOrder,
     };
   }, [orders]);
 
@@ -289,13 +321,15 @@ export function useAdminOrders({
       });
     }
 
-    // Default sort: Unhandled new orders first (oldest waiting / most delayed first), then newest active orders
+    // Active / action-required queue sorts oldest waiting first ("الأقدم الأول")
     const sorted = [...matching].sort((a, b) => {
+      if (queueFilter === 'active' || queueFilter === 'new') {
+        return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+      }
       const aIsUnhandled = a.status === 'new' || a.status === 'under_review';
       const bIsUnhandled = b.status === 'new' || b.status === 'under_review';
       if (aIsUnhandled !== bIsUnhandled) return aIsUnhandled ? -1 : 1;
       if (aIsUnhandled && bIsUnhandled) {
-        // Most delayed new order first
         return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
       }
       return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
@@ -393,6 +427,28 @@ export function useAdminOrders({
         onNotify(`تم إسناد الطلب للمندوب «${courier.name}» وتحويله إلى «في الطريق»`, 'success');
       } catch {
         onNotify('تعذر إسناد المندوب للطلب. يرجى المحاولة مرة أخرى.', 'error');
+      } finally {
+        setActionLoadingId(null);
+      }
+    },
+    [actorName, onNotify, onActivityLogged]
+  );
+
+  const handleUnassignCourier = useCallback(
+    async (order: Order, reason = 'سحب الطلب بواسطة الإدارة') => {
+      setActionLoadingId(order.id);
+      try {
+        const updated = await unassignCourierFromOrder(order, reason);
+        setOrders((prev) => prev.map((o) => (o.id === order.id ? updated : o)));
+        recordAdminActivity(
+          `سحب الطلب من المندوب «${order.courierName || 'غير محدد'}»`,
+          `#${order.orderNumber} (${order.storeName})`,
+          actorName
+        );
+        onActivityLogged();
+        onNotify(`تم سحب الطلب #${order.orderNumber} من المندوب بنجاح`, 'success');
+      } catch {
+        onNotify('تعذر سحب الطلب من المندوب. يرجى المحاولة مرة أخرى.', 'error');
       } finally {
         setActionLoadingId(null);
       }
@@ -528,6 +584,7 @@ export function useAdminOrders({
     setPreviewImage,
     handleUpdateOrderStatus,
     handleAssignCourierInOneStep,
+    handleUnassignCourier,
     handleUpdatePaymentStatus,
     handleOpenEditOrder,
     handleSaveOrderEdit,

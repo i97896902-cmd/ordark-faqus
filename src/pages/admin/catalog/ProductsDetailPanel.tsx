@@ -126,12 +126,6 @@ export const ProductsDetailPanel: React.FC<ProductsDetailPanelProps> = ({
                     }`}
                   >
                     <div className="flex items-center gap-3 min-w-0 flex-1">
-                      <img
-                        src={prod.image}
-                        alt={prod.name}
-                        loading="lazy"
-                        className="w-12 h-12 rounded-[8px] object-cover border border-sand bg-white shrink-0"
-                      />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2 flex-wrap">
                           <p className="text-[15px] font-bold text-ink truncate">

@@ -1,12 +1,14 @@
 import React from 'react';
 import { Phone, User, Mail, Lock } from 'lucide-react';
 import { useAuthModalController } from './useAuthModalController';
+import { useInputFocusScroll } from '../../hooks/useVisualViewport';
 
 interface GuestAuthFormsPanelProps {
   ctrl: ReturnType<typeof useAuthModalController>;
 }
 
 export const GuestAuthFormsPanel: React.FC<GuestAuthFormsPanelProps> = ({ ctrl }) => {
+  const handleInputFocus = useInputFocusScroll();
   return (
     <div className="space-y-4">
       <button
@@ -73,8 +75,9 @@ export const GuestAuthFormsPanel: React.FC<GuestAuthFormsPanelProps> = ({ ctrl }
                     required
                     value={ctrl.displayName}
                     onChange={(e) => ctrl.setDisplayName(e.target.value)}
+                    onFocus={handleInputFocus}
                     placeholder="أحمد محمد"
-                    className="w-full ps-9 pe-3 min-h-[44px] text-[15px] bg-white rounded-[8px] border border-sand text-ink focus:outline-none focus:border-brand"
+                    className="w-full ps-9 pe-3 min-h-[44px] text-[16px] bg-white rounded-[8px] border border-sand text-ink focus:outline-none focus:border-brand scroll-mb-24"
                   />
                 </div>
               </div>
@@ -96,8 +99,9 @@ export const GuestAuthFormsPanel: React.FC<GuestAuthFormsPanelProps> = ({ ctrl }
                     required
                     value={ctrl.phoneNumber}
                     onChange={(e) => ctrl.setPhoneNumber(e.target.value)}
+                    onFocus={handleInputFocus}
                     placeholder="01012345678"
-                    className="w-full ps-9 pe-3 min-h-[44px] text-[15px] bg-white rounded-[8px] border border-sand text-ink text-end font-mono focus:outline-none focus:border-brand"
+                    className="w-full ps-9 pe-3 min-h-[44px] text-[16px] bg-white rounded-[8px] border border-sand text-ink text-end font-mono focus:outline-none focus:border-brand scroll-mb-24"
                   />
                 </div>
               </div>
@@ -123,8 +127,9 @@ export const GuestAuthFormsPanel: React.FC<GuestAuthFormsPanelProps> = ({ ctrl }
                 aria-describedby={ctrl.errorMsg ? 'auth-error-message' : undefined}
                 value={ctrl.email}
                 onChange={(e) => ctrl.setEmail(e.target.value)}
+                onFocus={handleInputFocus}
                 placeholder="name@example.com"
-                className="w-full ps-9 pe-3 min-h-[44px] text-[15px] bg-white rounded-[8px] border border-sand text-ink text-end focus:outline-none focus:border-brand"
+                className="w-full ps-9 pe-3 min-h-[44px] text-[16px] bg-white rounded-[8px] border border-sand text-ink text-end focus:outline-none focus:border-brand scroll-mb-24"
               />
             </div>
           </div>
@@ -146,8 +151,9 @@ export const GuestAuthFormsPanel: React.FC<GuestAuthFormsPanelProps> = ({ ctrl }
                 aria-describedby={ctrl.errorMsg ? 'auth-error-message' : undefined}
                 value={ctrl.password}
                 onChange={(e) => ctrl.setPassword(e.target.value)}
+                onFocus={handleInputFocus}
                 placeholder="••••••••"
-                className="w-full ps-9 pe-3 min-h-[44px] text-[15px] bg-white rounded-[8px] border border-sand text-ink focus:outline-none focus:border-brand"
+                className="w-full ps-9 pe-3 min-h-[44px] text-[16px] bg-white rounded-[8px] border border-sand text-ink focus:outline-none focus:border-brand scroll-mb-24"
               />
             </div>
           </div>
@@ -209,8 +215,9 @@ export const GuestAuthFormsPanel: React.FC<GuestAuthFormsPanelProps> = ({ ctrl }
                 required
                 value={ctrl.displayName}
                 onChange={(e) => ctrl.setDisplayName(e.target.value)}
+                onFocus={handleInputFocus}
                 placeholder="أحمد محمد"
-                className="w-full ps-9 pe-3 min-h-[44px] text-[15px] bg-white rounded-[8px] border border-sand text-ink focus:outline-none focus:border-brand"
+                className="w-full ps-9 pe-3 min-h-[44px] text-[16px] bg-white rounded-[8px] border border-sand text-ink focus:outline-none focus:border-brand scroll-mb-24"
               />
             </div>
           </div>
@@ -233,8 +240,9 @@ export const GuestAuthFormsPanel: React.FC<GuestAuthFormsPanelProps> = ({ ctrl }
                 aria-describedby={ctrl.errorMsg ? 'auth-error-message' : undefined}
                 value={ctrl.phoneNumber}
                 onChange={(e) => ctrl.setPhoneNumber(e.target.value)}
+                onFocus={handleInputFocus}
                 placeholder="01012345678"
-                className="w-full ps-9 pe-3 min-h-[44px] text-[15px] bg-white rounded-[8px] border border-sand text-ink text-end font-mono focus:outline-none focus:border-brand"
+                className="w-full ps-9 pe-3 min-h-[44px] text-[16px] bg-white rounded-[8px] border border-sand text-ink text-end font-mono focus:outline-none focus:border-brand scroll-mb-24"
               />
             </div>
           </div>

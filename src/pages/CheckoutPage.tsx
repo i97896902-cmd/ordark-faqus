@@ -7,7 +7,6 @@ import {
   Banknote,
   CheckCircle2,
   AlertCircle,
-  Lock,
 } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
@@ -19,8 +18,11 @@ import {
   hasUserUsedFirstOrderFreeDelivery,
 } from '../services/orderService';
 import { calculateOrderCashback } from '../services/walletService';
-import { Order } from '../types';
+import { CustomerGpsLocation, Order } from '../types';
 import { KitchenOrderTicket } from '../components/KitchenOrderTicket';
+import { ConsentGeolocationCard } from '../components/ConsentGeolocationCard';
+import { getSavedGuestContact, saveGuestContact } from '../utils/guestContact';
+import { useInputFocusScroll, useVisualViewport } from '../hooks/useVisualViewport';
 
 interface CheckoutPageProps {
   onBack: () => void;
@@ -31,7 +33,7 @@ interface CheckoutPageProps {
 export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   onBack,
   onOrderSuccess,
-  onOpenAuth,
+  onOpenAuth: _onOpenAuth,
 }) => {
   const {
     items,
@@ -49,12 +51,20 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   } = useCart();
   const { currentUser, userProfile, updateProfileDetails } = useAuth();
   const { selectedLocation, setIsLocationModalOpen } = useLocation();
+  const { keyboardHeight } = useVisualViewport();
+  const handleInputFocus = useInputFocusScroll();
+  const savedGuest = React.useMemo(() => getSavedGuestContact(), []);
 
-  const [customerName, setCustomerName] = useState(userProfile?.displayName || '');
-  const [customerPhone, setCustomerPhone] = useState(userProfile?.phoneNumber || '');
-  const [detailedAddress, setDetailedAddress] = useState(
-    selectedLocation?.detailedAddress || ''
+  const [customerName, setCustomerName] = useState(
+    userProfile?.displayName || savedGuest.name || ''
   );
+  const [customerPhone, setCustomerPhone] = useState(
+    userProfile?.phoneNumber || savedGuest.phone || ''
+  );
+  const [detailedAddress, setDetailedAddress] = useState(
+    selectedLocation?.detailedAddress || savedGuest.detailedAddress || ''
+  );
+  const [gpsLocation, setGpsLocation] = useState<CustomerGpsLocation | null>(null);
   const [notes, setNotes] = useState('');
 
   const [submitting, setSubmitting] = useState(false);
@@ -139,6 +149,11 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     isSubmittingRef.current = true;
     setSubmitting(true);
     try {
+      saveGuestContact({
+        name: customerName.trim(),
+        phone: cleanPhone,
+        detailedAddress: detailedAddress.trim(),
+      });
       if (currentUser) {
         updateProfileDetails({
           displayName: customerName.trim(),
@@ -176,6 +191,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
         customerName: customerName.trim(),
         customerPhone: cleanPhone,
         deliveryAddress: fullAddress,
+        deliveryCoordinates: gpsLocation?.consentGranted ? gpsLocation : undefined,
         storeId,
         storeName: storeName || 'متجر أوردرك',
         items: mappedOrderItems,
@@ -222,7 +238,10 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   }
 
   return (
-    <div className="max-w-[1140px] mx-auto px-3 sm:px-6 lg:px-8 pt-4 pb-24">
+    <div
+      className="max-w-[1140px] mx-auto px-3 sm:px-6 lg:px-8 pt-4 pb-32"
+      style={keyboardHeight > 0 ? { paddingBottom: `${keyboardHeight + 120}px` } : undefined}
+    >
       <button
         type="button"
         onClick={onBack}
@@ -235,35 +254,6 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
       <h1 className="font-display text-[26px] sm:text-[34px] text-ink mb-5">
         تأكيد تذكرة الطلب
       </h1>
-
-      {!currentUser && (
-        <div
-          role="region"
-          aria-label="تنبيه تسجيل الدخول"
-          className="mb-5 p-4 bg-warning-light border border-sand rounded-[14px] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-        >
-          <div className="flex items-start gap-2.5">
-            <Lock className="w-5 h-5 text-warning shrink-0 mt-0.5" />
-            <div>
-              <h2 className="text-[15px] font-bold text-ink">
-                يلزم تسجيل الدخول لإصدار تذكرة الطلب
-              </h2>
-              <p className="text-[13px] text-ink-muted">
-                سجّل دخولك لحفظ طلبك واستلام كود التسليم المكون من 4 أرقام.
-              </p>
-            </div>
-          </div>
-          {onOpenAuth && (
-            <button
-              type="button"
-              onClick={onOpenAuth}
-              className="min-h-[44px] px-4 bg-brand text-white font-semibold text-[15px] rounded-[8px] shrink-0"
-            >
-              تسجيل الدخول الآن
-            </button>
-          )}
-        </div>
-      )}
 
       {error && (
         <div
@@ -323,8 +313,9 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                     aria-describedby={error ? 'checkout-error-banner' : undefined}
                     value={customerName}
                     onChange={(e) => setCustomerName(e.target.value)}
+                    onFocus={handleInputFocus}
                     placeholder="أحمد محمد"
-                    className="w-full ps-10 pe-3.5 min-h-[44px] bg-paper focus:bg-white rounded-[8px] border border-sand text-[15px] text-ink focus:outline-none focus:border-brand"
+                    className="w-full ps-10 pe-3.5 min-h-[44px] bg-paper focus:bg-white rounded-[8px] border border-sand text-[16px] text-ink focus:outline-none focus:border-brand scroll-mb-32"
                   />
                 </div>
               </div>
@@ -348,12 +339,21 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                     aria-describedby={error ? 'checkout-error-banner' : undefined}
                     value={customerPhone}
                     onChange={(e) => setCustomerPhone(e.target.value)}
+                    onFocus={handleInputFocus}
                     placeholder="01012345678"
-                    className="w-full ps-10 pe-3.5 min-h-[44px] bg-paper focus:bg-white rounded-[8px] border border-sand text-[15px] text-ink text-end font-mono focus:outline-none focus:border-brand"
+                    className="w-full ps-10 pe-3.5 min-h-[44px] bg-paper focus:bg-white rounded-[8px] border border-sand text-[16px] text-ink text-end font-mono focus:outline-none focus:border-brand scroll-mb-32"
                   />
                 </div>
               </div>
             </div>
+
+            <ConsentGeolocationCard
+              gpsLocation={gpsLocation}
+              onGpsLocationChange={setGpsLocation}
+              onResolvedAddress={(readable) => {
+                setDetailedAddress(readable);
+              }}
+            />
 
             <div>
               <label
@@ -369,8 +369,9 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                 aria-describedby={error ? 'checkout-error-banner' : undefined}
                 value={detailedAddress}
                 onChange={(e) => setDetailedAddress(e.target.value)}
+                onFocus={handleInputFocus}
                 placeholder="اسم الشارع، رقم العمارة، الدور، أو علامة مميزة"
-                className="w-full p-3.5 bg-paper focus:bg-white rounded-[8px] border border-sand text-[15px] text-ink focus:outline-none focus:border-brand resize-none"
+                className="w-full p-3.5 bg-paper focus:bg-white rounded-[8px] border border-sand text-[16px] text-ink focus:outline-none focus:border-brand resize-none scroll-mb-32"
               />
             </div>
 
@@ -386,8 +387,9 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                 type="text"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
+                onFocus={handleInputFocus}
                 placeholder="مثال: بدون بصل، رن الجرس مرة واحدة..."
-                className="w-full px-3.5 min-h-[44px] bg-paper focus:bg-white rounded-[8px] border border-sand text-[15px] text-ink focus:outline-none focus:border-brand"
+                className="w-full px-3.5 min-h-[44px] bg-paper focus:bg-white rounded-[8px] border border-sand text-[16px] text-ink focus:outline-none focus:border-brand scroll-mb-32"
               />
             </div>
           </section>
