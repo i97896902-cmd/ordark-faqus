@@ -106,6 +106,7 @@ const KNOWN_ADMIN_EMAILS = new Set(
     'ibrahim.m.dev2@gmail.com',
     'lumerecompany@gmail.com',
     'admin@orderak.com',
+    'info.orderlek@gmail.com',
     ...(import.meta.env.VITE_ADMIN_EMAIL ? [String(import.meta.env.VITE_ADMIN_EMAIL)] : []),
   ].map((e) => e.toLowerCase().trim())
 );

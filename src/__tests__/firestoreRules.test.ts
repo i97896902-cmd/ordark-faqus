@@ -229,9 +229,11 @@ function createRulesBackedEnv(rulesText: string): UnifiedTestEnv {
     const isAdmin =
       isSignedIn &&
       (token.admin === true ||
-        token.email === 'ibrahim.m.dev2@gmail.com' ||
-        token.email === 'lumerecompany@gmail.com' ||
-        token.email === 'admin@orderak.com');
+        (token.email_verified === true &&
+          (token.email === 'ibrahim.m.dev2@gmail.com' ||
+            token.email === 'lumerecompany@gmail.com' ||
+            token.email === 'admin@orderak.com' ||
+            token.email === 'info.orderlek@gmail.com')));
     const affectedKeys = (): string[] => {
       const allKeys = new Set([...Object.keys(existingData), ...Object.keys(newData)]);
       const diff: string[] = [];
@@ -1065,6 +1067,44 @@ describe('Firestore Security Rules (@firebase/rules-unit-testing)', () => {
     // Admin can read and delete customer profiles (for privacy erasure)
     await assertSucceeds(adminDb.getDoc(adminDb.doc('customer_profiles', '01012345678')));
     await assertSucceeds(adminDb.deleteDoc(adminDb.doc('customer_profiles', '01012345678')));
+  });
+
+  it('16. grants admin privileges to verified info.orderlek@gmail.com and rejects unverified email spoofing', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await db.setDoc(db.doc('customer_profiles', '01099887766'), {
+        phone: '01099887766',
+        name: 'عميل تجريبي',
+        address: 'فاقوس - شارع الإنتاج',
+        locationConsentGranted: false,
+        ordersCount: 1,
+        totalSpent: 120,
+        lastOrderAt: '2026-12-10T10:00:00.000Z',
+      });
+    });
+
+    const unverifiedSpoofDb = testEnv
+      .authenticatedContext('spoof-user', {
+        email: 'info.orderlek@gmail.com',
+        email_verified: false,
+      })
+      .firestore();
+    const verifiedAdminDb = testEnv
+      .authenticatedContext('info-admin', {
+        email: 'info.orderlek@gmail.com',
+        email_verified: true,
+      })
+      .firestore();
+
+    await assertFails(
+      unverifiedSpoofDb.getDoc(unverifiedSpoofDb.doc('customer_profiles', '01099887766'))
+    );
+    await assertSucceeds(
+      verifiedAdminDb.getDoc(verifiedAdminDb.doc('customer_profiles', '01099887766'))
+    );
+    await assertSucceeds(
+      verifiedAdminDb.deleteDoc(verifiedAdminDb.doc('customer_profiles', '01099887766'))
+    );
   });
 });
 

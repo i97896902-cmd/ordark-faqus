@@ -4,7 +4,12 @@ import createOrderHandler, { resetCreateOrderMemoryState } from '../../api/creat
 import walletHandler from '../../api/wallet';
 import verifyPinHandler from '../../api/verify-delivery-pin';
 import orderPinHandler from '../../api/order-pin';
-import { hashDeliveryPin, verifyDeliveryPinHash, generatePinSalt } from '../../api/_admin';
+import {
+  hashDeliveryPin,
+  verifyDeliveryPinHash,
+  generatePinSalt,
+  isVerifiedAdmin,
+} from '../../api/_admin';
 import { SERVER_MESSAGES } from '../../api/_messages';
 
 // Shared in-memory mock Firestore store to verify server-side persistence across requests
@@ -616,5 +621,35 @@ describe('Round 2 Security Audit — Part 1.3: /api/verify-delivery-pin & /api/o
     await orderPinHandler(ownerCall.req, ownerCall.res as never);
     expect(ownerCall.getStatus()).toBe(200);
     expect(ownerCall.getJson().deliveryPin).toBe('9182');
+  });
+
+  it('recognizes verified info.orderlek@gmail.com as admin while rejecting unverified or non-admin accounts', () => {
+    expect(
+      isVerifiedAdmin({
+        email: 'info.orderlek@gmail.com',
+        email_verified: true,
+      } as never)
+    ).toBe(true);
+
+    expect(
+      isVerifiedAdmin({
+        email: 'INFO.ORDERLEK@GMAIL.COM',
+        email_verified: true,
+      } as never)
+    ).toBe(true);
+
+    expect(
+      isVerifiedAdmin({
+        email: 'info.orderlek@gmail.com',
+        email_verified: false,
+      } as never)
+    ).toBe(false);
+
+    expect(
+      isVerifiedAdmin({
+        email: 'customer@gmail.com',
+        email_verified: true,
+      } as never)
+    ).toBe(false);
   });
 });
