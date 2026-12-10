@@ -13,6 +13,7 @@ import {
   Users,
 } from 'lucide-react';
 import { auth } from '../firebase/config';
+import { useAuth } from '../context/AuthContext';
 import { Store as StoreType, Order, Offer, PlatformSettings } from '../types';
 import { getOffers } from '../services/offerService';
 import {
@@ -124,8 +125,11 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   initialExpandedOrderId,
   onTrackOrderAsCustomer,
 }) => {
+  const { currentUser, userProfile, sendVerificationEmail, refreshAuthStatus } = useAuth();
   const isOnline = useOnlineStatus();
   const [now, setNow] = useState<Date>(() => new Date());
+  const [sendingVerifyEmail, setSendingVerifyEmail] = useState(false);
+  const [checkingVerifyStatus, setCheckingVerifyStatus] = useState(false);
 
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 30000);
@@ -319,6 +323,66 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             </div>
           </div>
         </header>
+
+        {currentUser?.email && !currentUser.emailVerified && userProfile?.role !== 'admin' && (
+          <div
+            role="alert"
+            className="bg-[#FFFBEB] border border-[#FCD34D] rounded-[16px] px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          >
+            <div className="flex items-start gap-2.5 text-[13px] text-[#92400E]">
+              <AlertCircle className="w-5 h-5 text-[#D97706] shrink-0 mt-0.5" />
+              <div>
+                <p className="font-bold">
+                  الحساب ({currentUser.email}) غير مُفعّل البريد الإلكتروني على السحابة
+                </p>
+                <p className="text-[12px] text-[#B45309] mt-0.5">
+                  لتفعيل الحذف والتعديل والمزامنة الفورية مع باقي الأجهزة والحسابات، فعّل البريد الإلكتروني أو سجّل الدخول عبر Google.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={sendingVerifyEmail}
+                onClick={async () => {
+                  setSendingVerifyEmail(true);
+                  try {
+                    await sendVerificationEmail();
+                    handleNotify('تم إرسال رابط تفعيل البريد إلى بريدك الإلكتروني', 'success');
+                  } catch {
+                    handleNotify('تعذر إرسال رابط التفعيل حالياً. حاول بعد قليل.', 'error');
+                  } finally {
+                    setSendingVerifyEmail(false);
+                  }
+                }}
+                className="min-h-[38px] px-3.5 py-1.5 rounded-[10px] bg-[#D97706] hover:bg-[#B45309] text-white text-[12px] font-bold cursor-pointer disabled:opacity-50"
+              >
+                {sendingVerifyEmail ? 'جاري الإرسال...' : 'إرسال رابط التفعيل'}
+              </button>
+              <button
+                type="button"
+                disabled={checkingVerifyStatus}
+                onClick={async () => {
+                  setCheckingVerifyStatus(true);
+                  try {
+                    const verified = await refreshAuthStatus();
+                    if (verified) {
+                      ordersHook.handleRefreshOrders();
+                      handleNotify('تم تفعيل الحساب بنجاح ومزامنة الطلبات', 'success');
+                    } else {
+                      handleNotify('لم يتم تفعيل البريد بعد. افتح الرابط المرسل ثم أعد المحاولة.', 'error');
+                    }
+                  } finally {
+                    setCheckingVerifyStatus(false);
+                  }
+                }}
+                className="min-h-[38px] px-3 py-1.5 rounded-[10px] bg-white border border-[#F59E0B] text-[#92400E] text-[12px] font-bold cursor-pointer disabled:opacity-50"
+              >
+                {checkingVerifyStatus ? 'جاري التحقق...' : 'تحديث الحالة'}
+              </button>
+            </div>
+          </div>
+        )}
 
         <nav
           aria-label="أقسام الإدارة"

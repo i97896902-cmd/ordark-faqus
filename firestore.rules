@@ -15,11 +15,12 @@ service cloud.firestore {
     function isAdmin() {
       return isSignedIn() && (
         request.auth.token.admin == true ||
-        (request.auth.token.email_verified == true && (
-          request.auth.token.email == 'ibrahim.m.dev2@gmail.com' ||
-          request.auth.token.email == 'lumerecompany@gmail.com' ||
-          request.auth.token.email == 'admin@orderak.com' ||
-          request.auth.token.email == 'info.orderlek@gmail.com'
+        (request.auth.token.email_verified == true &&
+          request.auth.token.email is string && (
+          request.auth.token.email.lower() == 'ibrahim.m.dev2@gmail.com' ||
+          request.auth.token.email.lower() == 'lumerecompany@gmail.com' ||
+          request.auth.token.email.lower() == 'admin@orderak.com' ||
+          request.auth.token.email.lower() == 'info.orderlek@gmail.com'
         )) ||
         (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
           get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin')

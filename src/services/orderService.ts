@@ -28,6 +28,8 @@ import {
   memoryFallbackOrders,
   computeOrderDeliveryPinHash,
   normalizeEgyptianPhone,
+  markOrderPendingLocalSync,
+  markOrderSyncedWithFirestore,
   recordDeletedOrderIds,
   loadPersistedFallbackOrders,
   writeFallbackOrdersStorage,
@@ -221,9 +223,12 @@ export async function createOrder(
   normalized.deliveryPinHash = deliveryPinHash;
 
   saveCustomerOrderPin(normalized.id, pinToSave);
+  markOrderPendingLocalSync(normalized.id);
   saveMemoryFallbackOrder(normalized);
 
-  if (!persistedOnServer) {
+  if (persistedOnServer) {
+    markOrderSyncedWithFirestore(normalized.id);
+  } else {
     const firestorePayload: Record<string, unknown> = {
       ...normalized,
       id: normalized.id,
@@ -255,10 +260,12 @@ export async function createOrder(
     const writeToFirestore = async () => {
       try {
         await setDoc(doc(db, COLLECTION_NAME, normalized.id), cleanFirestoreDoc);
+        markOrderSyncedWithFirestore(normalized.id);
       } catch (firstErr) {
         await new Promise((r) => setTimeout(r, 400));
         try {
           await setDoc(doc(db, COLLECTION_NAME, normalized.id), cleanFirestoreDoc);
+          markOrderSyncedWithFirestore(normalized.id);
         } catch (secondErr) {
           logFirestoreWarning(
             secondErr || firstErr,
@@ -445,10 +452,10 @@ export async function getOrderById(orderId: string, fallback?: Order): Promise<O
     const snap = await getDoc(doc(db, COLLECTION_NAME, orderId));
     if (snap.exists()) {
       const normalized = normalizeOrder(
-        { id: snap.id, ...(snap.data() as Partial<Order>) },
+        { ...(snap.data() as Partial<Order>), id: snap.id },
         fallback
       );
-      saveMemoryFallbackOrder(normalized);
+      saveMemoryFallbackOrder(normalized, { fromFirestore: true });
       return normalized;
     }
   } catch {
@@ -471,7 +478,7 @@ export function subscribeSingleOrder(
       if (docSnap.exists()) {
         const data = docSnap.data() as Partial<Order>;
         const normalized = normalizeOrder({ ...data, id: docSnap.id }, initialOrder);
-        saveMemoryFallbackOrder(normalized);
+        saveMemoryFallbackOrder(normalized, { fromFirestore: true });
         onOrderChange(normalized);
       } else {
         const mem = memoryFallbackOrders.get(orderId);
@@ -553,6 +560,7 @@ export function subscribeCustomerOrders(
   }
 
   let latestRemote: Order[] = [];
+  let hasAuthoritativeCustomerSnapshot = false;
   const q = query(
     collection(db, COLLECTION_NAME),
     where('customerId', '==', userId),
@@ -562,13 +570,18 @@ export function subscribeCustomerOrders(
   const unsubSnapshot = onSnapshot(
     q,
     (snapshot) => {
+      hasAuthoritativeCustomerSnapshot = true;
       const list = snapshot.docs.map((d) => {
-        const norm = normalizeOrder({ id: d.id, ...(d.data() as Partial<Order>) });
-        saveMemoryFallbackOrder(norm);
+        const norm = normalizeOrder({ ...(d.data() as Partial<Order>), id: d.id });
+        saveMemoryFallbackOrder(norm, { fromFirestore: true });
         return norm;
       });
       latestRemote = list;
-      onUpdate(mergeWithFallbackOrders(list, matchesCustomer));
+      onUpdate(
+        mergeWithFallbackOrders(list, matchesCustomer, {
+          authoritativeCustomerUid: userId,
+        })
+      );
     },
     (error) => {
       logFirestoreWarning(error, OperationType.LIST, COLLECTION_NAME);
@@ -581,11 +594,23 @@ export function subscribeCustomerOrders(
   }
 
   const handleLocalEvent = () => {
-    onUpdate(mergeWithFallbackOrders(latestRemote, matchesCustomer));
+    onUpdate(
+      mergeWithFallbackOrders(
+        latestRemote,
+        matchesCustomer,
+        hasAuthoritativeCustomerSnapshot ? { authoritativeCustomerUid: userId } : undefined
+      )
+    );
   };
   const handleStorage = (e: StorageEvent) => {
     if (!e.key || e.key === FALLBACK_ORDERS_STORAGE_KEY) {
-      onUpdate(mergeWithFallbackOrders(latestRemote, matchesCustomer));
+      onUpdate(
+        mergeWithFallbackOrders(
+          latestRemote,
+          matchesCustomer,
+          hasAuthoritativeCustomerSnapshot ? { authoritativeCustomerUid: userId } : undefined
+        )
+      );
     }
   };
   window.addEventListener(ORDER_UPDATED_EVENT, handleLocalEvent);
@@ -607,8 +632,8 @@ function collectValidSnapshotOrders(
       deleteDoc(doc(db, COLLECTION_NAME, d.id)).catch(() => {});
       return;
     }
-    const norm = normalizeOrder({ id: d.id, ...(d.data() as Partial<Order>) });
-    saveMemoryFallbackOrder(norm);
+    const norm = normalizeOrder({ ...(d.data() as Partial<Order>), id: d.id });
+    saveMemoryFallbackOrder(norm, { fromFirestore: true });
     list.push(norm);
   });
   return list;
@@ -618,7 +643,9 @@ export async function refreshAllOrdersNow(): Promise<Order[]> {
   try {
     const q = query(collection(db, COLLECTION_NAME), limit(100));
     const snap = await getDocs(q);
-    return mergeWithFallbackOrders(collectValidSnapshotOrders(snap.docs));
+    return mergeWithFallbackOrders(collectValidSnapshotOrders(snap.docs), undefined, {
+      authoritativeRemote: true,
+    });
   } catch (error) {
     logFirestoreWarning(error, OperationType.LIST, COLLECTION_NAME);
     return mergeWithFallbackOrders([]);
@@ -631,14 +658,19 @@ export function subscribeAllOrders(
   let isFirstLoad = true;
   let previousCount = 0;
   let latestRemoteList: Order[] = [];
+  let hasAuthoritativeSnapshot = false;
   let activeSnapshotUnsub: Unsubscribe | null = null;
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
   let isDisposed = false;
 
-  const emitMerged = (remoteList: Order[]) => {
+  const emitMerged = (remoteList: Order[], isAuthoritative: boolean) => {
     if (isDisposed) return;
     latestRemoteList = remoteList;
-    const merged = mergeWithFallbackOrders(remoteList);
+    const merged = mergeWithFallbackOrders(
+      remoteList,
+      undefined,
+      isAuthoritative ? { authoritativeRemote: true } : undefined
+    );
     const hasNew = !isFirstLoad && merged.length > previousCount;
     previousCount = merged.length;
     isFirstLoad = false;
@@ -665,10 +697,13 @@ export function subscribeAllOrders(
     const q = query(collection(db, COLLECTION_NAME), limit(100));
     activeSnapshotUnsub = onSnapshot(
       q,
-      (snapshot) => emitMerged(collectValidSnapshotOrders(snapshot.docs)),
+      (snapshot) => {
+        hasAuthoritativeSnapshot = true;
+        emitMerged(collectValidSnapshotOrders(snapshot.docs), true);
+      },
       (error) => {
         logFirestoreWarning(error, OperationType.LIST, COLLECTION_NAME);
-        emitMerged(latestRemoteList);
+        emitMerged(latestRemoteList, hasAuthoritativeSnapshot);
         if (!isDisposed) {
           retryTimer = setTimeout(startSnapshotListener, 2500);
         }
@@ -688,10 +723,10 @@ export function subscribeAllOrders(
       .catch(() => {});
   });
 
-  const handleLocalOrderEvent = () => emitMerged(latestRemoteList);
+  const handleLocalOrderEvent = () => emitMerged(latestRemoteList, hasAuthoritativeSnapshot);
   const handleStorageEvent = (e: StorageEvent) => {
     if (!e.key || e.key === FALLBACK_ORDERS_STORAGE_KEY) {
-      emitMerged(latestRemoteList);
+      emitMerged(latestRemoteList, hasAuthoritativeSnapshot);
     }
   };
 
@@ -712,17 +747,37 @@ export function subscribeAllOrders(
   };
 }
 
+function mapDeleteOrderError(error: unknown): Error {
+  const msg = error instanceof Error ? error.message : String(error ?? '');
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code?: unknown }).code ?? '')
+      : '';
+  if (
+    code.includes('permission-denied') ||
+    code.includes('unauthenticated') ||
+    msg.includes('Missing or insufficient permissions') ||
+    msg.includes('permission-denied')
+  ) {
+    return new Error(
+      'ليس لديك صلاحية حذف الطلبات من السحابة. تأكد من تسجيل الدخول بحساب أدمن مفعّل البريد الإلكتروني.'
+    );
+  }
+  return new Error('تعذر حذف الطلب من قاعدة البيانات. تحقق من اتصال الإنترنت وأعد المحاولة.');
+}
+
 export async function deleteOrderById(orderId: string): Promise<boolean> {
   const cleanId = String(orderId || '').trim();
   if (!cleanId) return false;
-
-  recordDeletedOrderIds([cleanId]);
 
   try {
     await deleteDoc(doc(db, COLLECTION_NAME, cleanId));
   } catch (error) {
     logFirestoreWarning(error, OperationType.DELETE, `${COLLECTION_NAME}/${cleanId}`);
+    throw mapDeleteOrderError(error);
   }
+
+  recordDeletedOrderIds([cleanId]);
 
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent(ORDER_UPDATED_EVENT));
@@ -736,20 +791,39 @@ export async function deleteOrdersBulk(orderIds: string[]): Promise<number> {
   );
   if (uniqueIds.length === 0) return 0;
 
-  recordDeletedOrderIds(uniqueIds);
+  const succeededIds: string[] = [];
+  let firstError: unknown = null;
 
-  await Promise.allSettled(
-    uniqueIds.map((id) =>
-      deleteDoc(doc(db, COLLECTION_NAME, id)).catch((error) => {
+  await Promise.all(
+    uniqueIds.map(async (id) => {
+      try {
+        await deleteDoc(doc(db, COLLECTION_NAME, id));
+        succeededIds.push(id);
+      } catch (error) {
+        if (!firstError) firstError = error;
         logFirestoreWarning(error, OperationType.DELETE, `${COLLECTION_NAME}/${id}`);
-      })
-    )
+      }
+    })
   );
 
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent(ORDER_UPDATED_EVENT));
+  if (succeededIds.length > 0) {
+    recordDeletedOrderIds(succeededIds);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent(ORDER_UPDATED_EVENT));
+    }
   }
-  return uniqueIds.length;
+
+  if (firstError) {
+    const mapped = mapDeleteOrderError(firstError);
+    if (succeededIds.length > 0) {
+      throw new Error(
+        `تم حذف ${succeededIds.length} طلب وتعذر حذف ${uniqueIds.length - succeededIds.length} طلب: ${mapped.message}`
+      );
+    }
+    throw mapped;
+  }
+
+  return succeededIds.length;
 }
 
 export async function deleteOrderWithPassword(

@@ -671,7 +671,9 @@ export function useAdminOrders({
       if (msg.includes('كلمة مرور')) {
         setDeletePasswordError(msg);
       } else {
-        onNotify('تعذر حذف الطلب. حاول مرة أخرى.', 'error');
+        const displayMsg = msg || 'تعذر حذف الطلب من قاعدة البيانات. حاول مرة أخرى.';
+        setDeletePasswordError(displayMsg);
+        onNotify(displayMsg, 'error');
       }
     } finally {
       setIsDeletingOrders(false);
@@ -725,7 +727,10 @@ export function useAdminOrders({
       if (msg.includes('كلمة مرور')) {
         setDeletePasswordError(msg);
       } else {
-        onNotify('تعذر حذف الطلبات المحددة.', 'error');
+        refreshAllOrdersNow().then(setOrders).catch(() => {});
+        const displayMsg = msg || 'تعذر حذف الطلبات المحددة من قاعدة البيانات.';
+        setDeletePasswordError(displayMsg);
+        onNotify(displayMsg, 'error');
       }
     } finally {
       setIsDeletingOrders(false);

@@ -298,4 +298,50 @@ describe('Admin Orders Export, Delete & Deferred Delivery Fee Flow', () => {
     expect(stats.todayRevenue).toBe(30); // 20 + 10 delivery fees only
     expect(stats.todayAvgOrder).toBe(15); // Math.round(30 / 2)
   });
+
+  it('throws and does NOT hide order locally when Firestore deleteDoc fails (e.g. permission-denied or offline)', async () => {
+    const { deleteDoc } = await import('firebase/firestore');
+    const mockedDeleteDoc = vi.mocked(deleteDoc);
+    const o1 = makeOrder({ id: 'ord-perm-fail', orderNumber: 'ORDK-FAIL-1' });
+    saveMemoryFallbackOrder(o1, { fromFirestore: true });
+
+    mockedDeleteDoc.mockRejectedValueOnce(
+      Object.assign(new Error('Missing or insufficient permissions'), {
+        code: 'permission-denied',
+      })
+    );
+
+    await expect(deleteOrderById('ord-perm-fail')).rejects.toThrow('ليس لديك صلاحية حذف الطلبات');
+    // Must STILL appear locally so UI does not pretend it was deleted on another device
+    expect(mergeWithFallbackOrders([o1]).map((o) => o.id)).toEqual(['ord-perm-fail']);
+
+    mockedDeleteDoc.mockRejectedValueOnce(new Error('network-error'));
+    await expect(deleteOrdersBulk(['ord-perm-fail'])).rejects.toThrow('تعذر حذف الطلب من قاعدة البيانات');
+    expect(mergeWithFallbackOrders([o1]).map((o) => o.id)).toEqual(['ord-perm-fail']);
+  });
+
+  it('prunes stale Firestore-cached orders when an authoritative remote snapshot omits them (deleted from another device)', async () => {
+    const { markOrderPendingLocalSync } = await import('../services/orderHelpers');
+    const deletedOnOtherDevice = makeOrder({ id: 'ord-remote-deleted', orderNumber: 'ORDK-R1' });
+    const stillActive = makeOrder({ id: 'ord-remote-active', orderNumber: 'ORDK-R2' });
+    const offlinePending = makeOrder({ id: 'ord-offline-pending', orderNumber: 'ORDK-P1' });
+
+    // Device 2 previously synced both remote orders from Firestore
+    saveMemoryFallbackOrder(deletedOnOtherDevice, { fromFirestore: true });
+    saveMemoryFallbackOrder(stillActive, { fromFirestore: true });
+    // Plus a newly created offline order not yet synced
+    markOrderPendingLocalSync(offlinePending.id);
+    saveMemoryFallbackOrder(offlinePending);
+
+    // Authoritative snapshot arrives after Device 1 deleted 'ord-remote-deleted'
+    const reconciled = mergeWithFallbackOrders([stillActive], undefined, {
+      authoritativeRemote: true,
+    });
+
+    expect(reconciled.map((o) => o.id)).toEqual(['ord-remote-active', 'ord-offline-pending']);
+    expect(reconciled.some((o) => o.id === 'ord-remote-deleted')).toBe(false);
+
+    // Subsequent offline/local merges also must NOT resurrect 'ord-remote-deleted'
+    expect(mergeWithFallbackOrders([]).some((o) => o.id === 'ord-remote-deleted')).toBe(false);
+  });
 });

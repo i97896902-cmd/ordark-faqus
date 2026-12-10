@@ -12,6 +12,7 @@ import {
   signInWithPhoneNumber,
   ConfirmationResult,
   sendPasswordResetEmail,
+  sendEmailVerification,
   signOut,
 } from 'firebase/auth';
 import { doc, getDoc, setDoc, updateDoc, onSnapshot } from 'firebase/firestore';
@@ -49,6 +50,8 @@ interface AuthContextType {
   deleteAddress: (addressId: string) => Promise<void>;
   toggleFavoriteStore: (storeId: string) => Promise<void>;
   isStoreFavorited: (storeId: string) => boolean;
+  sendVerificationEmail: () => Promise<void>;
+  refreshAuthStatus: () => Promise<boolean>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -495,6 +498,25 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return guestFavorites.includes(storeId);
   };
 
+  const sendVerificationEmail = async () => {
+    if (!auth.currentUser) return;
+    await sendEmailVerification(auth.currentUser);
+  };
+
+  const refreshAuthStatus = async (): Promise<boolean> => {
+    const user = auth.currentUser;
+    if (!user) return false;
+    await user.reload();
+    await user.getIdToken(true);
+    const refreshed = auth.currentUser;
+    if (refreshed) {
+      setCurrentUser(refreshed);
+      await syncProfile(refreshed).catch(() => {});
+      return Boolean(refreshed.emailVerified);
+    }
+    return false;
+  };
+
   const userEmail = (currentUser?.email || '').toLowerCase().trim();
   const isAdmin = Boolean(
     currentUser &&
@@ -521,6 +543,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         deleteAddress,
         toggleFavoriteStore,
         isStoreFavorited,
+        sendVerificationEmail,
+        refreshAuthStatus,
       }}
     >
       {children}

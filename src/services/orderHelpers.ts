@@ -5,6 +5,7 @@ import { convertArabicAndPersianDigits } from '../../shared';
 export const ORDER_UPDATED_EVENT = 'orderak-order-updated';
 export const FALLBACK_ORDERS_STORAGE_KEY = 'orderak_fallback_orders_v1';
 const DELETED_ORDER_IDS_STORAGE_KEY = 'orderak_deleted_order_ids_v1';
+const PENDING_SYNC_ORDER_IDS_STORAGE_KEY = 'orderak_pending_sync_order_ids_v1';
 export const TEST_PROBE_ORDER_IDS = new Set([
   'order-live-verify-1',
   'test-probe-1',
@@ -15,6 +16,7 @@ export const TEST_PROBE_ORDER_IDS = new Set([
 export const memoryCustomerPins = new Map<string, string>();
 export const memoryFallbackOrders = new Map<string, Order>();
 const memoryDeletedOrderIds = new Set<string>();
+const memoryPendingSyncOrderIds = new Set<string>();
 
 const ORDER_DELETION_PASSWORD = '15112026';
 
@@ -73,6 +75,49 @@ function loadDeletedOrderIds(): void {
   }
 }
 
+function loadPendingSyncOrderIds(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const raw = window.localStorage.getItem(PENDING_SYNC_ORDER_IDS_STORAGE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      for (const id of parsed) {
+        if (typeof id === 'string' && id.trim() && !memoryDeletedOrderIds.has(id.trim())) {
+          memoryPendingSyncOrderIds.add(id.trim());
+        }
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function writePendingSyncOrderIds(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const compact = Array.from(memoryPendingSyncOrderIds).slice(-100);
+    window.localStorage.setItem(PENDING_SYNC_ORDER_IDS_STORAGE_KEY, JSON.stringify(compact));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function markOrderPendingLocalSync(orderId: string): void {
+  const cleanId = String(orderId || '').trim();
+  if (!cleanId || memoryDeletedOrderIds.has(cleanId)) return;
+  memoryPendingSyncOrderIds.add(cleanId);
+  writePendingSyncOrderIds();
+}
+
+export function markOrderSyncedWithFirestore(orderId: string): void {
+  const cleanId = String(orderId || '').trim();
+  if (!cleanId) return;
+  if (memoryPendingSyncOrderIds.delete(cleanId)) {
+    writePendingSyncOrderIds();
+  }
+}
+
 export function writeFallbackOrdersStorage(): void {
   if (typeof window === 'undefined') return;
   try {
@@ -88,13 +133,16 @@ export function writeFallbackOrdersStorage(): void {
 
 export function recordDeletedOrderIds(orderIds: string[]): void {
   loadDeletedOrderIds();
+  loadPendingSyncOrderIds();
   for (const rawId of orderIds) {
     const id = String(rawId || '').trim();
     if (!id) continue;
     memoryDeletedOrderIds.add(id);
+    memoryPendingSyncOrderIds.delete(id);
     memoryFallbackOrders.delete(id);
     memoryCustomerPins.delete(id);
   }
+  writePendingSyncOrderIds();
   writeFallbackOrdersStorage();
   if (typeof window !== 'undefined') {
     try {
@@ -108,6 +156,7 @@ export function recordDeletedOrderIds(orderIds: string[]): void {
 
 export function loadPersistedFallbackOrders(): void {
   loadDeletedOrderIds();
+  loadPendingSyncOrderIds();
   if (typeof window === 'undefined') return;
   try {
     const raw = window.localStorage.getItem(FALLBACK_ORDERS_STORAGE_KEY);
@@ -135,24 +184,69 @@ export function loadPersistedFallbackOrders(): void {
 
 loadPersistedFallbackOrders();
 
-export function saveMemoryFallbackOrder(order: Order): void {
+export function saveMemoryFallbackOrder(
+  order: Order,
+  options?: { fromFirestore?: boolean }
+): void {
   if (!order?.id || TEST_PROBE_ORDER_IDS.has(order.id) || memoryDeletedOrderIds.has(order.id)) {
     return;
+  }
+  if (options?.fromFirestore) {
+    markOrderSyncedWithFirestore(order.id);
   }
   const cleanOrder: Order = { ...order };
   delete cleanOrder.deliveryPin;
   memoryFallbackOrders.set(cleanOrder.id, cleanOrder);
   if (typeof window !== 'undefined') {
     writeFallbackOrdersStorage();
-    window.dispatchEvent(new CustomEvent(ORDER_UPDATED_EVENT, { detail: cleanOrder }));
+    if (!options?.fromFirestore) {
+      window.dispatchEvent(new CustomEvent(ORDER_UPDATED_EVENT, { detail: cleanOrder }));
+    }
   }
+}
+
+export interface MergeOrdersOptions {
+  authoritativeRemote?: boolean;
+  authoritativeCustomerUid?: string;
 }
 
 export function mergeWithFallbackOrders(
   firestoreOrders: Order[],
-  filterFn?: (order: Order) => boolean
+  filterFn?: (order: Order) => boolean,
+  options?: MergeOrdersOptions
 ): Order[] {
   loadPersistedFallbackOrders();
+
+  if (options?.authoritativeRemote) {
+    const remoteIds = new Set(firestoreOrders.map((o) => o.id));
+    let pruned = false;
+    for (const [id] of memoryFallbackOrders.entries()) {
+      if (!remoteIds.has(id) && !memoryPendingSyncOrderIds.has(id)) {
+        memoryFallbackOrders.delete(id);
+        pruned = true;
+      }
+    }
+    if (pruned) {
+      writeFallbackOrdersStorage();
+    }
+  } else if (options?.authoritativeCustomerUid) {
+    const remoteIds = new Set(firestoreOrders.map((o) => o.id));
+    let pruned = false;
+    for (const [id, ord] of memoryFallbackOrders.entries()) {
+      if (
+        ord.customerId === options.authoritativeCustomerUid &&
+        !remoteIds.has(id) &&
+        !memoryPendingSyncOrderIds.has(id)
+      ) {
+        memoryFallbackOrders.delete(id);
+        pruned = true;
+      }
+    }
+    if (pruned) {
+      writeFallbackOrdersStorage();
+    }
+  }
+
   const byId = new Map<string, Order>();
 
   const acceptOrder = (ord: Order) => {
@@ -340,11 +434,13 @@ export function generateOrderNumber(): string {
 export function clearMemoryOrdersForTests(): void {
   memoryFallbackOrders.clear();
   memoryDeletedOrderIds.clear();
+  memoryPendingSyncOrderIds.clear();
   memoryCustomerPins.clear();
   if (typeof window !== 'undefined') {
     try {
       window.localStorage.removeItem(FALLBACK_ORDERS_STORAGE_KEY);
       window.localStorage.removeItem(DELETED_ORDER_IDS_STORAGE_KEY);
+      window.localStorage.removeItem(PENDING_SYNC_ORDER_IDS_STORAGE_KEY);
     } catch {
       // ignore storage errors
     }

@@ -226,14 +226,15 @@ function createRulesBackedEnv(rulesText: string): UnifiedTestEnv {
     const { collection, docId, op, uid, token, existingData = {}, newData = {} } = params;
     const isSignedIn = uid !== null && uid.length > 0;
     const isOwner = (targetUid: string) => isSignedIn && uid === targetUid;
+    const normalizedEmail = typeof token.email === 'string' ? token.email.toLowerCase() : '';
     const isAdmin =
       isSignedIn &&
       (token.admin === true ||
         (token.email_verified === true &&
-          (token.email === 'ibrahim.m.dev2@gmail.com' ||
-            token.email === 'lumerecompany@gmail.com' ||
-            token.email === 'admin@orderak.com' ||
-            token.email === 'info.orderlek@gmail.com')));
+          (normalizedEmail === 'ibrahim.m.dev2@gmail.com' ||
+            normalizedEmail === 'lumerecompany@gmail.com' ||
+            normalizedEmail === 'admin@orderak.com' ||
+            normalizedEmail === 'info.orderlek@gmail.com')));
     const affectedKeys = (): string[] => {
       const allKeys = new Set([...Object.keys(existingData), ...Object.keys(newData)]);
       const diff: string[] = [];

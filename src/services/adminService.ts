@@ -438,7 +438,7 @@ export async function confirmOrderAndSetDeliveryFee(
     const snap = await getDoc(docRef);
     if (snap.exists()) {
       currentData = normalizeOrder(
-        { id: snap.id, ...(snap.data() as Partial<Order>) },
+        { ...(snap.data() as Partial<Order>), id: snap.id },
         baseOrder
       );
     }
