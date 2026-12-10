@@ -2,7 +2,6 @@ import React, { useState, useEffect, useCallback, useMemo, Suspense, lazy } from
 import {
   ShoppingBag,
   Store,
-  Bike,
   Tag,
   BarChart3,
   Settings,
@@ -18,7 +17,6 @@ import {
   Store as StoreType,
   Order,
   Offer,
-  DeliveryCourier,
   PlatformSettings,
 } from '../types';
 import { getOffers } from '../services/offerService';
@@ -29,7 +27,6 @@ import {
   DatabaseStats,
   AppAnalyticsStats,
 } from '../services/adminService';
-import { subscribeCouriers } from '../services/courierService';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import {
   AdminTabId,
@@ -43,9 +40,6 @@ const OrdersTab = lazy(() =>
 );
 const CatalogTab = lazy(() =>
   import('./admin/CatalogTab').then((m) => ({ default: m.CatalogTab }))
-);
-const CouriersTab = lazy(() =>
-  import('./admin/CouriersTab').then((m) => ({ default: m.CouriersTab }))
 );
 const OffersTab = lazy(() =>
   import('./admin/OffersTab').then((m) => ({ default: m.OffersTab }))
@@ -63,7 +57,6 @@ const CustomersTab = lazy(() =>
 interface AdminDashboardPageProps {
   stores: StoreType[];
   onRefreshStores: () => void;
-  onOpenCourierPortal?: (courierId: string) => void;
   initialExpandedOrderId?: string | null;
   onTrackOrderAsCustomer?: (order: Order) => void;
 }
@@ -73,7 +66,6 @@ const VALID_TABS: AdminTabId[] = [
   'customers',
   'reports',
   'catalog',
-  'couriers',
   'offers',
   'settings',
 ];
@@ -83,7 +75,6 @@ const TAB_SUBTITLES: Record<AdminTabId, string> = {
   customers: 'دليل العملاء',
   reports: 'المبيعات والتقارير',
   catalog: 'إدارة المتاجر والمنيو',
-  couriers: 'متابعة المناديب',
   offers: 'العروض والكوبونات',
   settings: 'إعدادات المنصة',
 };
@@ -105,7 +96,6 @@ function formatHeaderClock(date: Date): { dateText: string; timeText: string } {
 export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   stores,
   onRefreshStores,
-  onOpenCourierPortal,
   initialExpandedOrderId,
   onTrackOrderAsCustomer,
 }) => {
@@ -178,14 +168,6 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       handleSelectTab('orders');
     }
   }, [initialExpandedOrderId, handleSelectTab]);
-
-  const [couriers, setCouriers] = useState<DeliveryCourier[]>([]);
-  useEffect(() => {
-    const unsub = subscribeCouriers((list) => {
-      setCouriers(list);
-    });
-    return () => unsub();
-  }, []);
 
   const [offers, setOffers] = useState<Offer[]>([]);
   const [platformSettings, setPlatformSettings] = useState<PlatformSettings>({
@@ -271,12 +253,6 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       label: 'المتاجر والمنيو',
       shortLabel: 'المتاجر',
       icon: Store,
-    },
-    {
-      id: 'couriers',
-      label: 'المناديب',
-      shortLabel: 'المناديب',
-      icon: Bike,
     },
     {
       id: 'offers',
@@ -420,7 +396,6 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             {activeTab === 'orders' && (
               <OrdersTab
                 {...ordersHook}
-                couriers={couriers}
                 onTrackOrderAsCustomer={onTrackOrderAsCustomer}
               />
             )}
@@ -442,7 +417,6 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               <ReportsTab
                 orders={ordersHook.orders}
                 stores={stores}
-                couriers={couriers}
                 appAnalytics={appAnalytics}
                 onNotify={handleNotify}
                 initialSelectedStoreId={selectedReportStoreId}
@@ -458,19 +432,6 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 onNotify={handleNotify}
                 onActivityLogged={refreshActivityLog}
                 onOpenStoreReport={handleOpenStoreReport}
-              />
-            )}
-
-            {activeTab === 'couriers' && (
-              <CouriersTab
-                couriers={couriers}
-                orders={ordersHook.orders}
-                onOpenCourierPortal={(courierId) =>
-                  onOpenCourierPortal && onOpenCourierPortal(courierId)
-                }
-                actorName={actorName}
-                onNotify={handleNotify}
-                onActivityLogged={refreshActivityLog}
               />
             )}
 
@@ -505,7 +466,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         aria-label="شريط التنقل السفلي"
         className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-[#E6EBE8] px-1.5 py-1"
       >
-        <div className="grid grid-cols-7 gap-0.5">
+        <div className="grid grid-cols-6 gap-0.5">
           {navTabs.map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;

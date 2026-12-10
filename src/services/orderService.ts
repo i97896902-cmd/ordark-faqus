@@ -20,7 +20,40 @@ import { apiRequest, generateClientIdempotencyKey } from '../lib/apiClient';
 import { AR_MESSAGES } from '../i18n/ar';
 import { getSavedGuestContact, saveGuestContact } from '../utils/guestContact';
 import { upsertCustomerProfileFromOrder } from './customerProfileService';
-import { computeOrderDeliveryPinHash } from '../utils/courierCodeHash';
+
+function normalizeNumericPin(input: string): string {
+  const arabicDigits = '٠١٢٣٤٥٦٧٨٩';
+  const persianDigits = '۰۱۲۳۴۵۶۷۸۹';
+  let converted = '';
+  for (const ch of String(input || '')) {
+    const arIdx = arabicDigits.indexOf(ch);
+    const faIdx = persianDigits.indexOf(ch);
+    if (arIdx !== -1) {
+      converted += String(arIdx);
+    } else if (faIdx !== -1) {
+      converted += String(faIdx);
+    } else {
+      converted += ch;
+    }
+  }
+  return converted.replace(/\D/g, '');
+}
+
+function computeOrderDeliveryPinHash(orderId: string, pin: string): string {
+  const cleanOrderId = String(orderId || '').trim();
+  const cleanPin = normalizeNumericPin(pin).slice(0, 4);
+  const payload = `orderak-delivery-pin-v1:${cleanOrderId}:${cleanPin}`;
+  let h1 = 0x811c9dc5;
+  let h2 = 0x01000193;
+  for (let i = 0; i < payload.length; i += 1) {
+    const ch = payload.charCodeAt(i);
+    h1 ^= ch;
+    h1 = Math.imul(h1, 0x01000193) >>> 0;
+    h2 ^= (ch + i * 31) & 0xff;
+    h2 = Math.imul(h2, 0x85ebca6b) >>> 0;
+  }
+  return `${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')}`;
+}
 
 const COLLECTION_NAME = 'orders';
 export const ORDER_UPDATED_EVENT = 'orderak-order-updated';
@@ -306,12 +339,7 @@ function mergeOrderStatusHistory(
       previousStatus: latestEntry?.status,
       timestamp: updatedAt || new Date().toISOString(),
       note: statusNotes,
-      actor:
-        currentStatus === 'preparing'
-          ? 'store'
-          : currentStatus === 'out_for_delivery' || currentStatus === 'delivered'
-          ? 'courier'
-          : 'admin',
+      actor: currentStatus === 'preparing' ? 'store' : 'admin',
     });
   }
 
@@ -632,8 +660,6 @@ export async function updateOrderStatus(
       ? 'customer'
       : status === 'preparing'
       ? 'store'
-      : status === 'out_for_delivery'
-      ? 'courier'
       : 'admin';
 
   try {
@@ -923,132 +949,6 @@ export function subscribeCustomerOrders(
     unsubSnapshot();
     window.removeEventListener(ORDER_UPDATED_EVENT, handleLocalEvent);
     window.removeEventListener('storage', handleStorage);
-  };
-}
-
-export function subscribeCourierOrders(
-  courierId: string,
-  canViewAll: boolean,
-  onUpdate: (orders: Order[]) => void
-): Unsubscribe {
-  if (canViewAll) {
-    return subscribeAllOrders((allOrders) => {
-      onUpdate(allOrders);
-    });
-  }
-
-  if (!courierId) {
-    onUpdate([]);
-    return () => {};
-  }
-
-  const isRelevantForCourier = (o: Order): boolean => {
-    if (o.courierId === courierId) return true;
-    const isUnassignedReady =
-      (!o.courierId || o.courierId === '') &&
-      (o.status === 'accepted' || o.status === 'preparing');
-    return isUnassignedReady;
-  };
-
-  let latestAssignedRemote: Order[] = [];
-  let latestAvailableRemote: Order[] = [];
-
-  const emitCombined = () => {
-    const combinedRemote = [...latestAssignedRemote, ...latestAvailableRemote];
-    onUpdate(mergeWithFallbackOrders(combinedRemote, isRelevantForCourier));
-  };
-
-  emitCombined();
-
-  let assignedUnsub: Unsubscribe | null = null;
-  let availableUnsub: Unsubscribe | null = null;
-  let isDisposed = false;
-
-  const attachRemote = () => {
-    if (assignedUnsub) {
-      assignedUnsub();
-      assignedUnsub = null;
-    }
-    if (availableUnsub) {
-      availableUnsub();
-      availableUnsub = null;
-    }
-    if (isDisposed || !auth.currentUser) return;
-
-    const assignedQuery = query(
-      collection(db, COLLECTION_NAME),
-      where('courierId', '==', courierId),
-      limit(100)
-    );
-    assignedUnsub = onSnapshot(
-      assignedQuery,
-      (snapshot) => {
-        latestAssignedRemote = snapshot.docs.map((d) => {
-          const norm = normalizeOrder({ id: d.id, ...(d.data() as Partial<Order>) });
-          saveMemoryFallbackOrder(norm);
-          return norm;
-        });
-        emitCombined();
-      },
-      (error) => {
-        logFirestoreWarning(error, OperationType.LIST, COLLECTION_NAME);
-        emitCombined();
-      }
-    );
-
-    const availableQuery = query(
-      collection(db, COLLECTION_NAME),
-      where('status', 'in', ['accepted', 'preparing']),
-      limit(50)
-    );
-    availableUnsub = onSnapshot(
-      availableQuery,
-      (snapshot) => {
-        latestAvailableRemote = snapshot.docs
-          .map((d) => normalizeOrder({ id: d.id, ...(d.data() as Partial<Order>) }))
-          .filter((o) => !o.courierId || o.courierId === '');
-        emitCombined();
-      },
-      () => {
-        emitCombined();
-      }
-    );
-  };
-
-  attachRemote();
-
-  const authUnsub = onAuthStateChanged(auth, (user) => {
-    if (isDisposed) return;
-    if (user) {
-      attachRemote();
-    } else {
-      latestAssignedRemote = [];
-      latestAvailableRemote = [];
-      emitCombined();
-    }
-  });
-
-  const handleLocalEvent = () => emitCombined();
-  const handleStorageEvent = (e: StorageEvent) => {
-    if (!e.key || e.key === FALLBACK_ORDERS_STORAGE_KEY) {
-      emitCombined();
-    }
-  };
-
-  if (typeof window !== 'undefined') {
-    window.addEventListener(ORDER_UPDATED_EVENT, handleLocalEvent);
-    window.addEventListener('storage', handleStorageEvent);
-  }
-
-  return () => {
-    isDisposed = true;
-    authUnsub();
-    if (assignedUnsub) assignedUnsub();
-    if (availableUnsub) availableUnsub();
-    if (typeof window !== 'undefined') {
-      window.removeEventListener(ORDER_UPDATED_EVENT, handleLocalEvent);
-      window.removeEventListener('storage', handleStorageEvent);
-    }
   };
 }
 

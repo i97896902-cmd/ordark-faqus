@@ -142,7 +142,7 @@ async function testConnection() {
     return;
   }
   try {
-    await getDocFromServer(doc(db, 'settings', 'couriers_registry'));
+    await getDocFromServer(doc(db, 'settings', 'general'));
     isFirestoreAvailable = true;
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);

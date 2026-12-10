@@ -23,48 +23,6 @@ service cloud.firestore {
       );
     }
 
-    function isCourierLeader() {
-      return isSignedIn() && (
-        request.auth.token.role == 'courier_leader' ||
-        request.auth.token.courierLeader == true ||
-        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'courier_leader')
-      );
-    }
-
-    function isCourierEmailDomain() {
-      return isSignedIn() &&
-        request.auth.token.email is string &&
-        request.auth.token.email.lower().matches('^[^@\\s]+@(courier\\.orderak\\.com|couriers\\.orderak\\.com|delivery\\.orderak\\.com|captain\\.orderak\\.com|orderak-courier\\.com)$');
-    }
-
-    function isCourier() {
-      return isSignedIn() && (
-        request.auth.token.role == 'courier' ||
-        request.auth.token.role == 'courier_leader' ||
-        request.auth.token.courierLeader == true ||
-        request.auth.token.courierId != null ||
-        isCourierEmailDomain() ||
-        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['courier', 'courier_leader'])
-      );
-    }
-
-    function isAssignedCourier(orderData) {
-      return isCourier() && (
-        orderData.courierId == request.auth.uid ||
-        orderData.courierId == request.auth.token.courierId ||
-        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-          orderData.courierId == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.courierId)
-      );
-    }
-
-    function isUnassignedReadyOrder(orderData) {
-      return isCourier()
-        && (!('courierId' in orderData) || orderData.courierId == '')
-        && orderData.status in ['accepted', 'preparing'];
-    }
-
     function hasBoundedQueryLimit() {
       return request.query.limit == null || request.query.limit <= 100;
     }
@@ -93,18 +51,6 @@ service cloud.firestore {
       return lat is number && lng is number &&
         lat >= 22 && lat <= 32 &&
         lng >= 24 && lng <= 37;
-    }
-
-    function isValidCourierLocationFields(data) {
-      return (
-        !('currentLocation' in data) || (
-          data.currentLocation is map &&
-          isValidEgyptLatLng(data.currentLocation.lat, data.currentLocation.lng)
-        )
-      ) && (
-        !('latitude' in data && 'longitude' in data) ||
-        isValidEgyptLatLng(data.latitude, data.longitude)
-      );
     }
 
     function isValidStoreFields(data) {
@@ -195,42 +141,8 @@ service cloud.firestore {
       ]);
     }
 
-    // Helper: verifies that a user claiming role 'courier' or 'courier_leader' on /users/{uid}
-    // actually has a matching courier document created by the Admin in /couriers/{courierId}
-    function isClaimingOwnCourierDoc(data) {
-      return isSignedIn()
-        && ('courierId' in data)
-        && data.courierId is string
-        && data.courierId.size() >= 3
-        && data.courierId.size() <= 120
-        && exists(/databases/$(database)/documents/couriers/$(data.courierId))
-        && (
-          get(/databases/$(database)/documents/couriers/$(data.courierId)).data.email == request.auth.token.email ||
-          (request.auth.token.email is string &&
-            get(/databases/$(database)/documents/couriers/$(data.courierId)).data.email == request.auth.token.email.lower())
-        )
-        && ('role' in data)
-        && (
-          data.role == 'courier' ||
-          (data.role == 'courier_leader' &&
-            get(/databases/$(database)/documents/couriers/$(data.courierId)).data.isLeader == true)
-        );
-    }
-
-    // Helper: verifies that a user signing up with a dedicated courier email domain
-    // may claim role 'courier' (never 'admin' or 'courier_leader') on /users/{uid}
-    function isClaimingDomainCourierRole(data) {
-      return isCourierEmailDomain()
-        && ('role' in data)
-        && data.role == 'courier'
-        && (
-          !('courierId' in data) ||
-          (data.courierId is string && data.courierId.size() >= 3 && data.courierId.size() <= 120)
-        );
-    }
-
     // ===============================================================
-    // Users Collection: Owner read/update only; role, walletBalance, courierId protected
+    // Users Collection: Owner read/update only; role, walletBalance, strikes protected
     // ===============================================================
     match /users/{uid} {
       allow get: if isOwner(uid) || isAdmin();
@@ -241,32 +153,19 @@ service cloud.firestore {
           && request.resource.data.uid == uid
           && (!('walletBalance' in request.resource.data) || request.resource.data.walletBalance == 0)
           && !('strikes' in request.resource.data)
-          && (
-            ((!('role' in request.resource.data) || request.resource.data.role == 'customer')
-              && !('courierId' in request.resource.data))
-            || isClaimingOwnCourierDoc(request.resource.data)
-            || isClaimingDomainCourierRole(request.resource.data)
-          )
+          && (!('role' in request.resource.data) || request.resource.data.role == 'customer')
+          && !('courierId' in request.resource.data)
         )
       ) && isValidUserFields(request.resource.data);
       allow update: if (
         isAdmin() || (
           isOwner(uid)
-          && (
-            !request.resource.data.diff(resource.data).affectedKeys().hasAny([
-              'role',
-              'walletBalance',
-              'courierId',
-              'strikes'
-            ])
-            || (
-              (isClaimingOwnCourierDoc(request.resource.data) || isClaimingDomainCourierRole(request.resource.data))
-              && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
-                'walletBalance',
-                'strikes'
-              ])
-            )
-          )
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+            'role',
+            'walletBalance',
+            'courierId',
+            'strikes'
+          ])
         )
       ) && isValidUserFields(request.resource.data);
       allow delete: if isAdmin();
@@ -298,17 +197,11 @@ service cloud.firestore {
     // ===============================================================
     match /orders/{orderId} {
       allow get: if isAdmin()
-        || isCourierLeader()
         || (isSignedIn() && resource.data.customerId == request.auth.uid)
-        || isAssignedCourier(resource.data)
-        || isUnassignedReadyOrder(resource.data)
         || (resource.data.customerId is string && resource.data.customerId.matches('^guest-01[0125][0-9]{8}$'));
       allow list: if (
         isAdmin()
-        || isCourierLeader()
         || (isSignedIn() && resource.data.customerId == request.auth.uid)
-        || isAssignedCourier(resource.data)
-        || isUnassignedReadyOrder(resource.data)
       ) && hasBoundedQueryLimit();
 
       // Order creation requires full schema validation (cash_on_delivery, unpaid, status == 'new', valid Egyptian phone)
@@ -326,66 +219,6 @@ service cloud.firestore {
             'statusHistory',
             'updatedAt'
           ])
-        )
-        || (
-          isAssignedCourier(resource.data)
-          && !(resource.data.status in ['delivered', 'cancelled'])
-          && request.resource.data.status != 'delivered'
-          && request.resource.data.status in ['preparing', 'out_for_delivery']
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-            'status',
-            'statusHistory',
-            'courierTrack',
-            'updatedAt',
-            'statusNotes'
-          ])
-        )
-        || (
-          isAssignedCourier(resource.data)
-          && !(resource.data.status in ['delivered', 'cancelled'])
-          && request.resource.data.status in ['accepted', 'preparing']
-          && request.resource.data.courierId == ''
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-            'courierId',
-            'courierName',
-            'courierPhone',
-            'status',
-            'statusNotes',
-            'rejectedCourierIds',
-            'statusHistory',
-            'updatedAt'
-          ])
-        )
-        || (
-          isUnassignedReadyOrder(resource.data)
-          && request.resource.data.status == 'out_for_delivery'
-          && request.resource.data.courierId is string
-          && request.resource.data.courierId.size() >= 3
-          && isAssignedCourier(request.resource.data)
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-            'courierId',
-            'courierName',
-            'courierPhone',
-            'status',
-            'statusNotes',
-            'courierTrack',
-            'statusHistory',
-            'updatedAt'
-          ])
-        )
-        || (
-          isUnassignedReadyOrder(resource.data)
-          && request.resource.data.status == resource.data.status
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-            'rejectedCourierIds',
-            'statusNotes',
-            'statusHistory',
-            'updatedAt'
-          ])
-          && (!('rejectedCourierIds' in request.resource.data) || (
-            request.resource.data.rejectedCourierIds is list &&
-            request.resource.data.rejectedCourierIds.size() <= 50
-          ))
         )
       );
 
@@ -449,79 +282,6 @@ service cloud.firestore {
       allow get: if true;
       allow list: if hasBoundedQueryLimit();
       allow write: if isAdmin();
-    }
-
-    // ===============================================================
-    // Couriers Collection: Strictly forbidden to customers (7.3.4);
-    // Admin and Courier Leader read all; regular Courier reads/updates ONLY own location within Egypt bounds (7.3.1)
-    // ===============================================================
-    match /couriers/{courierId} {
-      allow get: if isAdmin() || isCourierLeader() || (
-        isCourier() && (request.auth.uid == courierId || request.auth.token.courierId == courierId)
-      ) || (
-        isSignedIn() && request.auth.token.email is string && (
-          resource.data.email == request.auth.token.email ||
-          resource.data.email == request.auth.token.email.lower()
-        )
-      );
-      allow list: if (
-        isAdmin() ||
-        isCourierLeader() ||
-        (isSignedIn() && request.auth.token.email is string && (
-          resource.data.email == request.auth.token.email ||
-          resource.data.email == request.auth.token.email.lower()
-        ))
-      ) && hasBoundedQueryLimit();
-      allow create: if isValidCourierLocationFields(request.resource.data) && (
-        isAdmin() || (
-          isCourierEmailDomain()
-          && ('email' in request.resource.data)
-          && request.resource.data.email is string
-          && request.resource.data.email.lower() == request.auth.token.email.lower()
-          && (!('isLeader' in request.resource.data) || request.resource.data.isLeader == false)
-        )
-      );
-      allow delete: if isAdmin();
-      allow update: if isValidCourierLocationFields(request.resource.data) && (
-        isAdmin() || (
-          (
-            (isCourier() && (request.auth.uid == courierId || request.auth.token.courierId == courierId)) ||
-            (isSignedIn() && request.auth.token.email is string && (
-              resource.data.email == request.auth.token.email ||
-              resource.data.email == request.auth.token.email.lower()
-            ))
-          )
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-            'currentLocation',
-            'latitude',
-            'longitude',
-            'currentZone',
-            'speedKmh',
-            'accuracyMeters',
-            'isLiveGpsActive',
-            'isOnline',
-            'status',
-            'activeOrderId',
-            'activeOrderNumber',
-            'lastLocationUpdate',
-            'updatedAt',
-            'name',
-            'phone',
-            'avatar',
-            'vehicleType',
-            'vehicleDescription',
-            'plateNumber',
-            'notificationSoundEnabled',
-            'autoGpsEnabled',
-            'documents',
-            'settledCashAmount',
-            'cashSettlements',
-            'lastSettlementAt',
-            'completedDeliveriesCount',
-            'totalEarnings'
-          ])
-        )
-      );
     }
 
     // ===============================================================

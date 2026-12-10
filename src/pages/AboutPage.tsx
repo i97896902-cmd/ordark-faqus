@@ -5,7 +5,7 @@ import {
   ShieldCheck,
   Headphones,
   Store,
-  Bike,
+  Sparkles,
   ArrowRight,
 } from 'lucide-react';
 import { COMPLAINTS_CONTACT } from '../../shared';
@@ -55,7 +55,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({
         <p className="text-[15px] text-ink leading-relaxed max-w-[70ch]">
           انطلقت منصة «أوردرك فاقوس» لتسهيل طلب الطعام ومقاضي السوبر ماركت والحلويات
           من أشهر المتاجر المحلية في مدينة فاقوس وقرى المركز، مع متابعة حية لحالة
-          الطلب خطوة بخطوة منذ قبوله في المتجر وحتى وصول الكابتن لباب بيتك.
+          الطلب خطوة بخطوة منذ قبوله في المتجر وحتى وصوله لباب بيتك.
         </p>
       </section>
 
@@ -74,7 +74,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({
             </div>
             <h3 className="text-[16px] font-bold text-ink">توصيل سريع ومرتب</h3>
             <p className="text-[14px] text-ink-soft">
-              شبكة مناديب محترفين تغطي شوارع فاقوس الرئيسية (شارع الدروس، المنشية،
+              توصيل سريع ومنظم يغطي شوارع فاقوس الرئيسية (شارع الدروس، المنشية،
               الساحة، كفر العدوي، كفر البلاسي، وأحمد حلمي).
             </p>
           </div>
@@ -125,10 +125,10 @@ export const AboutPage: React.FC<AboutPageProps> = ({
         <div className="space-y-1 text-center sm:text-start">
           <h2 className="text-[20px] font-extrabold text-ink flex items-center justify-center sm:justify-start gap-2">
             <MapPin className="w-5 h-5 text-brand" />
-            <span>هل لديك متجر في فاقوس أو ترغب بالعمل كمندوب؟</span>
+            <span>هل لديك متجر في فاقوس أو تحتاج طلباً خاصاً؟</span>
           </h2>
           <p className="text-[14px] text-ink-soft">
-            انضم لشركاء النجاح في أوردرك فاقوس أو اطلب مندوباً لمشوار خاص في أي وقت.
+            انضم لشركاء النجاح في أوردرك فاقوس أو أرسل طلباً خاصاً من أي مكان في أي وقت.
           </p>
         </div>
 
@@ -145,8 +145,8 @@ export const AboutPage: React.FC<AboutPageProps> = ({
             onClick={() => onNavigate('custom_order')}
             className="min-h-[44px] px-5 py-2.5 rounded-full bg-paper text-ink border border-sand text-[14px] font-bold flex items-center gap-2 active:scale-[.98] transition-transform duration-120 cursor-pointer"
           >
-            <Bike className="w-4 h-4 text-brand" />
-            <span>اطلب مندوب خاص</span>
+            <Sparkles className="w-4 h-4 text-brand" />
+            <span>طلب خاص</span>
           </button>
         </div>
       </section>

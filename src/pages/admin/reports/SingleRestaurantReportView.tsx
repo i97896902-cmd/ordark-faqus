@@ -257,7 +257,6 @@ export const SingleRestaurantReportView: React.FC<SingleRestaurantReportViewProp
                     <th className="py-3 px-3">الوقت</th>
                     <th className="py-3 px-3">العميل</th>
                     <th className="py-3 px-3">الأصناف</th>
-                    <th className="py-3 px-3">المندوب</th>
                     <th className="py-3 px-3">صافي الوجبات</th>
                     <th className="py-3 px-3">الإجمالي</th>
                     <th className="py-3 px-3">الحالة</th>
@@ -300,9 +299,6 @@ export const SingleRestaurantReportView: React.FC<SingleRestaurantReportViewProp
                           <div className="truncate text-ink-secondary" title={itemsText}>
                             {itemsText || '—'}
                           </div>
-                        </td>
-                        <td className="py-3 px-3 text-ink-secondary">
-                          {ord.courierName || 'غير معين'}
                         </td>
                         <td className="py-3 px-3 font-mono font-bold text-ink">
                           {foodSubtotal} ج.م

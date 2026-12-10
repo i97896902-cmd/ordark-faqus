@@ -1,4 +1,4 @@
-export type UserRole = 'customer' | 'admin' | 'courier';
+export type UserRole = 'customer' | 'admin';
 
 export type PaymentMethod = 'cash_on_delivery';
 export type PaymentMethodType = PaymentMethod;
@@ -33,8 +33,6 @@ export type StoreCategory =
   | 'other';
 
 export type StoreStatus = 'active' | 'pending' | 'suspended';
-
-export type CourierStatus = 'available' | 'busy' | 'offline';
 
 export type DiscountType = 'percentage' | 'fixed' | 'free_delivery';
 
@@ -118,7 +116,6 @@ export const COLLECTIONS = {
   PRODUCTS: 'products',
   OFFERS: 'offers',
   SETTINGS: 'settings',
-  COURIERS: 'couriers',
   WALLET_TRANSACTIONS: 'wallet_transactions',
   COUPON_REDEMPTIONS: 'coupon_redemptions',
   RATE_LIMITS: 'rate_limits',

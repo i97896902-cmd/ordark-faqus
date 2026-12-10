@@ -13,7 +13,6 @@ import {
   KeyRound,
   Lock,
   BellRing,
-  Bike,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { Order, Store as StoreType } from '../types';
@@ -34,7 +33,6 @@ interface UserProfilePageProps {
   onTrackOrder: (order: Order) => void;
   onReorder: (order: Order) => void;
   onOpenAuth: () => void;
-  onOpenCourierPortal?: () => void;
 }
 
 type TabType = 'orders' | 'favorites' | 'addresses' | 'account';
@@ -47,14 +45,10 @@ export const UserProfilePage: React.FC<UserProfilePageProps> = ({
   onTrackOrder,
   onReorder,
   onOpenAuth,
-  onOpenCourierPortal,
 }) => {
   const {
     userProfile,
     isAdmin,
-    isCourier,
-    isCourierLeader,
-    matchedCourier,
     logout,
     updateProfileDetails,
     addAddress,
@@ -153,13 +147,7 @@ export const UserProfilePage: React.FC<UserProfilePageProps> = ({
     );
   };
 
-  const roleBadgeLabel = isAdmin
-    ? 'مشرف المنصة'
-    : isCourierLeader
-    ? 'قائد المناديب'
-    : isCourier || matchedCourier
-    ? 'كابتن توصيل معتمد'
-    : 'عميل معتمد';
+  const roleBadgeLabel = isAdmin ? 'مشرف المنصة' : 'عميل معتمد';
 
   return (
     <div className="max-w-4xl mx-auto space-y-6 pb-20">
@@ -171,28 +159,19 @@ export const UserProfilePage: React.FC<UserProfilePageProps> = ({
           </div>
           <div className="space-y-1">
             <div className="flex items-center justify-center sm:justify-start gap-2 flex-wrap">
-              <h2 className="text-xl sm:text-2xl font-bold">{userProfile?.displayName || matchedCourier?.name || 'عميل أوردرك'}</h2>
+              <h2 className="text-xl sm:text-2xl font-bold">{userProfile?.displayName || 'عميل أوردرك'}</h2>
               <span className="text-[13px] bg-warning-light text-warning px-2.5 py-0.5 rounded-full font-bold">
                 {roleBadgeLabel}
               </span>
             </div>
-            <p className="text-xs text-paper">{userProfile?.email || matchedCourier?.email || 'حساب مفعل'}</p>
-            {(userProfile?.phoneNumber || matchedCourier?.phone) && (
-              <p className="text-xs text-paper/80 font-mono" dir="ltr">{userProfile?.phoneNumber || matchedCourier?.phone}</p>
+            <p className="text-xs text-paper">{userProfile?.email || 'حساب مفعل'}</p>
+            {userProfile?.phoneNumber && (
+              <p className="text-xs text-paper/80 font-mono" dir="ltr">{userProfile.phoneNumber}</p>
             )}
           </div>
         </div>
 
         <div className="flex items-center gap-2 flex-wrap justify-center">
-          {(isCourier || matchedCourier) && onOpenCourierPortal && (
-            <button
-              onClick={onOpenCourierPortal}
-              className="px-4 py-2 bg-warning text-ink hover:bg-amber-400 text-xs font-extrabold rounded-[8px] shadow-sm transition-colors flex items-center gap-1.5"
-            >
-              <Bike className="w-4 h-4" />
-              <span>{isCourierLeader ? 'بوابة قائد المناديب' : 'فتح بوابة الكابتن'}</span>
-            </button>
-          )}
           <button
             onClick={onOpenAuth}
             className="px-4 py-2 bg-white/15 hover:bg-white/25 backdrop-blur-md text-white text-xs font-bold rounded-[8px] border border-white/20 transition-colors"

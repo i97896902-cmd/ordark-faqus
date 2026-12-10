@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import {
   Download,
   Store,
-  Bike,
   Search,
   Lock,
   Eye,
@@ -12,7 +11,6 @@ import {
 import {
   Order,
   Store as StoreType,
-  DeliveryCourier,
 } from '../../types';
 import { AppAnalyticsStats } from '../../services/adminService';
 import {
@@ -30,7 +28,6 @@ const REPORTS_UNLOCK_SESSION_KEY = 'orderak_financial_reports_unlocked_v1';
 interface ReportsTabProps {
   orders: Order[];
   stores: StoreType[];
-  couriers: DeliveryCourier[];
   appAnalytics: AppAnalyticsStats;
   onNotify: (message: string, type?: 'success' | 'error') => void;
   initialSelectedStoreId?: string | null;
@@ -40,7 +37,6 @@ interface ReportsTabProps {
 export const ReportsTab: React.FC<ReportsTabProps> = ({
   orders,
   stores,
-  couriers,
   onNotify,
   initialSelectedStoreId,
   onClearInitialStoreId,
@@ -59,7 +55,6 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
   const reports = useAdminReports(
     orders,
     stores,
-    couriers,
     onNotify,
     initialSelectedStoreId
   );
@@ -107,7 +102,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
           <p className="text-[13px] text-ink-muted leading-relaxed">
             {reports.selectedRestaurant
               ? `أدخل كلمة المرور لعرض التقرير المالي لمطعم «${reports.selectedRestaurant.name}»`
-              : 'أدخل كلمة المرور الخاصة بالإدارة لعرض الماليات وتقارير مبيعات المطاعم والمناديب.'}
+              : 'أدخل كلمة المرور الخاصة بالإدارة لعرض الماليات وتقارير مبيعات المطاعم.'}
           </p>
         </div>
 
@@ -200,32 +195,9 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
   return (
     <div className="space-y-4">
       <div className="bg-white rounded-[12px] border border-[#E5EAE7] p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="flex items-center gap-1.5 bg-[#F5F7F6] p-1 rounded-[10px] border border-[#E5EAE7]">
-          <button
-            type="button"
-            onClick={() => reports.setViewMode('stores')}
-            className={`min-h-[40px] px-4 py-1.5 rounded-[8px] text-[14px] font-bold flex items-center gap-2 transition-colors cursor-pointer ${
-              reports.viewMode === 'stores'
-                ? 'bg-brand text-white'
-                : 'text-ink-secondary hover:text-ink'
-            }`}
-          >
-            <Store className="w-4 h-4" />
-            <span>مبيعات المطاعم ({reports.restaurantSalesList.length})</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => reports.setViewMode('couriers')}
-            className={`min-h-[40px] px-4 py-1.5 rounded-[8px] text-[14px] font-bold flex items-center gap-2 transition-colors cursor-pointer ${
-              reports.viewMode === 'couriers'
-                ? 'bg-brand text-white'
-                : 'text-ink-secondary hover:text-ink'
-            }`}
-          >
-            <Bike className="w-4 h-4" />
-            <span>مبيعات المناديب ({reports.courierSalesList.length})</span>
-          </button>
+        <div className="inline-flex items-center gap-2 px-4 py-2 rounded-[10px] bg-brand text-white text-[14px] font-bold self-start lg:self-auto">
+          <Store className="w-4 h-4" />
+          <span>مبيعات المطاعم ({reports.restaurantSalesList.length})</span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -259,9 +231,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
               type="search"
               value={reports.searchQuery}
               onChange={(e) => reports.setSearchQuery(e.target.value)}
-              placeholder={
-                reports.viewMode === 'stores' ? 'ابحث عن مطعم...' : 'ابحث عن مندوب...'
-              }
+              placeholder="ابحث عن مطعم..."
               className="w-full ps-9 pe-3 min-h-[38px] bg-[#F5F7F6] focus:bg-white rounded-[8px] border border-[#E5EAE7] text-[13px] text-ink focus:outline-none focus:border-brand"
             />
           </div>
@@ -315,7 +285,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
 
         <div className="bg-white rounded-[12px] border border-[#E5EAE7] p-4">
           <div className="text-[13px] text-ink-muted">
-            إجمالي أجور المناديب ({reports.periodLabel})
+            إجمالي رسوم التوصيل ({reports.periodLabel})
           </div>
           <div className="text-[24px] font-bold text-ink font-mono mt-1">
             {reports.summary.deliveryFees.toLocaleString('ar-EG')}{' '}
@@ -328,10 +298,8 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
       </div>
 
       <ReportsTablesView
-        viewMode={reports.viewMode}
         periodLabel={reports.periodLabel}
         restaurantSalesList={reports.restaurantSalesList}
-        courierSalesList={reports.courierSalesList}
         onSelectStoreId={(id) => reports.setSelectedStoreId(id)}
       />
     </div>

@@ -1,5 +1,32 @@
 import { CustomerGpsLocation } from '../types';
-import { resolveFaqousZoneFromCoords } from '../services/courierService';
+
+const FAQOUS_ZONE_LANDMARKS = [
+  { name: 'شارع الدروس - ميدان التحرير', latitude: 30.7328, longitude: 31.7981 },
+  { name: 'حي المنشية الجديدة', latitude: 30.7362, longitude: 31.8015 },
+  { name: 'الساحة الشعبية - وسط البلد', latitude: 30.7295, longitude: 31.8022 },
+  { name: 'كفر البلاسي - طريق فاقوس', latitude: 30.7375, longitude: 31.7912 },
+  { name: 'شارع أحمد حلمي - المحطة', latitude: 30.7308, longitude: 31.7945 },
+  { name: 'كفر العدوي - منطقة الكافيهات', latitude: 30.7351, longitude: 31.8048 },
+  { name: 'موقف مصر - المدخل الغربي', latitude: 30.7279, longitude: 31.7905 },
+];
+
+function resolveFaqousZoneFromCoords(lat: number, lng: number): string {
+  let closest = FAQOUS_ZONE_LANDMARKS[0];
+  let minDistance = Infinity;
+
+  for (const zone of FAQOUS_ZONE_LANDMARKS) {
+    const dist = Math.hypot(zone.latitude - lat, zone.longitude - lng);
+    if (dist < minDistance) {
+      minDistance = dist;
+      closest = zone;
+    }
+  }
+
+  if (minDistance < 0.035 && closest) {
+    return closest.name;
+  }
+  return `موقع محدد (${lat.toFixed(4)}، ${lng.toFixed(4)})`;
+}
 
 export interface GeolocationCaptureResult {
   ok: boolean;

@@ -19,7 +19,6 @@ let mockCurrentToken: {
   email_verified?: boolean;
   admin?: boolean;
   role?: string;
-  courierId?: string;
   firebase?: { sign_in_provider?: string };
 } = {
   uid: 'cust-audit-1',
@@ -507,7 +506,6 @@ describe('Round 2 Security Audit — Part 1.3: /api/verify-delivery-pin & /api/o
     mockFirestoreDocs.set('orders/ord-pin-1', {
       id: 'ord-pin-1',
       customerId: 'cust-1',
-      courierId: 'courier-1',
       status: 'out_for_delivery',
       paymentStatus: 'unpaid',
       statusHistory: [],
@@ -523,10 +521,24 @@ describe('Round 2 Security Audit — Part 1.3: /api/verify-delivery-pin & /api/o
       lockedUntil: null,
     });
 
+    // Non-admin user cannot verify delivery PIN -> HTTP 403
     mockCurrentToken = {
-      uid: 'courier-1',
-      role: 'courier',
-      courierId: 'courier-1',
+      uid: 'cust-1',
+      role: 'customer',
+      email_verified: true,
+    };
+    const unauthorizedAttempt = createMockReqRes({
+      body: { orderId: 'ord-pin-1', pin: correctPin },
+    });
+    await verifyPinHandler(unauthorizedAttempt.req, unauthorizedAttempt.res as never);
+    expect(unauthorizedAttempt.getStatus()).toBe(403);
+
+    // Switch to verified Admin
+    mockCurrentToken = {
+      uid: 'admin-1',
+      email: 'ibrahim.m.dev2@gmail.com',
+      email_verified: true,
+      admin: true,
     };
 
     // Attempts 1..4 with wrong PIN -> HTTP 400 and pinAttempts increments in Firestore
@@ -572,11 +584,10 @@ describe('Round 2 Security Audit — Part 1.3: /api/verify-delivery-pin & /api/o
     expect(verifyDeliveryPinHash('7391', 'wrong-salt', hash)).toBe(false);
   });
 
-  it('restricts /api/order-pin strictly to the order owner (rejects other customers, couriers, and admins)', async () => {
+  it('restricts /api/order-pin strictly to the order owner (rejects other customers and admins)', async () => {
     mockFirestoreDocs.set('orders/ord-secret-pin', {
       id: 'ord-secret-pin',
       customerId: 'owner-cust-1',
-      courierId: 'courier-1',
       status: 'out_for_delivery',
     });
     mockFirestoreDocs.set('orders_private/ord-secret-pin', {
@@ -594,16 +605,7 @@ describe('Round 2 Security Audit — Part 1.3: /api/verify-delivery-pin & /api/o
     await orderPinHandler(otherCustCall.req, otherCustCall.res as never);
     expect(otherCustCall.getStatus()).toBe(403);
 
-    // 2. Assigned courier -> 403
-    mockCurrentToken = { uid: 'courier-1', role: 'courier', courierId: 'courier-1' };
-    const courierCall = createMockReqRes({
-      method: 'GET',
-      url: '/api/order-pin?orderId=ord-secret-pin',
-    });
-    await orderPinHandler(courierCall.req, courierCall.res as never);
-    expect(courierCall.getStatus()).toBe(403);
-
-    // 3. Admin who is not the customer -> 403
+    // 2. Admin who is not the customer -> 403
     mockCurrentToken = { uid: 'admin-1', admin: true, email_verified: true };
     const adminCall = createMockReqRes({
       method: 'GET',

@@ -15,7 +15,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   onOpenAuth,
 }) => {
   const { totalItemsCount, setIsCartDrawerOpen } = useCart();
-  const { userProfile, isCourier, matchedCourier } = useAuth();
+  const { userProfile } = useAuth();
 
   const navItems = [
     {
@@ -47,17 +47,6 @@ export const BottomNav: React.FC<BottomNavProps> = ({
       onClick: () => onNavigate('custom_order'),
       active: currentPage === 'custom_order',
     },
-    ...(isCourier || matchedCourier
-      ? [
-          {
-            id: 'courier_portal',
-            label: 'بوابة الكابتن',
-            icon: Bike,
-            onClick: () => onNavigate('courier_portal'),
-            active: currentPage === 'courier_portal',
-          },
-        ]
-      : []),
     {
       id: 'profile',
       label: userProfile ? 'حسابي' : 'دخول',
@@ -78,11 +67,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
       aria-label="التنقل السفلي"
       className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-sand pb-safe"
     >
-      <div
-        className={`grid ${
-          navItems.length === 6 ? 'grid-cols-6' : 'grid-cols-5'
-        } h-16 max-w-md mx-auto px-1`}
-      >
+      <div className="grid grid-cols-5 h-16 max-w-md mx-auto px-1">
         {navItems.map((item) => {
           const Icon = item.icon;
           return (

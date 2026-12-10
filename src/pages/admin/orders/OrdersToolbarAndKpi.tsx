@@ -29,7 +29,7 @@ const QUEUE_SECTION_HEADINGS: Record<OrderQueueFilter, string> = {
   active: 'محتاج تصرف عليه دلوقتي',
   all: 'كل الطلبات',
   new: 'طلبات جديدة مستنية القبول',
-  preparing: 'طلبات بتتحضّر ومستنية مندوب',
+  preparing: 'طلبات بتتحضّر وجاهزة للتوصيل',
   out_for_delivery: 'طلبات في الطريق للعملاء',
   delivered: 'الطلبات اللي اتسلّمت',
   rejected_cancelled: 'الطلبات الملغية والمرفوضة',

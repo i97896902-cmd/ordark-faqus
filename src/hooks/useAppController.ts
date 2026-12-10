@@ -30,7 +30,6 @@ export interface NavigateOptions {
   storeId?: string | null;
   order?: Order | null;
   orderId?: string | null;
-  courierId?: string | null;
   replace?: boolean;
   scrollTop?: boolean;
 }
@@ -43,7 +42,7 @@ function getInitialRoute(): AppRoute {
 }
 
 export function useAppController() {
-  const { userProfile, matchedCourier, isAdmin, isCourier } = useAuth();
+  const { userProfile, isAdmin } = useAuth();
 
   const initialRouteRef = useRef<AppRoute | null>(null);
   if (!initialRouteRef.current) {
@@ -56,9 +55,6 @@ export function useAppController() {
   const [catalogLoading, setCatalogLoading] = useState<boolean>(false);
 
   const [currentPage, setCurrentPageState] = useState<string>(() => initialRoute.page);
-  const [selectedCourierId, setSelectedCourierId] = useState<string | null>(
-    () => initialRoute.courierId || null
-  );
   const [selectedStoreId, setSelectedStoreId] = useState<string | null>(
     () => initialRoute.storeId || null
   );
@@ -129,11 +125,6 @@ export function useAppController() {
     selectedStoreIdRef.current = selectedStoreId;
   }, [selectedStoreId]);
 
-  const selectedCourierIdRef = useRef(selectedCourierId);
-  useEffect(() => {
-    selectedCourierIdRef.current = selectedCourierId;
-  }, [selectedCourierId]);
-
   const activeTrackingOrderIdRef = useRef<string | null>(
     activeTrackingOrder?.id || activeTrackingOrderId || null
   );
@@ -142,7 +133,6 @@ export function useAppController() {
       activeTrackingOrder?.id || activeTrackingOrderId || null;
   }, [activeTrackingOrder?.id, activeTrackingOrderId]);
 
-  const lastRedirectedCourierIdRef = useRef<string | null>(null);
   const { addToCart, setIsCartDrawerOpen } = useCart();
 
   // Tag initial browser history entry via replaceState without pushing an extra entry
@@ -176,7 +166,6 @@ export function useAppController() {
         page: currentPage,
         storeId: selectedStoreId,
         orderId: activeTrackingOrder?.id || activeTrackingOrderId,
-        courierId: selectedCourierId,
       },
       selectedStore?.arabicName || selectedStore?.name,
       activeTrackingOrder?.orderNumber
@@ -189,7 +178,6 @@ export function useAppController() {
     activeTrackingOrder?.id,
     activeTrackingOrder?.orderNumber,
     activeTrackingOrderId,
-    selectedCourierId,
   ]);
 
   const applyRouteState = useCallback(
@@ -230,10 +218,6 @@ export function useAppController() {
           setOrderRouteLoading(false);
         }
       }
-
-      if (route.page === 'courier_portal') {
-        setSelectedCourierId(route.courierId || null);
-      }
     },
     []
   );
@@ -266,18 +250,10 @@ export function useAppController() {
           ? resolvedOrder?.id || activeTrackingOrderIdRef.current
           : null;
 
-      const resolvedCourierId =
-        options?.courierId !== undefined
-          ? options.courierId
-          : nextPage === 'courier_portal'
-          ? selectedCourierIdRef.current
-          : null;
-
       const nextRoute: AppRoute = {
         page: nextPage,
         storeId: resolvedStoreId,
         orderId: resolvedOrderId,
-        courierId: resolvedCourierId,
       };
 
       const currentRoute: AppRoute = {
@@ -286,10 +262,6 @@ export function useAppController() {
         orderId:
           currentPageRef.current === 'order_tracking'
             ? activeTrackingOrderIdRef.current
-            : null,
-        courierId:
-          currentPageRef.current === 'courier_portal'
-            ? selectedCourierIdRef.current
             : null,
       };
 
@@ -335,7 +307,6 @@ export function useAppController() {
             page: event.state.page,
             storeId: event.state.storeId ?? null,
             orderId: event.state.orderId ?? null,
-            courierId: event.state.courierId ?? null,
           }
         : parseLocationToRoute(window.location.pathname, window.location.search);
 
@@ -554,25 +525,6 @@ export function useAppController() {
     };
   }, [userProfile?.uid, userProfile?.phoneNumber]);
 
-  useEffect(() => {
-    const courierKey =
-      matchedCourier?.id ||
-      (isCourier ? userProfile?.courierId || userProfile?.uid || 'courier' : null);
-    if (courierKey && lastRedirectedCourierIdRef.current !== courierKey) {
-      lastRedirectedCourierIdRef.current = courierKey;
-      const targetCourierId = matchedCourier?.id || userProfile?.courierId || null;
-      if (targetCourierId) {
-        setSelectedCourierId(targetCourierId);
-      }
-      // Only auto-open courier portal when landing on home/profile; don't hijack deep links or push duplicate entries
-      if (currentPageRef.current === 'home' || currentPageRef.current === 'profile') {
-        navigateTo('courier_portal', { courierId: targetCourierId });
-      }
-    } else if (!courierKey) {
-      lastRedirectedCourierIdRef.current = null;
-    }
-  }, [matchedCourier?.id, isCourier, userProfile?.courierId, userProfile?.uid, navigateTo]);
-
   const fetchAppCatalog = async () => {
     try {
       if (stores.length === 0) setCatalogLoading(true);
@@ -704,8 +656,6 @@ export function useAppController() {
     currentPage,
     setCurrentPage,
     navigateTo,
-    selectedCourierId,
-    setSelectedCourierId,
     selectedStore,
     storeRouteLoading,
     activeTrackingOrder,

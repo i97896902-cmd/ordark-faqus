@@ -8,11 +8,6 @@ import {
   toHistoryState,
   AppRoute,
 } from '../utils/navigation';
-import {
-  DEFAULT_COURIER_EMAIL_DOMAINS,
-  buildDeterministicCourierId,
-  isCourierEmailDomain,
-} from '../services/courierService';
 
 describe('Browser Navigation & Routing Utilities', () => {
   it('parses clean internal paths accurately for direct links and refreshes', () => {
@@ -28,14 +23,8 @@ describe('Browser Navigation & Routing Utilities', () => {
     expect(parseLocationToRoute('/admin', '')).toEqual({ page: 'admin_dashboard' });
     expect(parseLocationToRoute('/support', '')).toEqual({ page: 'support' });
     expect(parseLocationToRoute('/join-partner', '')).toEqual({ page: 'join_partner' });
-    expect(parseLocationToRoute('/courier', '')).toEqual({
-      page: 'courier_portal',
-      courierId: null,
-    });
-    expect(parseLocationToRoute('/courier/courier-123', '')).toEqual({
-      page: 'courier_portal',
-      courierId: 'courier-123',
-    });
+    expect(parseLocationToRoute('/courier', '')).toEqual({ page: 'not_found' });
+    expect(parseLocationToRoute('/courier/courier-123', '')).toEqual({ page: 'not_found' });
     expect(parseLocationToRoute('/store/store-iy', '')).toEqual({
       page: 'store_detail',
       storeId: 'store-iy',
@@ -67,16 +56,6 @@ describe('Browser Navigation & Routing Utilities', () => {
     ).toBe(true);
     expect(
       routesEqual(
-        parseLocationToRoute('/', '?page=courier_portal&courierId=courier-7'),
-        { page: 'courier_portal', courierId: 'courier-7' }
-      )
-    ).toBe(true);
-    expect(parseLocationToRoute('/', '?courierId=courier-9')).toEqual({
-      page: 'courier_portal',
-      courierId: 'courier-9',
-    });
-    expect(
-      routesEqual(
         parseLocationToRoute('/', '?page=order_tracking&orderId=ord-55'),
         { page: 'order_tracking', orderId: 'ord-55' }
       )
@@ -96,13 +75,11 @@ describe('Browser Navigation & Routing Utilities', () => {
       page: 'categories',
       storeId: null,
       orderId: null,
-      courierId: null,
     });
     expect(parseLocationToRoute('/', '?page=special-request')).toEqual({
       page: 'custom_order',
       storeId: null,
       orderId: null,
-      courierId: null,
     });
   });
 
@@ -128,7 +105,6 @@ describe('Browser Navigation & Routing Utilities', () => {
       { page: 'join_partner' },
       { page: 'store_detail', storeId: 'store-iy' },
       { page: 'order_tracking', orderId: 'ord-42' },
-      { page: 'courier_portal', courierId: 'courier-1' },
     ];
 
     for (const route of routes) {
@@ -208,32 +184,5 @@ describe('Browser Navigation & Routing Utilities', () => {
     );
     expect(getPageDocumentTitle({ page: 'offers' })).toContain('العروض');
     expect(getPageDocumentTitle({ page: 'home' })).toContain('أوردرك فاقوس');
-  });
-});
-
-describe('Courier Email Domain Recognition', () => {
-  it('recognizes all default dedicated courier email domains case-insensitively', () => {
-    for (const domain of DEFAULT_COURIER_EMAIL_DOMAINS) {
-      expect(isCourierEmailDomain(`captain@${domain}`)).toBe(true);
-      expect(isCourierEmailDomain(`  CAPTAIN.01@${domain.toUpperCase()}  `)).toBe(true);
-    }
-  });
-
-  it('does NOT classify regular customer domains or spoofed lookalikes as courier domains', () => {
-    expect(isCourierEmailDomain('customer@gmail.com')).toBe(false);
-    expect(isCourierEmailDomain('user@yahoo.com')).toBe(false);
-    expect(isCourierEmailDomain('attacker@fake-courier.orderak.com')).toBe(false);
-    expect(isCourierEmailDomain('attacker@courier.orderak.com.evil.org')).toBe(false);
-    expect(isCourierEmailDomain('')).toBe(false);
-    expect(isCourierEmailDomain(null)).toBe(false);
-    expect(isCourierEmailDomain(undefined)).toBe(false);
-  });
-
-  it('builds deterministic, safe Firestore document IDs from courier emails', () => {
-    const id1 = buildDeterministicCourierId('Ali.Hassan@courier.orderak.com');
-    const id2 = buildDeterministicCourierId('  ali.hassan@COURIER.ORDERAK.COM ');
-    expect(id1).toBe(id2);
-    expect(id1.startsWith('courier-')).toBe(true);
-    expect(id1).toMatch(/^[a-z0-9_-]+$/);
   });
 });

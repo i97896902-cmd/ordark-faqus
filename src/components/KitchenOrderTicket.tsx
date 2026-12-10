@@ -246,7 +246,7 @@ export const KitchenOrderTicket: React.FC<KitchenOrderTicketProps> = ({
                 <p className="text-[13px] text-ink-muted">
                   {order.deliveryPinVerified
                     ? 'تم التحقق من الكود وتسليم الطلب بنجاح'
-                    : 'أعطِ هذا الكود للكابتن عند استلام الطلب فقط'}
+                    : 'أعطِ هذا الكود عند استلام الطلب فقط'}
                 </p>
               </div>
             </div>

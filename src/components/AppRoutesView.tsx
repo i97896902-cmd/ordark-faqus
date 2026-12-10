@@ -34,9 +34,6 @@ const HelpSupportPage = lazy(() =>
 const JoinPartnerPage = lazy(() =>
   import('../pages/JoinPartnerPage').then((m) => ({ default: m.JoinPartnerPage }))
 );
-const CourierPortalPage = lazy(() =>
-  import('../pages/CourierPortalPage').then((m) => ({ default: m.CourierPortalPage }))
-);
 const AboutPage = lazy(() =>
   import('../pages/AboutPage').then((m) => ({ default: m.AboutPage }))
 );
@@ -172,9 +169,6 @@ export const AppRoutesView: React.FC<AppRoutesViewProps> = ({ ctrl }) => {
             }}
             onReorder={ctrl.handleReorder}
             onOpenAuth={() => ctrl.setIsAuthModalOpen(true)}
-            onOpenCourierPortal={() => {
-              ctrl.navigateTo('courier_portal');
-            }}
           />
         )}
 
@@ -186,9 +180,6 @@ export const AppRoutesView: React.FC<AppRoutesViewProps> = ({ ctrl }) => {
               initialExpandedOrderId={ctrl.adminFocusedOrderId}
               onTrackOrderAsCustomer={(ord) => {
                 ctrl.navigateTo('order_tracking', { order: ord, orderId: ord.id });
-              }}
-              onOpenCourierPortal={(courierId) => {
-                ctrl.navigateTo('courier_portal', { courierId });
               }}
             />
           ) : (
@@ -221,18 +212,6 @@ export const AppRoutesView: React.FC<AppRoutesViewProps> = ({ ctrl }) => {
               </div>
             </div>
           ))}
-
-        {ctrl.currentPage === 'courier_portal' && (
-          <CourierPortalPage
-            initialCourierId={ctrl.selectedCourierId}
-            onBackToHome={() => ctrl.setCurrentPage('home')}
-            onNavigateToAdmin={() => {
-              ctrl.setCurrentPage('admin_dashboard');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            onOpenAuth={() => ctrl.setIsAuthModalOpen(true)}
-          />
-        )}
 
         {ctrl.currentPage === 'custom_order' && (
           <CustomOrderPage

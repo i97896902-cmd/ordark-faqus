@@ -142,7 +142,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     }
 
     if (detailedAddress.trim().length < 5) {
-      setError('يرجى كتابة العنوان بالتفصيل في فاقوس (5 أحرف على الأقل) لتسهيل وصول الكابتن');
+      setError('يرجى كتابة العنوان بالتفصيل في فاقوس (5 أحرف على الأقل) لتسهيل وصول الطلب');
       return;
     }
 
@@ -380,7 +380,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                 htmlFor="checkout-notes-input"
                 className="text-[13px] font-semibold text-ink block mb-1.5"
               >
-                ملاحظات للمتجر أو الكابتن (اختياري)
+                ملاحظات للمتجر أو التوصيل (اختياري)
               </label>
               <input
                 id="checkout-notes-input"
@@ -413,7 +413,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                 <div>
                   <div className="text-[15px] font-bold">الدفع كاش عند الاستلام فقط</div>
                   <div className="text-[13px] text-ink-muted">
-                    يتم سداد إجمالي الفاتورة نقداً لكابتن التوصيل عند استلام الطلب
+                    يتم سداد إجمالي الفاتورة نقداً عند استلام الطلب
                   </div>
                 </div>
               </div>

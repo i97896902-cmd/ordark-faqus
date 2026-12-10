@@ -65,13 +65,8 @@ export default async function handler(
       const orderData = orderSnap.data()!;
 
       const isOwnerAdmin = isVerifiedAdmin(decoded);
-      const isCourierUser =
-        decoded.role === 'courier' || Boolean(decoded.courierId);
-      const isAssignedCourier =
-        isCourierUser &&
-        (orderData.courierId === decoded.uid || orderData.courierId === decoded.courierId);
 
-      if (!isOwnerAdmin && !isAssignedCourier) {
+      if (!isOwnerAdmin) {
         logSecurityEvent('FORBIDDEN_ACCESS', {
           requestId,
           action: 'verify_delivery_pin',
@@ -183,7 +178,7 @@ export default async function handler(
             previousStatus: orderData.status,
             timestamp: nowIso,
             note: 'تم التحقق من كود الاستلام وتسليم الطلب بنجاح',
-            actor: isOwnerAdmin ? 'admin' : 'courier',
+            actor: 'admin',
           },
         ],
       });
@@ -202,7 +197,7 @@ export default async function handler(
 
       return {
         status: 200 as const,
-        actorRole: isOwnerAdmin ? ('admin' as const) : ('courier' as const),
+        actorRole: 'admin' as const,
         body: { ok: true, valid: true },
       };
     });

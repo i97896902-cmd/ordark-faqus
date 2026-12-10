@@ -4,14 +4,12 @@ import {
   User,
   LogOut,
   ShieldCheck,
-  Bike,
 } from 'lucide-react';
-import { DeliveryCourier, UserProfile } from '../../types';
+import { UserProfile } from '../../types';
 
 interface LoggedInProfilePanelProps {
   userProfile: UserProfile;
   isAdmin: boolean;
-  matchedCourier: DeliveryCourier | null;
   displayName: string;
   setDisplayName: (val: string) => void;
   phoneNumber: string;
@@ -26,7 +24,6 @@ interface LoggedInProfilePanelProps {
 export const LoggedInProfilePanel: React.FC<LoggedInProfilePanelProps> = ({
   userProfile,
   isAdmin,
-  matchedCourier,
   displayName,
   setDisplayName,
   phoneNumber,
@@ -54,12 +51,6 @@ export const LoggedInProfilePanel: React.FC<LoggedInProfilePanelProps> = ({
                 مشرف
               </span>
             )}
-            {matchedCourier && (
-              <span className="px-2.5 py-0.5 text-[13px] font-semibold bg-brand-light text-brand rounded-full flex items-center gap-1">
-                <Bike className="w-3.5 h-3.5" />
-                كابتن توصيل
-              </span>
-            )}
           </div>
           <p className="text-[13px] text-ink-muted truncate">
             {userProfile.email || userProfile.phoneNumber}
@@ -67,34 +58,19 @@ export const LoggedInProfilePanel: React.FC<LoggedInProfilePanelProps> = ({
         </div>
       </div>
 
-      {(isAdmin || matchedCourier) && (
+      {isAdmin && (
         <div className="grid grid-cols-1 gap-2">
-          {isAdmin && (
-            <button
-              type="button"
-              onClick={() => {
-                onNavigate?.('admin_dashboard');
-                onClose();
-              }}
-              className="w-full min-h-[44px] px-4 bg-brand-deep text-white font-semibold text-[15px] rounded-[8px] flex items-center justify-center gap-2"
-            >
-              <ShieldCheck className="w-4 h-4" />
-              <span>فتح لوحة تحكم الإدارة</span>
-            </button>
-          )}
-          {matchedCourier && (
-            <button
-              type="button"
-              onClick={() => {
-                onNavigate?.('courier_portal');
-                onClose();
-              }}
-              className="w-full min-h-[44px] px-4 bg-brand text-white font-semibold text-[15px] rounded-[8px] flex items-center justify-center gap-2"
-            >
-              <Bike className="w-4 h-4" />
-              <span>بوابة الكابتن ({matchedCourier.name})</span>
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => {
+              onNavigate?.('admin_dashboard');
+              onClose();
+            }}
+            className="w-full min-h-[44px] px-4 bg-brand-deep text-white font-semibold text-[15px] rounded-[8px] flex items-center justify-center gap-2"
+          >
+            <ShieldCheck className="w-4 h-4" />
+            <span>فتح لوحة تحكم الإدارة</span>
+          </button>
         </div>
       )}
 

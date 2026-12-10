@@ -1,4 +1,4 @@
-export type UserRole = 'customer' | 'admin' | 'courier' | 'courier_leader';
+export type UserRole = 'customer' | 'admin';
 
 export interface Address {
   id: string;
@@ -19,7 +19,6 @@ export interface UserProfile {
   phoneNumber?: string;
   photoURL?: string;
   role: UserRole;
-  courierId?: string;
   addresses?: Address[];
   favoriteStoreIds?: string[];
   walletBalance?: number; // In EGP
@@ -149,84 +148,12 @@ export type OrderStatus =
   | 'rejected'          // مرفوض
   | 'cancelled';        // ملغي
 
-export interface CourierLiveTrack {
-  name: string;
-  phone: string;
-  avatar?: string;
-  vehicle: string; // e.g. "فيسبا هيرو حمراء"
-  currentZone: string; // e.g. "شارع الدروس، بجوار صيدلية الإيمان"
-  estimatedMinutesRemaining: number;
-  latitude: number;
-  longitude: number;
-  lastUpdated?: string;
-  isLiveGps?: boolean;
-}
-
-export type CourierStatus = 'available' | 'busy' | 'offline';
-
-export type CourierDocumentStatus = 'missing' | 'pending' | 'uploaded' | 'verified';
-
-export interface CourierDocuments {
-  licenseNumber?: string;
-  licenseImage?: string;
-  licenseStatus?: CourierDocumentStatus;
-  nationalIdNumber?: string;
-  nationalIdImage?: string;
-  nationalIdStatus?: CourierDocumentStatus;
-  verifiedAt?: string;
-}
-
-export interface CourierCashSettlement {
-  id: string;
-  amount: number;
-  settledAt: string;
-  note?: string;
-  recordedBy?: string;
-}
-
-export interface DeliveryCourier {
-  id: string;
-  code: string; // Numeric captain code e.g. "101"
-  accessCode?: string; // 4-6 digit login code set by Admin
-  accessCodeHash?: string; // Safe hash stored in registry
-  name: string;
-  phone: string;
-  email?: string; // Optional Google email address for courier login binding
-  isLeader?: boolean; // Appointed by Admin as Courier Leader (قائد المناديب) who can see all couriers' locations
-  avatar?: string;
-  vehicleType: 'motorcycle' | 'scooter' | 'bicycle' | 'car';
-  vehicleDescription: string; // e.g. "موتوسيكل هوجان 250 أسود"
-  plateNumber?: string;
-  status: CourierStatus;
-  currentZone: string;
-  latitude: number;
-  longitude: number;
-  speedKmh?: number;
-  accuracyMeters?: number;
-  isLiveGpsActive: boolean;
-  activeOrderId?: string;
-  activeOrderNumber?: string;
-  completedDeliveriesCount: number;
-  totalEarnings: number;
-  settledCashAmount?: number;
-  cashSettlements?: CourierCashSettlement[];
-  lastSettlementAt?: string;
-  platformCommissionPercent?: number;
-  notificationSoundEnabled?: boolean;
-  autoGpsEnabled?: boolean;
-  documents?: CourierDocuments;
-  rating: number;
-  ratingCount?: number;
-  lastLocationUpdate: string;
-  createdAt: string;
-}
-
 export interface OrderStatusHistoryEntry {
   status: OrderStatus;
   previousStatus?: OrderStatus;
   timestamp: string; // ISO string
   note?: string;
-  actor?: 'customer' | 'admin' | 'store' | 'courier' | 'system';
+  actor?: 'customer' | 'admin' | 'store' | 'system';
 }
 
 export interface CustomerGpsLocation {
@@ -309,7 +236,6 @@ export interface Order {
   cashbackEarned?: number;
   cashbackAmount?: number;
   cashbackRewarded?: boolean;
-  courierTrack?: CourierLiveTrack;
   status: OrderStatus;
   statusNotes?: string;
   statusHistory?: OrderStatusHistoryEntry[];
@@ -318,14 +244,10 @@ export interface Order {
   notes?: string;
   rejectionReason?: string;
   estimatedDeliveryTime?: string;
-  courierId?: string;
-  courierName?: string;
-  courierPhone?: string;
-  deliveryPin?: string; // 4-digit PIN for confirming delivery (local/customer view only)
-  deliveryPinHash?: string; // Safe hash for courier verification
+  deliveryPin?: string; // 4-digit PIN for confirming delivery
+  deliveryPinHash?: string; // Safe hash for delivery PIN verification
   deliveryPinVerified?: boolean;
   deliveryPinVerifiedAt?: string;
-  rejectedCourierIds?: string[];
   isCustomErrand?: boolean;
   pickupAddressText?: string;
   createdAt: string;
@@ -361,11 +283,10 @@ export interface PlatformSettings {
 
 export interface PartnerApplication {
   id: string;
-  type: 'store' | 'courier';
+  type: 'store';
   name: string;
   phone: string;
   area: string;
-  vehicleType?: 'motorcycle' | 'scooter' | 'bicycle' | 'car';
   storeCategory?: StoreCategory;
   commercialRegistration?: string;
   notes?: string;

@@ -93,9 +93,9 @@ export const ORDER_STATUS_VISUAL_META: Record<OrderStatus, StatusVisualMeta> = {
     stepPercent: 68,
   },
   out_for_delivery: {
-    label: 'المندوب في الطريق إليك',
+    label: 'طلبك في الطريق إليك',
     shortLabel: 'خرج للتوصيل',
-    description: 'استلم الكابتن طلبك وهو في طريقه إلى عنوانك الآن',
+    description: 'طلبك خرج للتوصيل وهو في طريقه إلى عنوانك الآن',
     icon: Bike,
     badgeBg: 'bg-brand-light text-brand border-brand',
     iconBg: 'bg-brand',
@@ -549,7 +549,7 @@ export const LiveOrderStatusNavbarWidget: React.FC<LiveOrderStatusNavbarWidgetPr
                   لا توجد إشعارات جديدة حتى الآن
                 </p>
                 <p className="text-[13px] text-ink-muted">
-                  سيظهر لك إشعار فوري وتنبيه صوتي بمجرد تحديث حالة طلبك من الإدارة أو الكابتن
+                  سيظهر لك إشعار فوري وتنبيه صوتي بمجرد تحديث حالة طلبك من الإدارة
                 </p>
               </div>
             ) : (

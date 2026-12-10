@@ -4,7 +4,6 @@ import {
   Order,
   OrderStatus,
   PaymentStatus,
-  DeliveryCourier,
 } from '../../types';
 import { OrderQueueFilter } from './adminConstants';
 import { OrdersToolbarAndKpi } from './orders/OrdersToolbarAndKpi';
@@ -16,7 +15,6 @@ interface OrdersTabProps {
   isRefreshing?: boolean;
   handleRefreshOrders?: () => Promise<void>;
   filteredOrders: Order[];
-  couriers: DeliveryCourier[];
   todayStats: React.ComponentProps<typeof OrdersToolbarAndKpi>['todayStats'];
   queueCounts: Record<OrderQueueFilter, number>;
   queueFilter: OrderQueueFilter;
@@ -32,8 +30,6 @@ interface OrdersTabProps {
   actionLoadingId: string | null;
   soundMuted: boolean;
   setSoundMuted: React.Dispatch<React.SetStateAction<boolean>>;
-  assigningOrder: Order | null;
-  setAssigningOrder: (ord: Order | null) => void;
   rejectingOrder: { order: Order; mode: 'rejected' | 'cancelled' } | null;
   setRejectingOrder: (val: { order: Order; mode: 'rejected' | 'cancelled' } | null) => void;
   rejectReason: string;
@@ -57,8 +53,6 @@ interface OrdersTabProps {
     reason?: string,
     customSuccessMessage?: string
   ) => Promise<void>;
-  handleAssignCourierInOneStep: (order: Order, courier: DeliveryCourier) => Promise<void>;
-  handleUnassignCourier?: (order: Order) => Promise<void>;
   handleUpdatePaymentStatus: (
     orderId: string,
     newPaymentStatus: PaymentStatus,
@@ -74,7 +68,6 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
   isRefreshing,
   handleRefreshOrders,
   filteredOrders,
-  couriers,
   todayStats,
   queueCounts,
   queueFilter,
@@ -87,8 +80,6 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
   actionLoadingId,
   soundMuted,
   setSoundMuted,
-  assigningOrder,
-  setAssigningOrder,
   rejectingOrder,
   setRejectingOrder,
   rejectReason,
@@ -107,8 +98,6 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
   previewImage,
   setPreviewImage,
   handleUpdateOrderStatus,
-  handleAssignCourierInOneStep,
-  handleUnassignCourier,
   handleUpdatePaymentStatus,
   handleOpenEditOrder,
   handleSaveOrderEdit,
@@ -159,13 +148,11 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
             <AdminOrderCard
               key={ord.id}
               ord={ord}
-              couriers={couriers}
               isExpanded={expandedOrderId === ord.id}
               onToggleExpand={() =>
                 setExpandedOrderId(expandedOrderId === ord.id ? null : ord.id)
               }
               actionLoadingId={actionLoadingId}
-              onAssignOrder={setAssigningOrder}
               onRejectOrder={(val) => {
                 setRejectingOrder(val);
                 setRejectReason('');
@@ -173,7 +160,6 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
               onOpenEditOrder={handleOpenEditOrder}
               onUpdateOrderStatus={handleUpdateOrderStatus}
               onUpdatePaymentStatus={handleUpdatePaymentStatus}
-              onUnassignCourier={handleUnassignCourier}
               onTrackOrderAsCustomer={onTrackOrderAsCustomer}
             />
           ))}
@@ -181,10 +167,6 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
       )}
 
       <OrderModals
-        couriers={couriers}
-        actionLoadingId={actionLoadingId}
-        assigningOrder={assigningOrder}
-        setAssigningOrder={setAssigningOrder}
         rejectingOrder={rejectingOrder}
         setRejectingOrder={setRejectingOrder}
         rejectReason={rejectReason}
@@ -203,7 +185,6 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
         previewImage={previewImage}
         setPreviewImage={setPreviewImage}
         handleUpdateOrderStatus={handleUpdateOrderStatus}
-        handleAssignCourierInOneStep={handleAssignCourierInOneStep}
         handleSaveOrderEdit={handleSaveOrderEdit}
       />
     </div>

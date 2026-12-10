@@ -1,14 +1,9 @@
 import React from 'react';
-import { X, XCircle, Trash2, UserCheck } from 'lucide-react';
-import { Order, OrderStatus, DeliveryCourier } from '../../../types';
-import { ORDER_STATUS_LABELS } from '../adminConstants';
+import { X, XCircle, Trash2 } from 'lucide-react';
+import { Order, OrderStatus } from '../../../types';
 import { useDialogAccessibility } from '../../../hooks/useDialogAccessibility';
 
 interface OrderModalsProps {
-  couriers: DeliveryCourier[];
-  actionLoadingId: string | null;
-  assigningOrder: Order | null;
-  setAssigningOrder: (ord: Order | null) => void;
   rejectingOrder: { order: Order; mode: 'rejected' | 'cancelled' } | null;
   setRejectingOrder: (val: { order: Order; mode: 'rejected' | 'cancelled' } | null) => void;
   rejectReason: string;
@@ -32,15 +27,10 @@ interface OrderModalsProps {
     reason?: string,
     customSuccessMessage?: string
   ) => Promise<void>;
-  handleAssignCourierInOneStep: (order: Order, courier: DeliveryCourier) => Promise<void>;
   handleSaveOrderEdit: () => Promise<void>;
 }
 
 export const OrderModals: React.FC<OrderModalsProps> = ({
-  couriers,
-  actionLoadingId,
-  assigningOrder,
-  setAssigningOrder,
   rejectingOrder,
   setRejectingOrder,
   rejectReason,
@@ -59,12 +49,8 @@ export const OrderModals: React.FC<OrderModalsProps> = ({
   previewImage,
   setPreviewImage,
   handleUpdateOrderStatus,
-  handleAssignCourierInOneStep,
   handleSaveOrderEdit,
 }) => {
-  const assignModalRef = useDialogAccessibility(Boolean(assigningOrder), () =>
-    setAssigningOrder(null)
-  );
   const rejectModalRef = useDialogAccessibility(Boolean(rejectingOrder), () =>
     setRejectingOrder(null)
   );
@@ -74,80 +60,6 @@ export const OrderModals: React.FC<OrderModalsProps> = ({
 
   return (
     <>
-      {/* MODAL 1: 1-Step Courier Assignment Dialog */}
-      {assigningOrder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/60">
-          <div
-            ref={assignModalRef}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="assign-courier-dialog-title"
-            className="bg-surface rounded-[14px] border border-sand p-5 sm:p-6 max-w-md w-full shadow-elevated space-y-4"
-          >
-            <div className="flex items-center justify-between border-b border-sand pb-3">
-              <div className="flex items-center gap-2">
-                <UserCheck className="w-5 h-5 text-brand" />
-                <h3 id="assign-courier-dialog-title" className="text-[17px] font-bold text-ink">
-                  إسناد الطلب #{assigningOrder.orderNumber} لمندوب
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setAssigningOrder(null)}
-                aria-label="إغلاق نافذة إسناد المندوب"
-                className="w-10 h-10 rounded-[8px] flex items-center justify-center text-ink-muted hover:text-ink cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <p className="text-[13px] text-ink-muted">
-              اختر المندوب لإسناد الطلب وتحويل حالته مباشرة إلى «{ORDER_STATUS_LABELS.out_for_delivery}»:
-            </p>
-
-            <div className="space-y-2 max-h-72 overflow-y-auto">
-              {couriers.length === 0 ? (
-                <div className="p-4 text-center text-[13px] text-ink-muted bg-paper rounded-[8px]">
-                  لا يوجد مناديب مسجلون حالياً.
-                </div>
-              ) : (
-                couriers.map((courier) => {
-                  const isAvailable = courier.status === 'available';
-                  return (
-                    <button
-                      key={courier.id}
-                      type="button"
-                      disabled={actionLoadingId === assigningOrder.id}
-                      onClick={() => handleAssignCourierInOneStep(assigningOrder, courier)}
-                      className="w-full min-h-14 p-3 rounded-[8px] bg-paper hover:bg-brand-light border border-sand hover:border-brand flex items-center justify-between gap-3 text-start transition-colors cursor-pointer"
-                    >
-                      <div>
-                        <div className="text-[15px] font-bold text-ink">{courier.name}</div>
-                        <div className="text-[13px] text-ink-muted">{courier.currentZone}</div>
-                      </div>
-                      <span
-                        className={`px-2.5 py-1 rounded-full text-[13px] font-bold shrink-0 ${
-                          isAvailable
-                            ? 'bg-brand text-white'
-                            : courier.status === 'busy'
-                            ? 'bg-warning-light text-warning'
-                            : 'bg-surface text-ink-muted border border-sand'
-                        }`}
-                      >
-                        {isAvailable
-                          ? 'متاح الآن'
-                          : courier.status === 'busy'
-                          ? 'في توصيلة'
-                          : 'غير متصل'}
-                      </span>
-                    </button>
-                  );
-                })
-              )}
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* MODAL 2: Reject / Cancel Order Reason Dialog */}
       {rejectingOrder && (

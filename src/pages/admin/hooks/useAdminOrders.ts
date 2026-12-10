@@ -3,7 +3,6 @@ import {
   Order,
   OrderStatus,
   PaymentStatus,
-  DeliveryCourier,
 } from '../../../types';
 import {
   subscribeAllOrders,
@@ -15,10 +14,6 @@ import {
   updateOrderPaymentStatus,
   modifyOrderDetails,
 } from '../../../services/adminService';
-import {
-  assignCourierToOrder,
-  unassignCourierFromOrder,
-} from '../../../services/courierService';
 import { awardOrderCashback } from '../../../services/walletService';
 import {
   ORDER_STATUS_LABELS,
@@ -71,9 +66,6 @@ export function useAdminOrders({
       // ignore
     }
   }, [soundMuted]);
-
-  // 1-Step Courier Assignment Modal state
-  const [assigningOrder, setAssigningOrder] = useState<Order | null>(null);
 
   // Reject / Cancel Modal state
   const [rejectingOrder, setRejectingOrder] = useState<{
@@ -409,53 +401,6 @@ export function useAdminOrders({
     [orders, actorName, onNotify, onActivityLogged]
   );
 
-  const handleAssignCourierInOneStep = useCallback(
-    async (order: Order, courier: DeliveryCourier) => {
-      setActionLoadingId(order.id);
-      try {
-        const updated = await assignCourierToOrder(order, courier, true);
-        if (updated) {
-          setOrders((prev) => prev.map((o) => (o.id === order.id ? updated : o)));
-        }
-        setAssigningOrder(null);
-        recordAdminActivity(
-          `إسناد الطلب للمندوب «${courier.name}» وتحويله إلى «${ORDER_STATUS_LABELS.out_for_delivery}»`,
-          `#${order.orderNumber} (${order.storeName})`,
-          actorName
-        );
-        onActivityLogged();
-        onNotify(`تم إسناد الطلب للمندوب «${courier.name}» وتحويله إلى «في الطريق»`, 'success');
-      } catch {
-        onNotify('تعذر إسناد المندوب للطلب. يرجى المحاولة مرة أخرى.', 'error');
-      } finally {
-        setActionLoadingId(null);
-      }
-    },
-    [actorName, onNotify, onActivityLogged]
-  );
-
-  const handleUnassignCourier = useCallback(
-    async (order: Order, reason = 'سحب الطلب بواسطة الإدارة') => {
-      setActionLoadingId(order.id);
-      try {
-        const updated = await unassignCourierFromOrder(order, reason);
-        setOrders((prev) => prev.map((o) => (o.id === order.id ? updated : o)));
-        recordAdminActivity(
-          `سحب الطلب من المندوب «${order.courierName || 'غير محدد'}»`,
-          `#${order.orderNumber} (${order.storeName})`,
-          actorName
-        );
-        onActivityLogged();
-        onNotify(`تم سحب الطلب #${order.orderNumber} من المندوب بنجاح`, 'success');
-      } catch {
-        onNotify('تعذر سحب الطلب من المندوب. يرجى المحاولة مرة أخرى.', 'error');
-      } finally {
-        setActionLoadingId(null);
-      }
-    },
-    [actorName, onNotify, onActivityLogged]
-  );
-
   const handleUpdatePaymentStatus = useCallback(
     async (orderId: string, newPaymentStatus: PaymentStatus, notes?: string) => {
       setActionLoadingId(orderId);
@@ -563,8 +508,6 @@ export function useAdminOrders({
     actionLoadingId,
     soundMuted,
     setSoundMuted,
-    assigningOrder,
-    setAssigningOrder,
     rejectingOrder,
     setRejectingOrder,
     rejectReason,
@@ -583,8 +526,6 @@ export function useAdminOrders({
     previewImage,
     setPreviewImage,
     handleUpdateOrderStatus,
-    handleAssignCourierInOneStep,
-    handleUnassignCourier,
     handleUpdatePaymentStatus,
     handleOpenEditOrder,
     handleSaveOrderEdit,

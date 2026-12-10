@@ -26,7 +26,7 @@ export type AuditActionType =
 export interface AuditLogEntry {
   id: string;
   actorUid: string;
-  actorRole: 'customer' | 'courier' | 'admin' | 'system';
+  actorRole: 'customer' | 'admin' | 'system';
   action: AuditActionType;
   targetId: string;
   ip: string;

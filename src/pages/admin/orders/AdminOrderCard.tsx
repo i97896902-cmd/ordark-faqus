@@ -8,7 +8,6 @@ import {
   ChevronUp,
   Edit2,
   Eye,
-  Bike,
   Banknote,
   KeyRound,
   Lock,
@@ -18,7 +17,6 @@ import {
   Order,
   OrderStatus,
   PaymentStatus,
-  DeliveryCourier,
 } from '../../../types';
 import { getOrderDeliveryPin, isOrderPrepaid } from '../../../services/orderService';
 import {
@@ -31,11 +29,9 @@ import {
 
 interface AdminOrderCardProps {
   ord: Order;
-  couriers: DeliveryCourier[];
   isExpanded: boolean;
   onToggleExpand: () => void;
   actionLoadingId: string | null;
-  onAssignOrder: (ord: Order) => void;
   onRejectOrder: (val: { order: Order; mode: 'rejected' | 'cancelled' }) => void;
   onOpenEditOrder: (ord: Order) => void;
   onUpdateOrderStatus: (
@@ -49,7 +45,6 @@ interface AdminOrderCardProps {
     newPaymentStatus: PaymentStatus,
     notes?: string
   ) => Promise<void>;
-  onUnassignCourier?: (order: Order) => Promise<void>;
   onTrackOrderAsCustomer?: (order: Order) => void;
 }
 
@@ -74,23 +69,18 @@ function formatWaitLabel(minutes: number): string {
 
 export const AdminOrderCard: React.FC<AdminOrderCardProps> = ({
   ord,
-  couriers,
   isExpanded,
   onToggleExpand,
   actionLoadingId,
-  onAssignOrder,
   onRejectOrder,
   onOpenEditOrder,
   onUpdateOrderStatus,
   onUpdatePaymentStatus,
-  onUnassignCourier,
   onTrackOrderAsCustomer,
 }) => {
   const waitingMins = getOrderWaitingMinutes(ord.createdAt);
   const pStatus = ord.paymentStatus || 'unpaid';
-  const assignedCourier = couriers.find((c) => c.id === ord.courierId);
   const customerWa = formatPhoneForWhatsApp(ord.customerPhone);
-  const courierWa = assignedCourier ? formatPhoneForWhatsApp(assignedCourier.phone) : '';
   const isBusy = actionLoadingId === ord.id;
   const active = isOrderActive(ord.status);
   const isUrgent = active && waitingMins >= 20;
@@ -133,15 +123,42 @@ export const AdminOrderCard: React.FC<AdminOrderCardProps> = ({
       );
     }
 
-    if (ord.status === 'accepted' || ord.status === 'preparing') {
+    if (ord.status === 'accepted') {
       return (
         <button
           type="button"
           disabled={isBusy}
-          onClick={() => onAssignOrder(ord)}
+          onClick={() =>
+            onUpdateOrderStatus(
+              ord.id,
+              'preparing',
+              undefined,
+              `تم تحويل الطلب إلى «${ORDER_STATUS_LABELS.preparing}»`
+            )
+          }
           className="min-h-[44px] w-full sm:w-auto sm:min-w-[144px] px-6 py-2.5 rounded-[12px] bg-[#0B6B4C] hover:bg-[#064E3B] text-white text-[15px] font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
         >
-          <span>ابعت مندوب</span>
+          <span>ابدأ التجهيز</span>
+        </button>
+      );
+    }
+
+    if (ord.status === 'preparing') {
+      return (
+        <button
+          type="button"
+          disabled={isBusy}
+          onClick={() =>
+            onUpdateOrderStatus(
+              ord.id,
+              'out_for_delivery',
+              undefined,
+              `تم تحويل الطلب إلى «${ORDER_STATUS_LABELS.out_for_delivery}»`
+            )
+          }
+          className="min-h-[44px] w-full sm:w-auto sm:min-w-[144px] px-6 py-2.5 rounded-[12px] bg-[#0B6B4C] hover:bg-[#064E3B] text-white text-[15px] font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
+        >
+          <span>خرج للتوصيل</span>
         </button>
       );
     }
@@ -244,13 +261,6 @@ export const AdminOrderCard: React.FC<AdminOrderCardProps> = ({
                 {COMPACT_STATUS_LABELS[ord.status]}
               </span>
 
-              {assignedCourier && (
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-[8px] bg-[#E8F5EF]/70 text-[#0B6B4C] text-[12px] font-semibold">
-                  <Bike className="w-3 h-3 shrink-0" />
-                  <span>{assignedCourier.name}</span>
-                </span>
-              )}
-
               <button
                 type="button"
                 onClick={onToggleExpand}
@@ -308,30 +318,6 @@ export const AdminOrderCard: React.FC<AdminOrderCardProps> = ({
                 </a>
               )}
 
-              {assignedCourier && (
-                <>
-                  <a
-                    href={`tel:${assignedCourier.phone}`}
-                    aria-label={`اتصال بالمندوب ${assignedCourier.name}`}
-                    className="min-h-9 px-3 py-1.5 rounded-[8px] bg-white border border-[#DDE3DC] text-[#17231E] hover:border-[#0B6B4C] text-[13px] font-bold inline-flex items-center gap-1.5"
-                  >
-                    <Phone className="w-3.5 h-3.5 text-[#0B6B4C]" />
-                    <span>اتصال بالمندوب ({assignedCourier.name})</span>
-                  </a>
-                  {courierWa && (
-                    <a
-                      href={`https://wa.me/${courierWa}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      aria-label={`واتساب المندوب ${assignedCourier.name}`}
-                      className="min-h-9 px-3 py-1.5 rounded-[8px] bg-[#E8F5EF] text-[#0B6B4C] text-[13px] font-bold inline-flex items-center gap-1.5"
-                    >
-                      <MessageCircle className="w-3.5 h-3.5" />
-                      <span>واتساب المندوب</span>
-                    </a>
-                  )}
-                </>
-              )}
             </div>
 
             <div className="flex items-center gap-2 flex-wrap">
@@ -342,26 +328,14 @@ export const AdminOrderCard: React.FC<AdminOrderCardProps> = ({
                   onClick={() =>
                     onUpdateOrderStatus(
                       ord.id,
-                      'preparing',
+                      'out_for_delivery',
                       undefined,
-                      `تم تحويل الطلب إلى «${ORDER_STATUS_LABELS.preparing}»`
+                      `تم تحويل الطلب إلى «${ORDER_STATUS_LABELS.out_for_delivery}»`
                     )
                   }
-                  className="min-h-9 px-3 py-1.5 rounded-[8px] bg-white hover:bg-[#F3F5F4] text-[#17231E] border border-[#DDE3DC] text-[13px] font-bold transition-colors cursor-pointer disabled:opacity-50"
+                  className="min-h-9 px-3 py-1.5 rounded-[8px] bg-[#E8F5EF] hover:bg-[#D8EDE3] text-[#0B6B4C] border border-[#0B6B4C]/30 text-[13px] font-bold transition-colors cursor-pointer disabled:opacity-50"
                 >
-                  ابدأ التجهيز
-                </button>
-              )}
-
-              {(ord.status === 'new' || ord.status === 'under_review') && (
-                <button
-                  type="button"
-                  disabled={isBusy}
-                  onClick={() => onAssignOrder(ord)}
-                  className="min-h-9 px-3 py-1.5 rounded-[8px] bg-[#E8F5EF] hover:bg-[#D8EDE3] text-[#0B6B4C] border border-[#0B6B4C]/30 text-[13px] font-bold flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
-                >
-                  <Bike className="w-3.5 h-3.5 shrink-0" />
-                  <span>أسند لمندوب مباشرة</span>
+                  تحويل لخرج للتوصيل
                 </button>
               )}
 
@@ -521,23 +495,6 @@ export const AdminOrderCard: React.FC<AdminOrderCardProps> = ({
                   >
                     رفض إثبات الدفع
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => onAssignOrder(ord)}
-                    className="min-h-9 px-3 py-1.5 rounded-[8px] bg-[#F3F5F4] text-[#17231E] border border-[#E6EBE8] font-bold cursor-pointer"
-                  >
-                    {ord.courierId ? 'تغيير المندوب' : 'إسناد لمندوب'}
-                  </button>
-                  {ord.courierId && active && onUnassignCourier && (
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() => onUnassignCourier(ord)}
-                      className="min-h-9 px-3 py-1.5 rounded-[8px] bg-[#FDF0F1] text-[#C82333] border border-[#C82333]/30 font-bold cursor-pointer disabled:opacity-40"
-                    >
-                      سحب الطلب من المندوب
-                    </button>
-                  )}
                   {onTrackOrderAsCustomer && (
                     <button
                       type="button"

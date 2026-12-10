@@ -62,8 +62,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onTrackOrder = () => {},
   onMarkAllNotificationsRead = () => {},
 }) => {
-  const { currentUser, userProfile, isAdmin, isCourier, isCourierLeader, matchedCourier, logout } =
-    useAuth();
+  const { currentUser, userProfile, isAdmin, logout } = useAuth();
   const { totalItemsCount, setIsCartDrawerOpen } = useCart();
   const { selectedLocation, setIsLocationModalOpen } = useLocation();
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
@@ -211,23 +210,6 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           {/* Left / End Side: Cart with Badge + Account Dropdown + Tablet/Mobile Menu */}
           <div className="flex items-center gap-2 xl:gap-3 shrink-0">
-            {/* Courier Portal quick entry button in top bar (visible to logged-in Courier / Courier Leader) */}
-            {Boolean(currentUser && (isCourier || matchedCourier)) && (
-              <button
-                type="button"
-                onClick={() => onNavigate('courier_portal')}
-                aria-label="بوابة الكابتن"
-                className={`flex items-center gap-1.5 px-3.5 min-h-[44px] rounded-full text-[13px] font-bold active:scale-[.98] transition-all duration-120 cursor-pointer ${
-                  currentPage === 'courier_portal'
-                    ? 'bg-brand-deep text-paper'
-                    : 'bg-mint-soft text-brand hover:bg-mint'
-                }`}
-              >
-                <Bike className="w-4 h-4 shrink-0" />
-                <span>{isCourierLeader && !isAdmin ? 'بوابة قائد المناديب' : 'بوابة الكابتن'}</span>
-              </button>
-            )}
-
             {/* Admin quick entry button in top bar (visible to logged-in Admin only) */}
             {Boolean(currentUser && isAdmin) && (
               <button
@@ -365,21 +347,6 @@ export const Navbar: React.FC<NavbarProps> = ({
                           {userProfile.walletBalance ?? 0} ج.م
                         </span>
                       </button>
-
-                      {(isCourier || matchedCourier || isAdmin) && (
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => {
-                            onNavigate('courier_portal');
-                            setUserDropdownOpen(false);
-                          }}
-                          className="w-full px-4 min-h-[44px] text-start text-[14px] font-bold text-ink hover:bg-tile flex items-center gap-2.5 cursor-pointer"
-                        >
-                          <Bike className="w-4 h-4 text-brand" />
-                          <span>{isCourierLeader && !isAdmin ? 'بوابة قائد المناديب' : 'بوابة الكابتن'}</span>
-                        </button>
-                      )}
 
                       {Boolean(currentUser && isAdmin) && (
                         <button
@@ -561,7 +528,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             className="hidden md:flex w-full px-3 min-h-[44px] rounded-[12px] text-start text-[15px] font-bold text-brand hover:bg-tile items-center gap-2"
           >
             <Bike className="w-4 h-4" />
-            <span>اطلب أي حاجة (مندوب خاص)</span>
+            <span>اطلب أي حاجة (طلب خاص)</span>
           </button>
 
           <button
@@ -573,7 +540,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             className="w-full px-3 min-h-[44px] rounded-[12px] text-start text-[15px] font-bold text-ink hover:bg-tile flex items-center gap-2"
           >
             <UserPlus className="w-4 h-4 text-brand" />
-            <span>انضم كشريك أو كابتن توصيل</span>
+            <span>انضم كمتجر شريك</span>
           </button>
 
           <button
@@ -587,20 +554,6 @@ export const Navbar: React.FC<NavbarProps> = ({
             <HelpCircle className="w-4 h-4 text-ink-soft" />
             <span>المساعدة والدعم الفني</span>
           </button>
-
-          {Boolean(currentUser && (isCourier || matchedCourier)) && (
-            <button
-              type="button"
-              onClick={() => {
-                onNavigate('courier_portal');
-                setMobileMenuOpen(false);
-              }}
-              className="w-full px-3 min-h-[44px] rounded-[12px] text-start text-[15px] font-bold text-brand bg-mint-soft flex items-center gap-2 cursor-pointer"
-            >
-              <Bike className="w-4 h-4" />
-              <span>{isCourierLeader && !isAdmin ? 'بوابة قائد المناديب' : 'بوابة الكابتن'}</span>
-            </button>
-          )}
 
           {Boolean(currentUser && isAdmin) && (
             <button

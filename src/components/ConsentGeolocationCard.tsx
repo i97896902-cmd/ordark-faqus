@@ -98,7 +98,7 @@ export const ConsentGeolocationCard: React.FC<ConsentGeolocationCardProps> = ({
           className="mt-1 w-4 h-4 accent-[#0B6B4C] rounded cursor-pointer shrink-0"
         />
         <span className="text-[12.5px] leading-relaxed text-ink-soft">
-          أوافق على استخدام موقعي الحالي من المتصفح وتحويله لعنوان مقروء وحفظ إحداثيات التوصيل مع هذا الطلب لتسريع وصول الكابتن.
+          أوافق على استخدام موقعي الحالي من المتصفح وتحويله لعنوان مقروء وحفظ إحداثيات التوصيل مع هذا الطلب لتسريع توصيل طلبك بدقة.
         </span>
       </label>
 

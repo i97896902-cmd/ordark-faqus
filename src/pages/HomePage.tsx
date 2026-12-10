@@ -541,7 +541,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             <div className="w-[125px] sm:w-[145px] lg:w-[138px] xl:w-[142px] shrink-0 flex items-end justify-center">
               <img
                 src={FAST_DELIVERY_CARD_CONFIG.illustrationPath}
-                alt="مندوب توصيل على سكوتر أخضر"
+                alt="توصيل سريع على سكوتر أخضر"
                 width={150}
                 height={128}
                 loading="lazy"

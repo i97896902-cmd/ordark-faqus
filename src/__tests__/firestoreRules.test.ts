@@ -17,7 +17,6 @@ const rulesContent = fs.readFileSync(rulesPath, 'utf8');
 interface TokenOptions {
   admin?: boolean;
   role?: string;
-  courierId?: string;
   email?: string;
   email_verified?: boolean;
 }
@@ -98,21 +97,6 @@ function createRulesBackedEnv(rulesText: string): UnifiedTestEnv {
     lat <= 32 &&
     lng >= 24 &&
     lng <= 37;
-
-  const isValidCourierLocationFields = (data: Record<string, unknown>): boolean => {
-    if ('currentLocation' in data) {
-      const loc = data.currentLocation as Record<string, unknown> | null;
-      if (!loc || typeof loc !== 'object' || !isValidEgyptLatLng(loc.lat, loc.lng)) {
-        return false;
-      }
-    }
-    if ('latitude' in data && 'longitude' in data) {
-      if (!isValidEgyptLatLng(data.latitude, data.longitude)) {
-        return false;
-      }
-    }
-    return true;
-  };
 
   const isValidStoreFields = (data: Record<string, unknown>): boolean =>
     typeof data.name === 'string' &&
@@ -249,28 +233,6 @@ function createRulesBackedEnv(rulesText: string): UnifiedTestEnv {
         token.email === 'ibrahim.m.dev2@gmail.com' ||
         token.email === 'lumerecompany@gmail.com' ||
         token.email === 'admin@orderak.com');
-    const isCourierLeader =
-      isSignedIn && (token.role === 'courier_leader' || (token as Record<string, unknown>).courierLeader === true);
-    const isCourierEmailDomain =
-      isSignedIn &&
-      typeof token.email === 'string' &&
-      /^[^@\s]+@(courier\.orderak\.com|couriers\.orderak\.com|delivery\.orderak\.com|captain\.orderak\.com|orderak-courier\.com)$/i.test(
-        token.email
-      );
-    const isCourier =
-      isSignedIn &&
-      (token.role === 'courier' ||
-        token.role === 'courier_leader' ||
-        (token as Record<string, unknown>).courierLeader === true ||
-        (token.courierId !== undefined && token.courierId !== null) ||
-        isCourierEmailDomain);
-    const isAssignedCourier = (orderData: Record<string, unknown>) =>
-      isCourier && (orderData.courierId === uid || orderData.courierId === token.courierId);
-    const isUnassignedReadyOrder = (orderData: Record<string, unknown>) =>
-      isCourier &&
-      (!('courierId' in orderData) || orderData.courierId === '') &&
-      ['accepted', 'preparing'].includes(String(orderData.status));
-
     const affectedKeys = (): string[] => {
       const allKeys = new Set([...Object.keys(existingData), ...Object.keys(newData)]);
       const diff: string[] = [];
@@ -280,40 +242,6 @@ function createRulesBackedEnv(rulesText: string): UnifiedTestEnv {
         }
       }
       return diff;
-    };
-
-    const isClaimingOwnCourierDoc = (data: Record<string, unknown>): boolean => {
-      if (
-        !isSignedIn ||
-        typeof token.email !== 'string' ||
-        typeof data.courierId !== 'string' ||
-        data.courierId.length < 1 ||
-        data.courierId.length > 120
-      ) {
-        return false;
-      }
-      const courierDoc = store.get(keyOf('couriers', data.courierId));
-      if (!courierDoc) return false;
-      return (
-        courierDoc.email === token.email.toLowerCase() &&
-        (data.role === 'courier' ||
-          (data.role === 'courier_leader' && courierDoc.isLeader === true))
-      );
-    };
-
-    const isClaimingDomainCourierRole = (data: Record<string, unknown>): boolean => {
-      if (!isCourierEmailDomain) return false;
-      if (data.role !== 'courier') return false;
-      if ('courierId' in data) {
-        if (
-          typeof data.courierId !== 'string' ||
-          data.courierId.length < 1 ||
-          data.courierId.length > 120
-        ) {
-          return false;
-        }
-      }
-      return true;
     };
 
     switch (collection) {
@@ -326,9 +254,8 @@ function createRulesBackedEnv(rulesText: string): UnifiedTestEnv {
             (!('walletBalance' in newData) || newData.walletBalance === 0) &&
             !('strikes' in newData) &&
             isValidUserFields(newData) &&
-            (((!('role' in newData) || newData.role === 'customer') && !('courierId' in newData)) ||
-              isClaimingOwnCourierDoc(newData) ||
-              isClaimingDomainCourierRole(newData))
+            (!('role' in newData) || newData.role === 'customer') &&
+            !('courierId' in newData)
           );
         }
         if (op === 'update') {
@@ -336,11 +263,7 @@ function createRulesBackedEnv(rulesText: string): UnifiedTestEnv {
           if (isAdmin) return true;
           if (!isOwner(docId)) return false;
           const diff = affectedKeys();
-          return (
-            !diff.some((k) => ['role', 'walletBalance', 'courierId', 'strikes'].includes(k)) ||
-            (!diff.some((k) => ['walletBalance', 'strikes'].includes(k)) &&
-              (isClaimingOwnCourierDoc(newData) || isClaimingDomainCourierRole(newData)))
-          );
+          return !diff.some((k) => ['role', 'walletBalance', 'courierId', 'strikes'].includes(k));
         }
         if (op === 'delete') return isAdmin;
         return false;
@@ -364,12 +287,7 @@ function createRulesBackedEnv(rulesText: string): UnifiedTestEnv {
 
       case 'orders': {
         if (op === 'read') {
-          return (
-            isAdmin ||
-            (isSignedIn && existingData.customerId === uid) ||
-            isAssignedCourier(existingData) ||
-            isUnassignedReadyOrder(existingData)
-          );
+          return isAdmin || (isSignedIn && existingData.customerId === uid);
         }
         if (op === 'create') {
           return isAdmin || isValidNewOrder(newData, docId, uid);
@@ -390,79 +308,6 @@ function createRulesBackedEnv(rulesText: string): UnifiedTestEnv {
             newData.status === 'cancelled' &&
             diff.length > 0 &&
             diff.every((k) => ['status', 'statusHistory', 'updatedAt'].includes(k))
-          ) {
-            return true;
-          }
-
-          // Assigned courier update rule
-          if (
-            isAssignedCourier(existingData) &&
-            !['delivered', 'cancelled'].includes(String(existingData.status)) &&
-            newData.status !== 'delivered' &&
-            ['preparing', 'out_for_delivery'].includes(String(newData.status)) &&
-            diff.length > 0 &&
-            diff.every((k) =>
-              ['status', 'statusHistory', 'courierTrack', 'updatedAt', 'statusNotes'].includes(k)
-            )
-          ) {
-            return true;
-          }
-
-          // Assigned courier reject rule
-          if (
-            isAssignedCourier(existingData) &&
-            !['delivered', 'cancelled'].includes(String(existingData.status)) &&
-            ['accepted', 'preparing'].includes(String(newData.status)) &&
-            newData.courierId === '' &&
-            diff.length > 0 &&
-            diff.every((k) =>
-              [
-                'courierId',
-                'courierName',
-                'courierPhone',
-                'status',
-                'statusNotes',
-                'rejectedCourierIds',
-                'statusHistory',
-                'updatedAt',
-              ].includes(k)
-            )
-          ) {
-            return true;
-          }
-
-          // Courier claim unassigned ready order
-          if (
-            isUnassignedReadyOrder(existingData) &&
-            newData.status === 'out_for_delivery' &&
-            typeof newData.courierId === 'string' &&
-            newData.courierId.length >= 3 &&
-            isAssignedCourier(newData) &&
-            diff.length > 0 &&
-            diff.every((k) =>
-              [
-                'courierId',
-                'courierName',
-                'courierPhone',
-                'status',
-                'statusNotes',
-                'courierTrack',
-                'statusHistory',
-                'updatedAt',
-              ].includes(k)
-            )
-          ) {
-            return true;
-          }
-
-          // Courier reject unassigned ready order
-          if (
-            isUnassignedReadyOrder(existingData) &&
-            newData.status === existingData.status &&
-            diff.length > 0 &&
-            diff.every((k) =>
-              ['rejectedCourierIds', 'statusNotes', 'statusHistory', 'updatedAt'].includes(k)
-            )
           ) {
             return true;
           }
@@ -505,75 +350,6 @@ function createRulesBackedEnv(rulesText: string): UnifiedTestEnv {
       case 'settings': {
         if (op === 'read') return true;
         return isAdmin;
-      }
-
-      case 'couriers': {
-        const isOwnCourierEmail =
-          isSignedIn &&
-          typeof token.email === 'string' &&
-          typeof existingData.email === 'string' &&
-          existingData.email === token.email.toLowerCase();
-        if (op === 'read') {
-          return (
-            isAdmin ||
-            isCourierLeader ||
-            (isCourier && (uid === docId || token.courierId === docId)) ||
-            isOwnCourierEmail
-          );
-        }
-        if (op === 'create') {
-          return (
-            (isAdmin && isValidCourierLocationFields(newData)) ||
-            (isCourierEmailDomain &&
-              isValidCourierLocationFields(newData) &&
-              typeof newData.email === 'string' &&
-              typeof token.email === 'string' &&
-              newData.email === token.email.toLowerCase() &&
-              (!('isLeader' in newData) || newData.isLeader === false))
-          );
-        }
-        if (op === 'delete') return isAdmin;
-        if (op === 'update') {
-          if (!isValidCourierLocationFields(newData)) return false;
-          if (isAdmin) return true;
-          const diff = affectedKeys();
-          return (
-            ((isCourier && (uid === docId || token.courierId === docId)) || isOwnCourierEmail) &&
-            diff.length > 0 &&
-            diff.every((k) =>
-              [
-                'currentLocation',
-                'latitude',
-                'longitude',
-                'currentZone',
-                'speedKmh',
-                'accuracyMeters',
-                'isLiveGpsActive',
-                'isOnline',
-                'lastLocationUpdate',
-                'updatedAt',
-                'name',
-                'phone',
-                'status',
-                'activeOrderId',
-                'activeOrderNumber',
-                'avatar',
-                'vehicleType',
-                'vehicleDescription',
-                'plateNumber',
-                'notificationSoundEnabled',
-                'autoGpsEnabled',
-                'documents',
-                'settledCashAmount',
-                'cashSettlements',
-                'lastSettlementAt',
-                'completedDeliveriesCount',
-                'totalEarnings',
-              ].includes(k)
-            )
-          );
-        }
-        return false;
       }
 
       case 'wallet_transactions': {
@@ -875,51 +651,7 @@ describe('Firestore Security Rules (@firebase/rules-unit-testing)', () => {
     );
   });
 
-  it('3. prevents courier from setting status = delivered directly or modifying paymentStatus', async () => {
-    await testEnv.withSecurityRulesDisabled(async (ctx) => {
-      const adminDb = ctx.firestore();
-      await adminDb.setDoc(adminDb.doc('orders', 'ord-courier-1'), {
-        id: 'ord-courier-1',
-        customerId: 'cust-1',
-        courierId: 'courier-1',
-        status: 'preparing',
-        paymentStatus: 'unpaid',
-        statusHistory: [],
-        updatedAt: '2026-01-01T10:00:00.000Z',
-      });
-    });
-
-    const courierDb = testEnv
-      .authenticatedContext('courier-uid-1', { role: 'courier', courierId: 'courier-1' })
-      .firestore();
-
-    // Courier can transition to out_for_delivery
-    await assertSucceeds(
-      courierDb.updateDoc(courierDb.doc('orders', 'ord-courier-1'), {
-        status: 'out_for_delivery',
-        updatedAt: '2026-01-01T10:10:00.000Z',
-      })
-    );
-
-    // Courier cannot set status = 'delivered' directly (must go through /api/verify-delivery-pin)
-    await assertFails(
-      courierDb.updateDoc(courierDb.doc('orders', 'ord-courier-1'), {
-        status: 'delivered',
-        updatedAt: '2026-01-01T10:20:00.000Z',
-      })
-    );
-
-    // Courier cannot modify paymentStatus
-    await assertFails(
-      courierDb.updateDoc(courierDb.doc('orders', 'ord-courier-1'), {
-        status: 'out_for_delivery',
-        paymentStatus: 'paid',
-        updatedAt: '2026-01-01T10:25:00.000Z',
-      })
-    );
-  });
-
-  it('4. prevents any client (customer, courier, or admin) from reading or writing orders_private and users_private', async () => {
+  it('3. prevents any client (customer or admin) from reading or writing orders_private and users_private', async () => {
     await testEnv.withSecurityRulesDisabled(async (ctx) => {
       const db = ctx.firestore();
       await db.setDoc(db.doc('orders_private', 'ord-secret-1'), {
@@ -935,13 +667,9 @@ describe('Firestore Security Rules (@firebase/rules-unit-testing)', () => {
     });
 
     const customerDb = testEnv.authenticatedContext('cust-1').firestore();
-    const courierDb = testEnv
-      .authenticatedContext('courier-1', { role: 'courier', courierId: 'courier-1' })
-      .firestore();
     const adminClientDb = testEnv.authenticatedContext('admin-1', { admin: true }).firestore();
 
     await assertFails(customerDb.getDoc(customerDb.doc('orders_private', 'ord-secret-1')));
-    await assertFails(courierDb.getDoc(courierDb.doc('orders_private', 'ord-secret-1')));
     await assertFails(adminClientDb.getDoc(adminClientDb.doc('orders_private', 'ord-secret-1')));
     await assertFails(
       customerDb.setDoc(customerDb.doc('orders_private', 'ord-secret-1'), { pinAttempts: 0 })
@@ -1036,60 +764,32 @@ describe('Firestore Security Rules (@firebase/rules-unit-testing)', () => {
     );
   });
 
-  it('7. enforces courier location privacy: forbids customers and other regular couriers from reading a courier location, while allowing Admin and Courier Leader', async () => {
-    await testEnv.withSecurityRulesDisabled(async (ctx) => {
-      const db = ctx.firestore();
-      await db.setDoc(db.doc('couriers', 'courier-1'), {
-        id: 'courier-1',
-        name: 'كابتن محمود',
-        latitude: 30.7328,
-        longitude: 31.7981,
-      });
-      await db.setDoc(db.doc('couriers', 'courier-2'), {
-        id: 'courier-2',
-        name: 'كابتن أحمد',
-        latitude: 30.7362,
-        longitude: 31.8015,
-      });
-    });
+  it('7. denies all client read/write access to legacy /couriers collection and blocks non-customer role claims on /users', async () => {
+    const customerDb = testEnv.authenticatedContext('cust-1', { email: 'cust1@gmail.com' }).firestore();
+    const adminDb = testEnv.authenticatedContext('admin-1', { admin: true }).firestore();
 
-    const customerDb = testEnv.authenticatedContext('cust-1').firestore();
-    const courier1Db = testEnv
-      .authenticatedContext('courier-uid-1', { role: 'courier', courierId: 'courier-1' })
-      .firestore();
-    const courierLeaderDb = testEnv
-      .authenticatedContext('leader-uid-1', { role: 'courier_leader', courierId: 'courier-leader-1' })
-      .firestore();
-    const adminDb = testEnv.authenticatedContext('admin-uid-1', { admin: true }).firestore();
-
-    // Customer cannot read couriers doc directly
     await assertFails(customerDb.getDoc(customerDb.doc('couriers', 'courier-1')));
-
-    // Regular courier-1 CAN read own location, but CANNOT read courier-2's location
-    await assertSucceeds(courier1Db.getDoc(courier1Db.doc('couriers', 'courier-1')));
-    await assertFails(courier1Db.getDoc(courier1Db.doc('couriers', 'courier-2')));
-
-    // Courier Leader CAN read all couriers' locations
-    await assertSucceeds(courierLeaderDb.getDoc(courierLeaderDb.doc('couriers', 'courier-1')));
-    await assertSucceeds(courierLeaderDb.getDoc(courierLeaderDb.doc('couriers', 'courier-2')));
-
-    // Admin CAN read all couriers' locations
-    await assertSucceeds(adminDb.getDoc(adminDb.doc('couriers', 'courier-1')));
-    await assertSucceeds(adminDb.getDoc(adminDb.doc('couriers', 'courier-2')));
-
-    // Courier can update own location within Egypt (lat 22..32, lng 24..37)
-    await assertSucceeds(
-      courier1Db.updateDoc(courier1Db.doc('couriers', 'courier-1'), {
-        latitude: 30.735,
-        longitude: 31.8,
+    await assertFails(adminDb.getDoc(adminDb.doc('couriers', 'courier-1')));
+    await assertFails(
+      customerDb.setDoc(customerDb.doc('couriers', 'courier-1'), {
+        id: 'courier-1',
+        name: 'Test',
       })
     );
-
-    // Courier cannot update location outside Egypt bounds (e.g. lat 55, lng 10)
     await assertFails(
-      courier1Db.updateDoc(courier1Db.doc('couriers', 'courier-1'), {
-        latitude: 55.0,
-        longitude: 10.0,
+      customerDb.setDoc(customerDb.doc('users', 'cust-1'), {
+        uid: 'cust-1',
+        displayName: 'Test',
+        role: 'courier',
+        walletBalance: 0,
+      })
+    );
+    await assertFails(
+      customerDb.setDoc(customerDb.doc('users', 'cust-1'), {
+        uid: 'cust-1',
+        displayName: 'Test',
+        role: 'admin',
+        walletBalance: 0,
       })
     );
   });
@@ -1110,32 +810,6 @@ describe('Firestore Security Rules (@firebase/rules-unit-testing)', () => {
 
     await assertSucceeds(ownerDb.getDoc(ownerDb.doc('orders', 'ord-cust-1')));
     await assertFails(otherCustomerDb.getDoc(otherCustomerDb.doc('orders', 'ord-cust-1')));
-  });
-
-  it('9. prevents a courier from reading or updating an order not assigned to them', async () => {
-    await testEnv.withSecurityRulesDisabled(async (ctx) => {
-      const db = ctx.firestore();
-      await db.setDoc(db.doc('orders', 'ord-assigned-c1'), {
-        id: 'ord-assigned-c1',
-        customerId: 'cust-1',
-        courierId: 'courier-1',
-        status: 'preparing',
-        statusHistory: [],
-        updatedAt: '2026-01-01T10:00:00.000Z',
-      });
-    });
-
-    const unassignedCourierDb = testEnv
-      .authenticatedContext('courier-2', { role: 'courier', courierId: 'courier-2' })
-      .firestore();
-
-    await assertFails(unassignedCourierDb.getDoc(unassignedCourierDb.doc('orders', 'ord-assigned-c1')));
-    await assertFails(
-      unassignedCourierDb.updateDoc(unassignedCourierDb.doc('orders', 'ord-assigned-c1'), {
-        status: 'out_for_delivery',
-        updatedAt: '2026-01-01T10:05:00.000Z',
-      })
-    );
   });
 
   it('10. prevents a customer from changing their own order status to delivered', async () => {
@@ -1206,136 +880,9 @@ describe('Firestore Security Rules (@firebase/rules-unit-testing)', () => {
     );
   });
 
-  it('12. allows a courier added by email to claim role="courier" and courierId on /users/{uid} and prevents other users from claiming it', async () => {
-    await testEnv.withSecurityRulesDisabled(async (ctx) => {
-      const db = ctx.firestore();
-      await db.setDoc(db.doc('couriers', 'courier-captain1'), {
-        id: 'courier-captain1',
-        name: 'كابتن أحمد',
-        email: 'captain1@gmail.com',
-        isLeader: false,
-        status: 'available',
-        latitude: 30.7289,
-        longitude: 31.7975,
-      });
-    });
-
-    const captainDb = testEnv
-      .authenticatedContext('uid-captain1', { email: 'captain1@gmail.com' })
-      .firestore();
-
-    await assertSucceeds(
-      captainDb.setDoc(captainDb.doc('users', 'uid-captain1'), {
-        uid: 'uid-captain1',
-        displayName: 'كابتن أحمد',
-        email: 'captain1@gmail.com',
-        role: 'courier',
-        courierId: 'courier-captain1',
-        walletBalance: 0,
-      })
-    );
-
-    const imposterDb = testEnv
-      .authenticatedContext('uid-imposter', { email: 'other@gmail.com' })
-      .firestore();
-
-    await assertFails(
-      imposterDb.setDoc(imposterDb.doc('users', 'uid-imposter'), {
-        uid: 'uid-imposter',
-        displayName: 'Imposter',
-        email: 'other@gmail.com',
-        role: 'courier',
-        courierId: 'courier-captain1',
-        walletBalance: 0,
-      })
-    );
-  });
-
-  it('13. allows users with dedicated courier email domains to claim role="courier" and create own courier profile, while blocking role escalation to admin/courier_leader', async () => {
-    const domainCourierDb = testEnv
-      .authenticatedContext('uid-domain-courier', { email: 'ali.hassan@courier.orderak.com' })
-      .firestore();
-
-    // Allowed: domain courier creates their own courier doc with matching lowercase email & non-leader
-    await assertSucceeds(
-      domainCourierDb.setDoc(domainCourierDb.doc('couriers', 'courier-domain-ali-hassan'), {
-        id: 'courier-domain-ali-hassan',
-        name: 'كابتن علي حسن',
-        email: 'ali.hassan@courier.orderak.com',
-        isLeader: false,
-        status: 'available',
-        latitude: 30.7289,
-        longitude: 31.7975,
-      })
-    );
-
-    // Allowed: domain courier creates /users/{uid} with role='courier'
-    await assertSucceeds(
-      domainCourierDb.setDoc(domainCourierDb.doc('users', 'uid-domain-courier'), {
-        uid: 'uid-domain-courier',
-        displayName: 'كابتن علي حسن',
-        email: 'ali.hassan@courier.orderak.com',
-        role: 'courier',
-        courierId: 'courier-domain-ali-hassan',
-        walletBalance: 0,
-      })
-    );
-
-    // Blocked: domain courier cannot self-promote to admin or courier_leader
-    await assertFails(
-      domainCourierDb.updateDoc(domainCourierDb.doc('users', 'uid-domain-courier'), {
-        role: 'admin',
-      })
-    );
-    await assertFails(
-      domainCourierDb.updateDoc(domainCourierDb.doc('users', 'uid-domain-courier'), {
-        role: 'courier_leader',
-      })
-    );
-
-    // Blocked: domain courier cannot create a courier doc with isLeader: true or another person's email
-    await assertFails(
-      domainCourierDb.setDoc(domainCourierDb.doc('couriers', 'courier-hijack'), {
-        id: 'courier-hijack',
-        name: 'Fake Leader',
-        email: 'ali.hassan@courier.orderak.com',
-        isLeader: true,
-        latitude: 30.7289,
-        longitude: 31.7975,
-      })
-    );
-    await assertFails(
-      domainCourierDb.setDoc(domainCourierDb.doc('couriers', 'courier-other'), {
-        id: 'courier-other',
-        name: 'Other',
-        email: 'someoneelse@courier.orderak.com',
-        isLeader: false,
-        latitude: 30.7289,
-        longitude: 31.7975,
-      })
-    );
-
-    // Blocked: regular gmail user still cannot claim role='courier' without a pre-registered courier doc
-    const regularUserDb = testEnv
-      .authenticatedContext('uid-regular', { email: 'customer@gmail.com' })
-      .firestore();
-    await assertFails(
-      regularUserDb.setDoc(regularUserDb.doc('users', 'uid-regular'), {
-        uid: 'uid-regular',
-        displayName: 'عميل عادي',
-        email: 'customer@gmail.com',
-        role: 'courier',
-        walletBalance: 0,
-      })
-    );
-  });
-
   it('14. restricts /customer_profiles read and delete strictly to Admin, requires explicit consent and Egypt GPS bounds, and allows checkout merge updates', async () => {
     const guestDb = testEnv.unauthenticatedContext().firestore();
     const customerDb = testEnv.authenticatedContext('cust-1').firestore();
-    const courierDb = testEnv
-      .authenticatedContext('courier-1', { role: 'courier', courierId: 'courier-1' })
-      .firestore();
     const adminDb = testEnv.authenticatedContext('admin-1', { admin: true }).firestore();
 
     // Reject GPS stored without explicit consentGranted == true
@@ -1395,10 +942,9 @@ describe('Firestore Security Rules (@firebase/rules-unit-testing)', () => {
       })
     );
 
-    // Block non-admins (guest, customer, courier) from reading or deleting customer_profiles
+    // Block non-admins (guest, customer) from reading or deleting customer_profiles
     await assertFails(guestDb.getDoc(guestDb.doc('customer_profiles', '01012345678')));
     await assertFails(customerDb.getDoc(customerDb.doc('customer_profiles', '01012345678')));
-    await assertFails(courierDb.getDoc(courierDb.doc('customer_profiles', '01012345678')));
     await assertFails(customerDb.deleteDoc(customerDb.doc('customer_profiles', '01012345678')));
 
     // Block decreasing ordersCount / totalSpent via non-admin update
@@ -1421,72 +967,6 @@ describe('Firestore Security Rules (@firebase/rules-unit-testing)', () => {
     // Admin can read and delete customer profiles (for privacy erasure)
     await assertSucceeds(adminDb.getDoc(adminDb.doc('customer_profiles', '01012345678')));
     await assertSucceeds(adminDb.deleteDoc(adminDb.doc('customer_profiles', '01012345678')));
-  });
-
-  it('15. allows couriers to read/claim/reject unassigned ready orders and update own profile/settlement fields without cross-courier access', async () => {
-    await testEnv.withSecurityRulesDisabled(async (ctx) => {
-      const db = ctx.firestore();
-      await db.setDoc(db.doc('orders', 'ord-ready-1'), {
-        id: 'ord-ready-1',
-        customerId: 'cust-1',
-        courierId: '',
-        status: 'accepted',
-        total: 220,
-        statusHistory: [],
-        updatedAt: '2026-12-08T10:00:00.000Z',
-      });
-      await db.setDoc(db.doc('couriers', 'courier-1'), {
-        id: 'courier-1',
-        name: 'كابتن علي',
-        latitude: 30.7328,
-        longitude: 31.7981,
-        isLeader: false,
-      });
-    });
-
-    const courierDb = testEnv
-      .authenticatedContext('courier-uid-1', { role: 'courier', courierId: 'courier-1' })
-      .firestore();
-
-    // Courier can read unassigned ready order
-    await assertSucceeds(courierDb.getDoc(courierDb.doc('orders', 'ord-ready-1')));
-
-    // Courier can log rejection on unassigned order
-    await assertSucceeds(
-      courierDb.updateDoc(courierDb.doc('orders', 'ord-ready-1'), {
-        rejectedCourierIds: ['courier-other'],
-        statusNotes: 'رفض المندوب الطلب',
-        statusHistory: [{ status: 'accepted', timestamp: '2026-12-08T10:02:00.000Z' }],
-        updatedAt: '2026-12-08T10:02:00.000Z',
-      })
-    );
-
-    // Courier can claim unassigned ready order
-    await assertSucceeds(
-      courierDb.updateDoc(courierDb.doc('orders', 'ord-ready-1'), {
-        courierId: 'courier-1',
-        courierName: 'كابتن علي',
-        courierPhone: '01011112222',
-        status: 'out_for_delivery',
-        statusNotes: 'استلم المندوب الطلب',
-        statusHistory: [{ status: 'out_for_delivery', timestamp: '2026-12-08T10:03:00.000Z' }],
-        updatedAt: '2026-12-08T10:03:00.000Z',
-      })
-    );
-
-    // Courier can update own vehicle & cash settlement, but cannot self-promote to leader
-    await assertSucceeds(
-      courierDb.updateDoc(courierDb.doc('couriers', 'courier-1'), {
-        plateNumber: 'ش ر ق ٩٩٩٩',
-        settledCashAmount: 220,
-        lastSettlementAt: '2026-12-08T10:30:00.000Z',
-      })
-    );
-    await assertFails(
-      courierDb.updateDoc(courierDb.doc('couriers', 'courier-1'), {
-        isLeader: true,
-      })
-    );
   });
 });
 

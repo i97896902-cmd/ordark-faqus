@@ -4,7 +4,6 @@ export interface AppRoute {
   page: string;
   storeId?: string | null;
   orderId?: string | null;
-  courierId?: string | null;
 }
 
 export interface AppHistoryState extends AppRoute {
@@ -20,7 +19,6 @@ export const KNOWN_PAGES = new Set([
   'favorites',
   'orders',
   'admin_dashboard',
-  'courier_portal',
   'custom_order',
   'offers',
   'support',
@@ -67,19 +65,13 @@ export function parseLocationToRoute(pathname: string, search: string): AppRoute
   const queryPage = params.get('page')?.trim() || '';
   const queryStoreId = params.get('storeId')?.trim() || null;
   const queryOrderId = params.get('orderId')?.trim() || null;
-  const queryCourierId = params.get('courierId')?.trim() || null;
 
   if (queryPage) {
     return {
       page: normalizePageAlias(queryPage),
       storeId: queryStoreId,
       orderId: queryOrderId,
-      courierId: queryCourierId,
     };
-  }
-
-  if (queryCourierId) {
-    return { page: 'courier_portal', courierId: queryCourierId };
   }
 
   if (queryStoreId) {
@@ -137,10 +129,6 @@ export function parseLocationToRoute(pathname: string, search: string): AppRoute
     case 'special_request':
     case 'errand':
       return { page: 'custom_order' };
-    case 'courier':
-    case 'courier-portal':
-    case 'courier_portal':
-      return { page: 'courier_portal', courierId: second };
     case 'admin':
     case 'admin-dashboard':
     case 'admin_dashboard':
@@ -186,10 +174,6 @@ export function buildRouteUrl(route: AppRoute): string {
       return '/orders';
     case 'custom_order':
       return '/custom-order';
-    case 'courier_portal':
-      return route.courierId
-        ? `/courier/${encodeURIComponent(route.courierId)}`
-        : '/courier';
     case 'admin_dashboard':
       return '/admin';
     case 'support':
@@ -207,7 +191,6 @@ export function toHistoryState(route: AppRoute): AppHistoryState {
     page: route.page,
     storeId: route.storeId ?? null,
     orderId: route.orderId ?? null,
-    courierId: route.courierId ?? null,
   };
 }
 
@@ -224,8 +207,7 @@ export function routesEqual(a: AppRoute, b: AppRoute): boolean {
   return (
     a.page === b.page &&
     (a.storeId || null) === (b.storeId || null) &&
-    (a.orderId || null) === (b.orderId || null) &&
-    (a.courierId || null) === (b.courierId || null)
+    (a.orderId || null) === (b.orderId || null)
   );
 }
 
@@ -272,8 +254,6 @@ export function getPageDocumentTitle(
       return 'طلباتي | أوردرك فاقوس';
     case 'custom_order':
       return 'طلب خاص وتوصيل سريع | أوردرك فاقوس';
-    case 'courier_portal':
-      return 'بوابة الكابتن | أوردرك فاقوس';
     case 'admin_dashboard':
       return 'لوحة تحكم الإدارة | أوردرك فاقوس';
     case 'support':

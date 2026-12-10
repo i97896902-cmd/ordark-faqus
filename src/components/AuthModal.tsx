@@ -92,7 +92,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             <LoggedInProfilePanel
               userProfile={ctrl.userProfile}
               isAdmin={ctrl.isAdmin}
-              matchedCourier={ctrl.matchedCourier}
               displayName={ctrl.displayName}
               setDisplayName={ctrl.setDisplayName}
               phoneNumber={ctrl.phoneNumber}

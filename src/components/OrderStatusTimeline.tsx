@@ -48,14 +48,14 @@ const STATUS_META: Record<
     badgeClass: 'bg-warning-light text-warning border-sand',
   },
   out_for_delivery: {
-    label: 'في الطريق مع الكابتن',
-    actorLabel: 'الكابتن',
+    label: 'في الطريق للتوصيل',
+    actorLabel: 'التوصيل',
     icon: Bike,
     badgeClass: 'bg-brand-light text-brand border-sand',
   },
   delivered: {
     label: 'تم التوصيل والتسليم',
-    actorLabel: 'الكابتن',
+    actorLabel: 'الإدارة',
     icon: CheckCircle2,
     badgeClass: 'bg-brand text-white border-brand',
   },

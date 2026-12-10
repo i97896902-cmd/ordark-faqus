@@ -23,7 +23,7 @@ const FAQS: FAQItem[] = [
   {
     category: 'الطلبات والتوصيل',
     q: 'ما هي مواعيد وأوقات التوصيل في فاقوس؟',
-    a: 'نعمل على مدار 24 ساعة يومياً داخل مدينة فاقوس والمناطق والقرى المحيطة بها بالتعاون مع شبكة مناديب أوردرك المعتمدين والمطاعم المفتوحة.',
+    a: 'نعمل على مدار 24 ساعة يومياً داخل مدينة فاقوس والمناطق والقرى المحيطة بها بالتعاون مع المتاجر والمطاعم المفتوحة وخدمة التوصيل.',
   },
   {
     category: 'الطلبات والتوصيل',
@@ -33,12 +33,12 @@ const FAQS: FAQItem[] = [
   {
     category: 'الدفع والأموال',
     q: 'ما هي طرق الدفع المتاحة في أوردرك فاقوس؟',
-    a: 'جميع الطلبات في منصة أوردرك فاقوس تُدفع كاش عند الاستلام فقط مباشرة لكابتن التوصيل عند استلام طلبك.',
+    a: 'جميع الطلبات في منصة أوردرك فاقوس تُدفع كاش عند الاستلام فقط عند استلام طلبك.',
   },
   {
     category: 'خدمة هاتلي',
     q: 'كيف تعمل خدمة «اطلب أي شيء من فاقوس» (هاتلي)؟',
-    a: 'ببساطة تذهب لتبويب «اطلب أي شيء»، تكتب اسم المحل أو الصيدلية في فاقوس وتفاصيل المشتريات، وسيقوم أقرب كابتن توصيل بشرائها وإحضار الفاتورة الأصلية ومحاسبتك عليها بدقة مع رسوم توصيل رمزية.',
+    a: 'ببساطة تذهب لتبويب «اطلب أي شيء»، تكتب اسم المحل أو الصيدلية في فاقوس وتفاصيل المشتريات، وسيتم شرائها وتوصيلها لك مع الفاتورة الأصلية ومحاسبتك عليها بدقة مع رسوم توصيل رمزية.',
   },
   {
     category: 'الشكاوى والضمان',
@@ -88,15 +88,15 @@ export const HelpSupportPage: React.FC = () => {
 
       const lower = userText.toLowerCase();
       if (lower.includes('تأخر') || lower.includes('تاخر') || lower.includes('فين الطلب') || lower.includes('أوردر')) {
-        reply = `نعتذر بشدة عن أي تأخير! يمكنك متابعة موقع المندوب لحظياً من صفحة «سجل طلباتي وتتبعها»، أو التواصل فوراً مع مسؤول الشكاوى ${COMPLAINTS_CONTACT.fullName} على الرقم ${COMPLAINTS_CONTACT.phone}.`;
+        reply = `نعتذر بشدة عن أي تأخير! يمكنك متابعة حالة طلبك لحظياً من صفحة «سجل طلباتي وتتبعها»، أو التواصل فوراً مع مسؤول الشكاوى ${COMPLAINTS_CONTACT.fullName} على الرقم ${COMPLAINTS_CONTACT.phone}.`;
       } else if (lower.includes('شكو') || lower.includes('مشكلة') || lower.includes('رقم') || lower.includes('تواصل') || lower.includes('نجيب')) {
         reply = `رقم الشكاوى المباشر تابع لـ ${COMPLAINTS_CONTACT.fullName}: ${COMPLAINTS_CONTACT.phone} (متاح اتصال مباشر أو واتساب).`;
       } else if (lower.includes('كاش') || lower.includes('فودافون') || lower.includes('انستاباي') || lower.includes('دفع')) {
-        reply = 'طريقة الدفع المتاحة في أوردرك فاقوس هي الدفع كاش عند الاستلام فقط لكابتن التوصيل.';
+        reply = 'طريقة الدفع المتاحة في أوردرك فاقوس هي الدفع كاش عند الاستلام فقط.';
       } else if (lower.includes('كوبون') || lower.includes('خصم') || lower.includes('كود') || lower.includes('توصيل') || lower.includes('عرض')) {
         reply = 'عرض اليوم الواحد في فاقوس: التوصيل 10 جنيه فقط لأي مكان داخل فاقوس ويُطبّق تلقائياً في السلة بدون أي كود!';
-      } else if (lower.includes('شغل') || lower.includes('مندوب') || lower.includes('متجر') || lower.includes('انضم')) {
-        reply = 'نسعد بانضمامك! يمكنك التقديم فوراً كمتجر أو كابتن توصيل في فاقوس من صفحة «انضم كشريك».';
+      } else if (lower.includes('شغل') || lower.includes('متجر') || lower.includes('انضم')) {
+        reply = 'نسعد بانضمامك! يمكنك التقديم فوراً كمتجر شريك في فاقوس من صفحة «انضم كشريك».';
       }
 
       setChatMessages((prev) => [...prev, { sender: 'bot', text: reply, time: now }]);
@@ -248,7 +248,7 @@ export const HelpSupportPage: React.FC = () => {
             <h2 className="text-base font-bold text-ink">تقديم شكوى أو الإبلاغ عن مشكلة بأوردر</h2>
           </div>
           <p className="text-xs text-ink-muted leading-relaxed">
-            إذا واجهت أي مشكلة في جودة الطعام أو صنف مفقود أو تعامل المندوب، أرسل تفاصيل المشكلة أو تواصل مباشرة مع{' '}
+            إذا واجهت أي مشكلة في جودة الطعام أو صنف مفقود أو خدمة التوصيل، أرسل تفاصيل المشكلة أو تواصل مباشرة مع{' '}
             <strong className="text-ink">{COMPLAINTS_CONTACT.fullName}</strong> على رقم الشكاوى{' '}
             <a
               href={COMPLAINTS_CONTACT.telHref}
@@ -318,7 +318,6 @@ export const HelpSupportPage: React.FC = () => {
                   <option value="wrong_item">صنف خاطئ أو غير مطابق للمواصفات</option>
                   <option value="late_delivery">تأخر غير مبرر في التوصيل</option>
                   <option value="quality">ملاحظة على جودة وتغليف الوجبة</option>
-                  <option value="courier_conduct">ملاحظة على تعامل المندوب</option>
                   <option value="other">استفسار أو اقتراح عام</option>
                 </select>
               </div>

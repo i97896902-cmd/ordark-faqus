@@ -2,7 +2,6 @@ import { useState, useMemo, useEffect } from 'react';
 import {
   Order,
   Store as StoreType,
-  DeliveryCourier,
 } from '../../../types';
 import { ORDER_STATUS_LABELS } from '../adminConstants';
 
@@ -34,18 +33,6 @@ export interface RestaurantReportItem {
   selected: PeriodBucket;
   periodOrders: Order[];
   allOrders: Order[];
-}
-
-export interface CourierReportItem {
-  id: string;
-  name: string;
-  phone: string;
-  zone: string;
-  today: PeriodBucket;
-  week: PeriodBucket;
-  month: PeriodBucket;
-  selected: PeriodBucket;
-  recentOrders: Order[];
 }
 
 const emptyBucket = (): PeriodBucket => ({
@@ -81,11 +68,9 @@ function addOrderToBucket(bucket: PeriodBucket, order: Order) {
 export function useAdminReports(
   orders: Order[],
   stores: StoreType[],
-  couriers: DeliveryCourier[],
   onNotify: (message: string, type?: 'success' | 'error') => void,
   initialSelectedStoreId?: string | null
 ) {
-  const [viewMode, setViewMode] = useState<'stores' | 'couriers'>('stores');
   const [period, setPeriod] = useState<ReportPeriod>('today');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedStoreId, setSelectedStoreId] = useState<string | null>(
@@ -94,7 +79,6 @@ export function useAdminReports(
 
   useEffect(() => {
     if (initialSelectedStoreId) {
-      setViewMode('stores');
       setSelectedStoreId(initialSelectedStoreId);
     }
   }, [initialSelectedStoreId]);
@@ -272,78 +256,6 @@ export function useAdminReports(
     );
   }, [selectedRestaurant]);
 
-  const courierSalesList = useMemo(() => {
-    const map = new Map<string, CourierReportItem>();
-
-    couriers.forEach((c) => {
-      map.set(c.id, {
-        id: c.id,
-        name: c.name,
-        phone: c.phone,
-        zone: c.currentZone || 'فاقوس',
-        today: emptyBucket(),
-        week: emptyBucket(),
-        month: emptyBucket(),
-        selected: emptyBucket(),
-        recentOrders: [],
-      });
-    });
-
-    orders.forEach((o) => {
-      if (!o.courierId && !o.courierName) return;
-      const key = o.courierId || o.courierName || 'unknown-courier';
-      let entry = map.get(key);
-      if (!entry) {
-        const existingByName = Array.from(map.values()).find(
-          (item) => o.courierName && item.name === o.courierName
-        );
-        if (existingByName) {
-          entry = existingByName;
-        } else {
-          entry = {
-            id: key,
-            name: o.courierName || 'كابتن توصيل',
-            phone: o.courierPhone || '—',
-            zone: 'فاقوس',
-            today: emptyBucket(),
-            week: emptyBucket(),
-            month: emptyBucket(),
-            selected: emptyBucket(),
-            recentOrders: [],
-          };
-          map.set(key, entry);
-        }
-      }
-
-      const ts = new Date(o.createdAt).getTime();
-      if (!Number.isNaN(ts)) {
-        if (ts >= timeCutoffs.startOfToday) addOrderToBucket(entry.today, o);
-        if (ts >= timeCutoffs.startOfWeek) addOrderToBucket(entry.week, o);
-        if (ts >= timeCutoffs.startOfMonth) addOrderToBucket(entry.month, o);
-      }
-      if (isWithinPeriod(o.createdAt, period)) {
-        addOrderToBucket(entry.selected, o);
-        entry.recentOrders.push(o);
-      }
-    });
-
-    const q = searchQuery.trim().toLowerCase();
-    return Array.from(map.values())
-      .filter(
-        (c) =>
-          !q ||
-          c.name.toLowerCase().includes(q) ||
-          c.phone.includes(q) ||
-          c.zone.toLowerCase().includes(q)
-      )
-      .sort((a, b) => {
-        if (b.selected.totalCollected !== a.selected.totalCollected) {
-          return b.selected.totalCollected - a.selected.totalCollected;
-        }
-        return b.month.totalCollected - a.month.totalCollected;
-      });
-  }, [couriers, orders, period, timeCutoffs, searchQuery]);
-
   const downloadCsv = (
     filename: string,
     headers: string[],
@@ -374,7 +286,6 @@ export function useAdminReports(
       'اسم العميل',
       'هاتف العميل',
       'الأصناف',
-      'المندوب',
       'صافي حساب المطعم (ج.م)',
       'رسوم التوصيل (ج.م)',
       'الإجمالي المحصل (ج.م)',
@@ -392,7 +303,6 @@ export function useAdminReports(
         ord.customerName,
         ord.customerPhone,
         itemsSummary,
-        ord.courierName || 'غير معين',
         subtotal,
         ord.deliveryFee || 0,
         ord.total || 0,
@@ -404,66 +314,33 @@ export function useAdminReports(
   };
 
   const handleExportSummaryCsv = () => {
-    if (viewMode === 'stores') {
-      const headers = [
-        'المطعم',
-        'طلبات اليوم',
-        'مبيعات اليوم (ج.م)',
-        'طلبات الأسبوع',
-        'مبيعات الأسبوع (ج.م)',
-        'طلبات الشهر',
-        'مبيعات الشهر (ج.م)',
-        `صافي الوجبات (${periodLabel})`,
-        `إجمالي التحصيل (${periodLabel})`,
-      ];
-      const rows = restaurantSalesList.map((st) => [
-        st.name,
-        st.today.deliveredCount,
-        st.today.totalCollected,
-        st.week.deliveredCount,
-        st.week.totalCollected,
-        st.month.deliveredCount,
-        st.month.totalCollected,
-        st.selected.subtotalSales,
-        st.selected.totalCollected,
-      ]);
-      downloadCsv(`stores-sales-${period}.csv`, headers, rows);
-      onNotify('تم تحميل ملف مبيعات المطاعم', 'success');
-    } else {
-      const headers = [
-        'المندوب',
-        'الهاتف',
-        'توصيلات اليوم',
-        'تحصيل اليوم (ج.م)',
-        'توصيلات الأسبوع',
-        'تحصيل الأسبوع (ج.م)',
-        'توصيلات الشهر',
-        'تحصيل الشهر (ج.م)',
-        `أجر توصيل المندوب (${periodLabel})`,
-        `صافي توريد المطاعم (${periodLabel})`,
-        `إجمالي الكاش المحصل (${periodLabel})`,
-      ];
-      const rows = courierSalesList.map((c) => [
-        c.name,
-        c.phone,
-        c.today.deliveredCount,
-        c.today.totalCollected,
-        c.week.deliveredCount,
-        c.week.totalCollected,
-        c.month.deliveredCount,
-        c.month.totalCollected,
-        c.selected.deliveryFees,
-        c.selected.subtotalSales,
-        c.selected.totalCollected,
-      ]);
-      downloadCsv(`couriers-sales-${period}.csv`, headers, rows);
-      onNotify('تم تحميل ملف مبيعات المناديب', 'success');
-    }
+    const headers = [
+      'المطعم',
+      'طلبات اليوم',
+      'مبيعات اليوم (ج.م)',
+      'طلبات الأسبوع',
+      'مبيعات الأسبوع (ج.م)',
+      'طلبات الشهر',
+      'مبيعات الشهر (ج.م)',
+      `صافي الوجبات (${periodLabel})`,
+      `إجمالي التحصيل (${periodLabel})`,
+    ];
+    const rows = restaurantSalesList.map((st) => [
+      st.name,
+      st.today.deliveredCount,
+      st.today.totalCollected,
+      st.week.deliveredCount,
+      st.week.totalCollected,
+      st.month.deliveredCount,
+      st.month.totalCollected,
+      st.selected.subtotalSales,
+      st.selected.totalCollected,
+    ]);
+    downloadCsv(`stores-sales-${period}.csv`, headers, rows);
+    onNotify('تم تحميل ملف مبيعات المطاعم', 'success');
   };
 
   return {
-    viewMode,
-    setViewMode,
     period,
     setPeriod,
     searchQuery,
@@ -476,7 +353,6 @@ export function useAdminReports(
     restaurantSalesList,
     selectedRestaurant,
     selectedRestaurantTopItems,
-    courierSalesList,
     handleExportSingleStoreCsv,
     handleExportSummaryCsv,
   };

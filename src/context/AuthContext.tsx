@@ -16,17 +16,7 @@ import {
 } from 'firebase/auth';
 import { doc, getDoc, setDoc, updateDoc, onSnapshot } from 'firebase/firestore';
 import { auth, db, googleProvider } from '../firebase/config';
-import { UserProfile, UserRole, Address, DeliveryCourier } from '../types';
-import {
-  getInstantCouriers,
-  subscribeCouriers,
-  findCourierByEmail,
-  fetchCourierByEmailFromCloud,
-  syncCourierGoogleProfile,
-  isCourierEmailDomain,
-  buildDeterministicCourierId,
-  ensureCourierProfileForDomainUser,
-} from '../services/courierService';
+import { UserProfile, UserRole, Address } from '../types';
 import { linkGuestOrdersToAccount } from '../services/orderService';
 import { getSavedGuestContact } from '../utils/guestContact';
 
@@ -35,10 +25,6 @@ interface AuthContextType {
   userProfile: UserProfile | null;
   loading: boolean;
   isAdmin: boolean;
-  isCourier: boolean;
-  isCourierLeader: boolean;
-  matchedCourier: DeliveryCourier | null;
-  couriers: DeliveryCourier[];
   loginWithGoogle: () => Promise<void>;
   loginWithEmail: (
     email: string,
@@ -81,11 +67,7 @@ const ADMIN_EMAILS = new Set(
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
-  const [couriers, setCouriers] = useState<DeliveryCourier[]>(() => getInstantCouriers());
   const [hasAdminClaim, setHasAdminClaim] = useState<boolean>(false);
-  const [hasCourierClaim, setHasCourierClaim] = useState<boolean>(false);
-  const [hasCourierLeaderClaim, setHasCourierLeaderClaim] = useState<boolean>(false);
-  const [claimedCourierId, setClaimedCourierId] = useState<string | null>(null);
   const [guestFavorites, setGuestFavorites] = useState<string[]>(() => {
     try {
       const saved = localStorage.getItem(FAVORITES_STORAGE_KEY);
@@ -95,13 +77,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   });
   const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    const unsub = subscribeCouriers((list) => {
-      setCouriers(list);
-    });
-    return () => unsub();
-  }, []);
 
   const requestServerWelcomeBonus = async (firebaseUser: User) => {
     try {
@@ -122,28 +97,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const buildImmediateProfile = (
     firebaseUser: User,
     extraDetails?: { displayName?: string; phoneNumber?: string },
-    claimAdmin = false,
-    claimCourier = false,
-    claimCourierIdVal: string | null = null
+    claimAdmin = false
   ): UserProfile => {
     const userEmail = (firebaseUser.email || '').toLowerCase().trim();
     const isEmailAdmin = Boolean(userEmail && ADMIN_EMAILS.has(userEmail));
     const isEffectiveAdmin = claimAdmin || isEmailAdmin;
-    const isDomainCourier = !isEffectiveAdmin && isCourierEmailDomain(userEmail);
-    const courierMatch = findCourierByEmail(userEmail, getInstantCouriers());
-    const resolvedRole: UserRole =
-      isEffectiveAdmin
-        ? 'admin'
-        : courierMatch?.isLeader
-        ? 'courier_leader'
-        : claimCourier || courierMatch || isDomainCourier
-        ? 'courier'
-        : 'customer';
-
-    const resolvedCourierId =
-      claimCourierIdVal ||
-      courierMatch?.id ||
-      (isDomainCourier ? buildDeterministicCourierId(userEmail) : undefined);
+    const resolvedRole: UserRole = isEffectiveAdmin ? 'admin' : 'customer';
 
     const savedGuest = getSavedGuestContact();
     return {
@@ -151,23 +110,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       email: firebaseUser.email || '',
       displayName:
         extraDetails?.displayName ||
-        courierMatch?.name ||
         firebaseUser.displayName ||
         savedGuest.name ||
-        (isEffectiveAdmin
-          ? 'إدارة أوردرك'
-          : isDomainCourier
-          ? 'كابتن أوردرك'
-          : 'عميل أوردرك'),
+        (isEffectiveAdmin ? 'إدارة أوردرك' : 'عميل أوردرك'),
       photoURL: firebaseUser.photoURL || undefined,
       phoneNumber:
         extraDetails?.phoneNumber ||
-        courierMatch?.phone ||
         firebaseUser.phoneNumber ||
         savedGuest.phone ||
         '',
       role: resolvedRole,
-      courierId: resolvedCourierId,
       walletBalance: 0,
       favoriteStoreIds: guestFavorites,
       addresses: [],
@@ -178,17 +130,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     firebaseUser: User,
     extraDetails?: { displayName?: string; phoneNumber?: string }
   ) => {
-    // 1. Set an immediate profile right away so UI updates in 0ms without waiting on network
     setCurrentUser(firebaseUser);
     setUserProfile((prev) => {
       const immediate = buildImmediateProfile(firebaseUser, extraDetails);
       if (prev && prev.uid === firebaseUser.uid) {
         const shouldUpgradeRole =
-          prev.role === 'customer' && immediate.role !== 'customer';
+          prev.role === 'customer' && immediate.role === 'admin';
         return {
           ...prev,
-          role: shouldUpgradeRole ? immediate.role : prev.role,
-          courierId: prev.courierId || immediate.courierId,
+          role: shouldUpgradeRole ? 'admin' : prev.role,
           displayName: extraDetails?.displayName || prev.displayName,
           phoneNumber: extraDetails?.phoneNumber || prev.phoneNumber,
         };
@@ -201,83 +151,34 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const tokenResult = await firebaseUser.getIdTokenResult().catch(() => null);
       const claims = tokenResult?.claims || {};
       const userEmail = (firebaseUser.email || '').toLowerCase().trim();
-      const claimAdmin = claims.admin === true || Boolean(userEmail && ADMIN_EMAILS.has(userEmail));
-      const isDomainCourier = !claimAdmin && isCourierEmailDomain(userEmail);
-      const claimCourierLeader =
-        claims.role === 'courier_leader' || claims.courierLeader === true;
-      const claimCourier =
-        claimCourierLeader ||
-        claims.role === 'courier' ||
-        typeof claims.courierId === 'string' ||
-        isDomainCourier;
-      const claimCourierIdVal =
-        typeof claims.courierId === 'string' ? claims.courierId : null;
+      const claimAdmin =
+        claims.admin === true || Boolean(userEmail && ADMIN_EMAILS.has(userEmail));
 
       setHasAdminClaim(claimAdmin);
-      setHasCourierClaim(claimCourier);
-      setHasCourierLeaderClaim(claimCourierLeader);
-      setClaimedCourierId(claimCourierIdVal);
 
       const userRef = doc(db, 'users', firebaseUser.uid);
-      const [userSnap, cloudCourierMatch] = await Promise.all([
-        Promise.race([
-          getDoc(userRef),
-          new Promise<null>((resolve) => setTimeout(() => resolve(null), 2500)),
-        ]),
-        userEmail
-          ? Promise.race([
-              fetchCourierByEmailFromCloud(userEmail),
-              new Promise<null>((resolve) => setTimeout(() => resolve(null), 2500)),
-            ])
-          : Promise.resolve(null),
+      const userSnap = await Promise.race([
+        getDoc(userRef),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 2500)),
       ]);
-
-      let courierMatch =
-        cloudCourierMatch || findCourierByEmail(userEmail, getInstantCouriers());
-
-      if (!courierMatch && isDomainCourier) {
-        courierMatch = await ensureCourierProfileForDomainUser(
-          userEmail,
-          extraDetails?.displayName || firebaseUser.displayName,
-          extraDetails?.phoneNumber || firebaseUser.phoneNumber
-        ).catch(() => null);
-      }
-
-      const fallbackDomainCourierId = isDomainCourier
-        ? buildDeterministicCourierId(userEmail)
-        : undefined;
 
       if (userSnap && userSnap.exists()) {
         const data = userSnap.data() as UserProfile;
         const resolvedRole: UserRole =
-          claimAdmin || data.role === 'admin'
-            ? 'admin'
-            : claimCourierLeader || courierMatch?.isLeader || data.role === 'courier_leader'
-            ? 'courier_leader'
-            : claimCourier || courierMatch || isDomainCourier || data.role === 'courier'
-            ? 'courier'
-            : 'customer';
-
-        const resolvedCourierId =
-          claimCourierIdVal || courierMatch?.id || data.courierId || fallbackDomainCourierId;
+          claimAdmin || data.role === 'admin' ? 'admin' : 'customer';
 
         const profile: UserProfile = {
           ...data,
           uid: firebaseUser.uid,
           role: resolvedRole,
-          courierId: resolvedCourierId,
           displayName:
             extraDetails?.displayName ||
             data.displayName ||
-            courierMatch?.name ||
             firebaseUser.displayName ||
-            (resolvedRole === 'courier' || resolvedRole === 'courier_leader'
-              ? 'كابتن أوردرك'
-              : 'عميل أوردرك'),
+            'عميل أوردرك',
           phoneNumber:
             extraDetails?.phoneNumber ||
             data.phoneNumber ||
-            courierMatch?.phone ||
             firebaseUser.phoneNumber ||
             '',
           email: firebaseUser.email || data.email,
@@ -295,38 +196,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           phoneNumber: profile.phoneNumber,
           email: profile.email || '',
           photoURL: profile.photoURL || '',
-          ...(claimAdmin
-            ? { role: 'admin' as UserRole }
-            : courierMatch || isDomainCourier
-            ? {
-                role: (courierMatch?.isLeader ? 'courier_leader' : 'courier') as UserRole,
-                ...(resolvedCourierId ? { courierId: resolvedCourierId } : {}),
-              }
-            : {}),
+          ...(claimAdmin ? { role: 'admin' as UserRole } : {}),
           updatedAt: profile.updatedAt,
         }).catch(() => {});
       } else {
         const baseImmediate = buildImmediateProfile(
           firebaseUser,
           extraDetails,
-          claimAdmin,
-          claimCourier || Boolean(courierMatch) || isDomainCourier,
-          claimCourierIdVal || courierMatch?.id || fallbackDomainCourierId || null
+          claimAdmin
         );
-        const resolvedRole: UserRole = claimAdmin
-          ? 'admin'
-          : courierMatch?.isLeader || claimCourierLeader
-          ? 'courier_leader'
-          : courierMatch || claimCourier || isDomainCourier
-          ? 'courier'
-          : baseImmediate.role;
-        const resolvedCourierId =
-          claimCourierIdVal || courierMatch?.id || fallbackDomainCourierId || baseImmediate.courierId;
+        const resolvedRole: UserRole = claimAdmin ? 'admin' : 'customer';
 
         const newProfile: UserProfile = {
           ...baseImmediate,
           role: resolvedRole,
-          courierId: resolvedCourierId,
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
         };
@@ -366,32 +249,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         syncProfile(user).catch(() => {});
         const normalizedEmail = (user.email || '').toLowerCase().trim();
         const isEmailAdmin = Boolean(normalizedEmail && ADMIN_EMAILS.has(normalizedEmail));
-        const isDomainCourier = !isEmailAdmin && isCourierEmailDomain(normalizedEmail);
         const userRef = doc(db, 'users', user.uid);
         profileUnsub = onSnapshot(
           userRef,
           (docSnap) => {
             if (docSnap.exists()) {
               const data = docSnap.data() as UserProfile;
-              const matchedNow = findCourierByEmail(
-                normalizedEmail,
-                getInstantCouriers()
-              );
               const merged: UserProfile = {
                 ...data,
-                ...(isEmailAdmin
-                  ? { role: 'admin' as UserRole }
-                  : matchedNow
-                  ? {
-                      role: (matchedNow.isLeader ? 'courier_leader' : 'courier') as UserRole,
-                      courierId: matchedNow.id,
-                    }
-                  : isDomainCourier
-                  ? {
-                      role: (data.role === 'courier_leader' ? 'courier_leader' : 'courier') as UserRole,
-                      courierId: data.courierId || buildDeterministicCourierId(normalizedEmail),
-                    }
-                  : {}),
+                role: isEmailAdmin || data.role === 'admin' ? 'admin' : 'customer',
               };
               setUserProfile((prev) => (prev ? { ...prev, ...merged } : merged));
             }
@@ -404,8 +270,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           profileUnsub = null;
         }
         setHasAdminClaim(false);
-        setHasCourierClaim(false);
-        setClaimedCourierId(null);
         setUserProfile(null);
         setLoading(false);
       }
@@ -521,31 +385,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setCurrentUser(null);
     setUserProfile(null);
     setHasAdminClaim(false);
-    setHasCourierClaim(false);
-    setClaimedCourierId(null);
   };
 
   const updateProfileDetails = async (details: Partial<UserProfile>) => {
     if (!currentUser) return;
 
-    // Never allow client updates to role, walletBalance, or courierId
+    // Never allow client updates to role or walletBalance
     const safeDetails: Partial<UserProfile> = { ...details };
     delete safeDetails.role;
     delete safeDetails.walletBalance;
-    delete safeDetails.courierId;
 
     const normalizedCurrentEmail = (currentUser.email || '').toLowerCase().trim();
     const isCurrentAdmin = Boolean(
       normalizedCurrentEmail && ADMIN_EMAILS.has(normalizedCurrentEmail)
     );
-    const isCurrentDomainCourier =
-      !isCurrentAdmin && isCourierEmailDomain(normalizedCurrentEmail);
     const fallbackRole: UserRole =
-      userProfile?.role ||
-      (isCurrentAdmin ? 'admin' : isCurrentDomainCourier ? 'courier' : 'customer');
-    const fallbackCourierId =
-      userProfile?.courierId ||
-      (isCurrentDomainCourier ? buildDeterministicCourierId(normalizedCurrentEmail) : undefined);
+      userProfile?.role === 'admin' || isCurrentAdmin ? 'admin' : 'customer';
 
     const updated: UserProfile = {
       ...(userProfile || {
@@ -554,7 +409,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         displayName: currentUser.displayName || 'عميل أوردرك',
         phoneNumber: currentUser.phoneNumber || '',
         role: fallbackRole,
-        ...(fallbackCourierId ? { courierId: fallbackCourierId } : {}),
       }),
       ...safeDetails,
       email: safeDetails.email ?? userProfile?.email ?? currentUser.email ?? '',
@@ -577,7 +431,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           {
             uid: currentUser.uid,
             role: fallbackRole,
-            ...(fallbackCourierId ? { courierId: fallbackCourierId } : {}),
             walletBalance: 0,
             ...cleanUpdates,
           },
@@ -642,97 +495,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const userEmail = (currentUser?.email || '').toLowerCase().trim();
-  const matchedCourier =
-    (claimedCourierId
-      ? couriers.find((c) => c.id === claimedCourierId) || null
-      : null) || findCourierByEmail(userEmail, couriers);
-
   const isAdmin = Boolean(
     currentUser &&
       (hasAdminClaim ||
         Boolean(userEmail && ADMIN_EMAILS.has(userEmail)) ||
         userProfile?.role === 'admin')
   );
-  const isDomainCourier = Boolean(currentUser && !isAdmin && isCourierEmailDomain(userEmail));
-  const isCourierLeader = Boolean(
-    currentUser &&
-      (isAdmin ||
-        hasCourierLeaderClaim ||
-        matchedCourier?.isLeader === true ||
-        userProfile?.role === 'courier_leader')
-  );
-  const isCourier = Boolean(
-    currentUser &&
-      (hasCourierClaim ||
-        hasCourierLeaderClaim ||
-        matchedCourier ||
-        isDomainCourier ||
-        userProfile?.role === 'courier' ||
-        userProfile?.role === 'courier_leader')
-  );
-
-  useEffect(() => {
-    if (!currentUser) return;
-
-    if (isDomainCourier && !matchedCourier) {
-      ensureCourierProfileForDomainUser(
-        currentUser.email,
-        currentUser.displayName,
-        currentUser.phoneNumber
-      ).catch(() => {});
-    }
-
-    if (!matchedCourier && !isDomainCourier) return;
-
-    if (matchedCourier) {
-      syncCourierGoogleProfile(
-        currentUser.email,
-        currentUser.displayName,
-        currentUser.phoneNumber
-      ).catch(() => {});
-    }
-
-    if (!isAdmin) {
-      const targetRole: UserRole = matchedCourier?.isLeader ? 'courier_leader' : 'courier';
-      const targetCourierId =
-        matchedCourier?.id ||
-        (userEmail ? buildDeterministicCourierId(userEmail) : undefined);
-
-      setUserProfile((prev) => {
-        if (!prev) return prev;
-        if (prev.role === targetRole && prev.courierId === targetCourierId) {
-          return prev;
-        }
-        return {
-          ...prev,
-          role: targetRole,
-          courierId: targetCourierId,
-          displayName:
-            prev.displayName && prev.displayName !== 'عميل أوردرك'
-              ? prev.displayName
-              : matchedCourier?.name || 'كابتن أوردرك',
-        };
-      });
-
-      const userRef = doc(db, 'users', currentUser.uid);
-      updateDoc(userRef, {
-        role: targetRole,
-        ...(targetCourierId ? { courierId: targetCourierId } : {}),
-        updatedAt: new Date().toISOString(),
-      }).catch(() => {});
-    }
-  }, [
-    currentUser?.uid,
-    currentUser?.email,
-    currentUser?.displayName,
-    currentUser?.phoneNumber,
-    matchedCourier?.id,
-    matchedCourier?.isLeader,
-    matchedCourier?.name,
-    isAdmin,
-    isDomainCourier,
-    userEmail,
-  ]);
 
   return (
     <AuthContext.Provider
@@ -741,10 +509,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         userProfile,
         loading,
         isAdmin,
-        isCourier,
-        isCourierLeader,
-        matchedCourier,
-        couriers,
         loginWithGoogle,
         loginWithEmail,
         sendPhoneOtp,

@@ -2,12 +2,10 @@ import React, { useEffect, useState } from 'react';
 import {
   ArrowRight,
   RotateCcw,
-  Phone,
   XCircle,
   Volume2,
   VolumeX,
   ShieldCheck,
-  Bike,
   CheckCircle2,
   Clock,
   UserPlus,
@@ -21,7 +19,6 @@ import {
   subscribeSingleOrder,
   linkGuestOrdersToAccount,
 } from '../services/orderService';
-import { LiveCourierTracker } from '../components/LiveCourierTracker';
 import { OrderStatusTimeline } from '../components/OrderStatusTimeline';
 import { KitchenOrderTicket } from '../components/KitchenOrderTicket';
 import { COMPLAINTS_CONTACT } from '../../shared';
@@ -439,45 +436,8 @@ export const OrderTrackingPage: React.FC<OrderTrackingPageProps> = ({
           )}
         </div>
 
-        {/* End Column: Courier Contact, Live Map & Detailed Status Timeline */}
+        {/* End Column: Detailed Status Timeline */}
         <div className="lg:col-span-7 space-y-5">
-          {order.courierName && (
-            <section
-              aria-label="بيانات الكابتن المكلف"
-              className="bg-white rounded-[14px] border border-sand p-4 flex items-center justify-between gap-3"
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-11 h-11 rounded-[8px] bg-brand-light text-brand flex items-center justify-center shrink-0">
-                  <Bike className="w-5 h-5" />
-                </div>
-                <div>
-                  <div className="text-[15px] font-bold text-ink">
-                    {order.courierName}
-                  </div>
-                  <div className="text-[13px] text-ink-muted">
-                    {order.courierTrack?.currentZone || 'مندوب توصيل فاقوس'}
-                  </div>
-                </div>
-              </div>
-
-              {order.courierPhone && (
-                <a
-                  href={`tel:${order.courierPhone}`}
-                  aria-label={`اتصال بالكابتن ${order.courierName}`}
-                  className="min-h-[44px] px-4 rounded-[8px] bg-brand text-white text-[13px] font-semibold flex items-center gap-1.5"
-                >
-                  <Phone className="w-4 h-4" />
-                  <span>اتصال بالكابتن</span>
-                </a>
-              )}
-            </section>
-          )}
-
-          {/* Live Courier Radar / Map */}
-          {(order.status === 'preparing' ||
-            order.status === 'out_for_delivery' ||
-            order.status === 'accepted') && <LiveCourierTracker order={order} />}
-
           {/* Detailed Status Timeline */}
           <OrderStatusTimeline order={order} />
         </div>

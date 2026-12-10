@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import {
   Zap,
-  Bike,
+  ShoppingBag,
   AlertCircle,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -104,7 +104,7 @@ export const CustomOrderPage: React.FC<CustomOrderPageProps> = ({
     setErrorMessage(null);
 
     if (!itemsDescription.trim()) {
-      setErrorMessage('من فضلك اكتب تفاصيل الأشياء أو المشتريات التي تريد أن يشتريها المندوب.');
+      setErrorMessage('من فضلك اكتب تفاصيل الأشياء أو المشتريات المطلوبة.');
       return;
     }
 
@@ -207,7 +207,7 @@ export const CustomOrderPage: React.FC<CustomOrderPageProps> = ({
           </h1>
           <p className="text-xs sm:text-sm text-paper max-w-2xl leading-relaxed">
             هل تحتاج إلى دواء من صيدلية معينة، أو أوراق وطرد، أو مشتريات من متجر غير مدرج في التطبيق؟
-            اكتب تفاصيل طلبك وسيقوم المندوب بشرائه وتوصيله إلى باب منزلك فوراً بأقل تكلفة توصيل.
+            اكتب تفاصيل طلبك وسنقوم بشرائه وتوصيله إلى باب منزلك بأقل تكلفة توصيل.
           </p>
         </div>
       </div>
@@ -252,7 +252,7 @@ export const CustomOrderPage: React.FC<CustomOrderPageProps> = ({
             <div className="w-6 h-6 rounded-lg bg-brand-light text-brand flex items-center justify-center text-xs shrink-0">
               1
             </div>
-            <span>من أين تريد أن يشتري المندوب؟ (مكان الشراء في فاقوس)</span>
+            <span>من أين تريد شراء الطلب؟ (مكان الشراء في فاقوس)</span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -331,13 +331,13 @@ export const CustomOrderPage: React.FC<CustomOrderPageProps> = ({
                 </span>
               </div>
               <p className="text-[13px] text-ink-muted mt-1">
-                سيشتري المندوب الطلب بالفاتورة الفعلية ويحاسبك عليها بدقة عند التسليم.
+                يتم شراء الطلب بالفاتورة الفعلية ومحاسبتك عليها بدقة عند التسليم.
               </p>
             </div>
 
             <div>
               <label className="text-xs font-bold text-ink block mb-1.5">
-                ملاحظات خاصة للمندوب (اختياري)
+                ملاحظات خاصة للتنفيذ والتوصيل (اختياري)
               </label>
               <input
                 type="text"
@@ -471,14 +471,14 @@ export const CustomOrderPage: React.FC<CustomOrderPageProps> = ({
             <span className="font-bold text-ink">{parseFloat(estimatedBudget) || 0} ج.م</span>
           </div>
           <div className="flex items-center justify-between text-xs text-ink-muted">
-            <span>أجرة توصيل مندوب أوردرك في فاقوس:</span>
+            <span>رسوم خدمة التوصيل في فاقوس:</span>
             <span className="font-bold text-brand">
               {deliveryFee} ج.م
               {isTenEgpPromoActive && deliveryArea === 'city' ? ' (عرض اليوم)' : ''}
             </span>
           </div>
           <div className="pt-2 border-t border-sand flex items-center justify-between text-sm font-bold text-ink">
-            <span>الإجمالي التقريبي للدفع للمندوب:</span>
+            <span>الإجمالي التقريبي عند الاستلام:</span>
             <span className="text-base text-brand">{estimatedTotal} ج.م</span>
           </div>
           <div className="text-[13px] text-ink-muted">
@@ -492,8 +492,8 @@ export const CustomOrderPage: React.FC<CustomOrderPageProps> = ({
           disabled={submitting}
           className="w-full py-4 bg-brand hover:bg-brand active:scale-[0.99] text-white rounded-[14px] font-bold text-sm  shadow-emerald-600/25 flex items-center justify-center gap-2 transition-all disabled:opacity-50"
         >
-          <Bike className="w-5 h-5" />
-          <span>{submitting ? 'جارٍ إرسال طلبك لمندوبي فاقوس...' : `تأكيد طلب التوصيل الخاص (${estimatedTotal} ج.م)`}</span>
+          <ShoppingBag className="w-5 h-5" />
+          <span>{submitting ? 'جارٍ إرسال طلبك الخاص...' : `تأكيد الطلب الخاص (${estimatedTotal} ج.م)`}</span>
         </button>
       </form>
     </div>

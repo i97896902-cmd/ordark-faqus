@@ -1,26 +1,18 @@
 import React from 'react';
-import {
-  RestaurantReportItem,
-  CourierReportItem,
-} from './useAdminReports';
+import { RestaurantReportItem } from './useAdminReports';
 
 interface ReportsTablesViewProps {
-  viewMode: 'stores' | 'couriers';
   periodLabel: string;
   restaurantSalesList: RestaurantReportItem[];
-  courierSalesList: CourierReportItem[];
   onSelectStoreId: (id: string) => void;
 }
 
 export const ReportsTablesView: React.FC<ReportsTablesViewProps> = ({
-  viewMode,
   periodLabel,
   restaurantSalesList,
-  courierSalesList,
   onSelectStoreId,
 }) => {
-  if (viewMode === 'stores') {
-    return (
+  return (
       <div className="bg-white rounded-[12px] border border-[#E5EAE7] overflow-hidden">
         <div className="px-4 py-3.5 border-b border-[#E5EAE7] flex items-center justify-between">
           <h2 className="text-[16px] font-bold text-ink">
@@ -135,93 +127,4 @@ export const ReportsTablesView: React.FC<ReportsTablesViewProps> = ({
         </div>
       </div>
     );
-  }
-
-  return (
-    <div className="bg-white rounded-[12px] border border-[#E5EAE7] overflow-hidden">
-      <div className="px-4 py-3.5 border-b border-[#E5EAE7] flex items-center justify-between">
-        <h2 className="text-[16px] font-bold text-ink">
-          جدول مبيعات وتحصيلات المناديب (اليوم · الأسبوع · الشهر)
-        </h2>
-      </div>
-
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[740px] text-right border-collapse">
-          <thead>
-            <tr className="bg-[#F8FAF9] border-b border-[#E5EAE7] text-[12px] font-bold text-ink-muted">
-              <th className="py-3 px-4">المندوب</th>
-              <th className="py-3 px-3">اليوم</th>
-              <th className="py-3 px-3">الأسبوع (7 أيام)</th>
-              <th className="py-3 px-3">الشهر (30 يوماً)</th>
-              <th className="py-3 px-3">أجر المندوب ({periodLabel})</th>
-              <th className="py-3 px-3">توريد المطاعم ({periodLabel})</th>
-              <th className="py-3 px-3">إجمالي الكاش ({periodLabel})</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-[#E5EAE7] text-[14px]">
-            {courierSalesList.map((c) => (
-              <tr key={c.id} className="hover:bg-[#F8FAF9]">
-                <td className="py-3.5 px-4">
-                  <div className="font-bold text-ink">{c.name}</div>
-                  <div className="text-[12px] text-ink-muted font-mono" dir="ltr">
-                    {c.phone} · {c.zone}
-                  </div>
-                </td>
-
-                <td className="py-3.5 px-3">
-                  <div className="font-bold text-ink font-mono">
-                    {c.today.totalCollected.toLocaleString('ar-EG')} ج.م
-                  </div>
-                  <div className="text-[12px] text-ink-muted">
-                    {c.today.deliveredCount} توصيلة
-                  </div>
-                </td>
-
-                <td className="py-3.5 px-3">
-                  <div className="font-bold text-ink font-mono">
-                    {c.week.totalCollected.toLocaleString('ar-EG')} ج.م
-                  </div>
-                  <div className="text-[12px] text-ink-muted">
-                    {c.week.deliveredCount} توصيلة
-                  </div>
-                </td>
-
-                <td className="py-3.5 px-3">
-                  <div className="font-bold text-ink font-mono">
-                    {c.month.totalCollected.toLocaleString('ar-EG')} ج.م
-                  </div>
-                  <div className="text-[12px] text-ink-muted">
-                    {c.month.deliveredCount} توصيلة
-                  </div>
-                </td>
-
-                <td className="py-3.5 px-3">
-                  <div className="font-bold text-brand font-mono">
-                    {c.selected.deliveryFees.toLocaleString('ar-EG')} ج.م
-                  </div>
-                  <div className="text-[12px] text-ink-muted">
-                    {c.selected.deliveredCount} توصيلة
-                  </div>
-                </td>
-
-                <td className="py-3.5 px-3">
-                  <div className="font-bold text-ink font-mono">
-                    {c.selected.subtotalSales.toLocaleString('ar-EG')} ج.م
-                  </div>
-                  <div className="text-[12px] text-ink-muted">حساب الوجبات</div>
-                </td>
-
-                <td className="py-3.5 px-3">
-                  <div className="font-bold text-ink font-mono">
-                    {c.selected.totalCollected.toLocaleString('ar-EG')} ج.م
-                  </div>
-                  <div className="text-[12px] text-ink-muted">إجمالي التحصيل</div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  );
 };

@@ -2,7 +2,7 @@
   "entities": {
     "UserProfile": {
       "title": "UserProfile",
-      "description": "User account profile for customer, delivery courier, or platform admin",
+      "description": "User account profile for customer or platform admin",
       "type": "object",
       "properties": {
         "uid": { "type": "string", "maxLength": 128 },
@@ -10,8 +10,7 @@
         "displayName": { "type": "string", "maxLength": 128 },
         "phoneNumber": { "type": "string", "maxLength": 32 },
         "photoURL": { "type": "string", "maxLength": 500 },
-        "role": { "type": "string", "enum": ["customer", "admin", "courier", "courier_leader"] },
-        "courierId": { "type": "string", "maxLength": 128 },
+        "role": { "type": "string", "enum": ["customer", "admin"] },
         "createdAt": { "type": "string" },
         "updatedAt": { "type": "string" }
       },
@@ -97,7 +96,6 @@
         "notes": { "type": "string", "maxLength": 500 },
         "rejectionReason": { "type": "string", "maxLength": 300 },
         "deliveryPinHash": { "type": "string", "maxLength": 128 },
-        "rejectedCourierIds": { "type": "array" },
         "adminModified": { "type": "boolean" },
         "adminModificationNotes": { "type": "string", "maxLength": 300 },
         "createdAt": { "type": "string" },
@@ -138,45 +136,6 @@
         "walletInstructions": { "type": "string", "maxLength": 500 },
         "updatedAt": { "type": "string" }
       }
-    },
-    "DeliveryCourier": {
-      "title": "DeliveryCourier",
-      "description": "Delivery courier profile and live GPS location tracking in Faqous",
-      "type": "object",
-      "properties": {
-        "id": { "type": "string", "maxLength": 128 },
-        "code": { "type": "string", "maxLength": 32 },
-        "accessCodeHash": { "type": "string", "maxLength": 128 },
-        "name": { "type": "string", "maxLength": 128 },
-        "phone": { "type": "string", "maxLength": 32 },
-        "email": { "type": "string", "maxLength": 256 },
-        "avatar": { "type": "string", "maxLength": 1000 },
-        "vehicleType": { "type": "string", "enum": ["motorcycle", "scooter", "bicycle", "car"] },
-        "vehicleDescription": { "type": "string", "maxLength": 150 },
-        "plateNumber": { "type": "string", "maxLength": 32 },
-        "status": { "type": "string", "enum": ["available", "busy", "offline"] },
-        "currentZone": { "type": "string", "maxLength": 150 },
-        "latitude": { "type": "number" },
-        "longitude": { "type": "number" },
-        "speedKmh": { "type": "number" },
-        "accuracyMeters": { "type": "number" },
-        "isLiveGpsActive": { "type": "boolean" },
-        "activeOrderId": { "type": "string", "maxLength": 128 },
-        "activeOrderNumber": { "type": "string", "maxLength": 64 },
-        "completedDeliveriesCount": { "type": "number" },
-        "totalEarnings": { "type": "number" },
-        "settledCashAmount": { "type": "number" },
-        "lastSettlementAt": { "type": "string" },
-        "platformCommissionPercent": { "type": "number" },
-        "notificationSoundEnabled": { "type": "boolean" },
-        "autoGpsEnabled": { "type": "boolean" },
-        "documents": { "type": "object" },
-        "rating": { "type": "number" },
-        "ratingCount": { "type": "number" },
-        "lastLocationUpdate": { "type": "string" },
-        "createdAt": { "type": "string" }
-      },
-      "required": ["id", "name", "phone", "status", "latitude", "longitude"]
     },
     "CustomerProfile": {
       "title": "CustomerProfile",
@@ -236,10 +195,6 @@
     "/settings/{docId}": {
       "schema": { "$ref": "#/entities/PlatformSettings" },
       "description": "Platform settings including official electronic wallets"
-    },
-    "/couriers/{courierId}": {
-      "schema": { "$ref": "#/entities/DeliveryCourier" },
-      "description": "Delivery couriers and real-time GPS location coordinates"
     }
   }
 }
