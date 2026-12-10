@@ -118,8 +118,15 @@ const MainApp: React.FC = () => {
             واتساب الشكاوى
           </a>
         </div>
-        <div className="text-[13px] text-ink-muted font-medium pt-1">
-          جميع الحقوق محفوظة © {new Date().getFullYear()} أوردرك فاقوس - Orderak Faqous
+        <div className="text-[13px] text-ink-muted font-medium pt-1 space-y-1">
+          <p>
+            جميع الحقوق محفوظة © {new Date().getFullYear()} لشركة{' '}
+            <span className="font-bold text-ink">lumere</span>
+          </p>
+          <p className="text-[12px] text-ink-muted">
+            من صناعة وتطوير شركة{' '}
+            <span className="font-bold text-brand">Nex Aura</span>
+          </p>
         </div>
       </footer>
     </div>
