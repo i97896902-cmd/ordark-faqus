@@ -105,6 +105,37 @@ describe('QA Suite 1: Catalog, Menus & Extracted Logo Assets Integrity', () => {
     );
   });
 
+  it('includes the 1890 (Pizza 1980) menu transcribed from its price sheets', () => {
+    const restaurant = INITIAL_STORES.find((store) => store.id === 'store-1890');
+    const products = INITIAL_PRODUCTS.filter(
+      (product) => product.storeId === 'store-1890'
+    );
+
+    expect(restaurant).toMatchObject({ name: '1890' });
+    expect(products).toHaveLength(319);
+    expect(products).toContainEqual(
+      expect.objectContaining({ name: 'مكرونة تشيكن الفريدو - لارج L', price: 150 })
+    );
+    expect(products).toContainEqual(
+      expect.objectContaining({ name: 'كالبونيسي مكس لحوم - إكس لارج XL', price: 180 })
+    );
+    expect(products).toContainEqual(
+      expect.objectContaining({ name: 'سوبر ١٩٨٠ - دوبل D', price: 190 })
+    );
+    expect(products).toContainEqual(
+      expect.objectContaining({ name: 'مارجريتا - ١٢ بوصة', price: 120 })
+    );
+    expect(products).toContainEqual(
+      expect.objectContaining({ name: 'بانية ء بطاطس - رول Roll', price: 170 })
+    );
+    expect(products).toContainEqual(
+      expect.objectContaining({ name: 'فرايز', price: 35 })
+    );
+    expect(products).toContainEqual(
+      expect.objectContaining({ name: 'أضافه جبن', price: 30 })
+    );
+  });
+
   it('verifies store logo and cover assets use local files or HTTPS URLs', () => {
     const publicDir = path.resolve(import.meta.dirname, '../../public');
     const verifyAsset = (asset: string) => {
@@ -125,8 +156,8 @@ describe('QA Suite 1: Catalog, Menus & Extracted Logo Assets Integrity', () => {
     }
   });
 
-  it('validates all 2368 menu items across 23 stores have valid prices, categories, and storeIds', () => {
-    expect(INITIAL_PRODUCTS.length).toBe(2368);
+  it('validates all 2687 menu items across 23 stores have valid prices, categories, and storeIds', () => {
+    expect(INITIAL_PRODUCTS.length).toBe(2687);
     const validStoreIds = new Set(INITIAL_STORES.map((s) => s.id));
     const seenProductIds = new Set<string>();
 
