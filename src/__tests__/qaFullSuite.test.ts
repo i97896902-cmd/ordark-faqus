@@ -119,7 +119,7 @@ describe('QA Suite 1: Catalog, Menus & Extracted Logo Assets Integrity', () => {
       expect.objectContaining({ name: 'مكرونة تشيكن الفريدو - لارج L', price: 150 })
     );
     expect(products).toContainEqual(
-      expect.objectContaining({ name: 'كالزوني مكس لحوم - إكس لارج XL', price: 180 })
+      expect.objectContaining({ name: 'كالزوني مفروم - إكس لارج XL', price: 170 })
     );
     expect(products).toContainEqual(
       expect.objectContaining({ name: 'سوبر ١٩٨٠ - دوبل D', price: 190 })
@@ -140,7 +140,7 @@ describe('QA Suite 1: Catalog, Menus & Extracted Logo Assets Integrity', () => {
       expect.objectContaining({ name: 'أونيون رينجز', price: 60 })
     );
     expect(products).toContainEqual(
-      expect.objectContaining({ name: 'كانتشب', price: 15 })
+      expect.objectContaining({ name: 'كاتشب', price: 15 })
     );
   });
 
