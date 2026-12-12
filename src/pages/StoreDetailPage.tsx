@@ -11,13 +11,14 @@ import {
   AlertCircle,
   Tag,
 } from 'lucide-react';
-import { Store, Product, OrderReview } from '../types';
+import { Store, Product, Order, OrderReview } from '../types';
 import { getProductsByStore, getInstantProductsByStore } from '../services/productService';
 import {
   calculateStoreRatingStats,
   subscribeStoreReviews,
 } from '../services/reviewService';
 import { ProductCard } from '../components/ProductCard';
+import { StoreTextOrderPanel } from '../components/StoreTextOrderPanel';
 import { ProductModal } from '../components/ProductModal';
 import { StoreReviewsSection } from '../components/StoreReviewsSection';
 import { useAuth } from '../context/AuthContext';
@@ -26,9 +27,14 @@ import { useDiscounts } from '../context/DiscountContext';
 interface StoreDetailPageProps {
   store: Store;
   onBack: () => void;
+  onOrderSuccess: (order: Order) => void;
 }
 
-export const StoreDetailPage: React.FC<StoreDetailPageProps> = ({ store, onBack }) => {
+export const StoreDetailPage: React.FC<StoreDetailPageProps> = ({
+  store,
+  onBack,
+  onOrderSuccess,
+}) => {
   const { isStoreFavorited, toggleFavoriteStore } = useAuth();
   const { getStoreWideDiscount, getProductPricing } = useDiscounts();
   const storeWideDiscount = getStoreWideDiscount(store.id);
@@ -347,86 +353,92 @@ export const StoreDetailPage: React.FC<StoreDetailPageProps> = ({ store, onBack 
         </div>
       )}
 
-      {/* Product Search & Categories Navigation */}
-      <div className="sticky top-14 sm:top-16 z-30 bg-paper pt-2.5 pb-2.5 space-y-3 border-b border-sand">
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-2.5 sm:gap-3">
-          {/* Search within store */}
-          <div className="relative w-full sm:max-w-xs">
-            <Search className="w-4 h-4 text-ink-muted absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              aria-label="ابحث داخل قائمة المتجر"
-              placeholder="ابحث داخل قائمة هذا المتجر..."
-              className="w-full min-h-11 ps-9 pe-3 py-2 bg-surface border border-sand rounded-[8px] text-[16px] text-ink focus:outline-none focus:border-brand"
-            />
-          </div>
+      {!loading && products.length === 0 ? (
+        <StoreTextOrderPanel store={store} onOrderSuccess={onOrderSuccess} />
+      ) : (
+        <>
+        {/* Product Search & Categories Navigation */}
+        <div className="sticky top-14 sm:top-16 z-30 bg-paper pt-2.5 pb-2.5 space-y-3 border-b border-sand">
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-2.5 sm:gap-3">
+            {/* Search within store */}
+            <div className="relative w-full sm:max-w-xs">
+              <Search className="w-4 h-4 text-ink-muted absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                aria-label="ابحث داخل قائمة المتجر"
+                placeholder="ابحث داخل قائمة هذا المتجر..."
+                className="w-full min-h-11 ps-9 pe-3 py-2 bg-surface border border-sand rounded-[8px] text-[16px] text-ink focus:outline-none focus:border-brand"
+              />
+            </div>
 
-          {/* Category Tabs */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none w-full sm:w-auto">
-            <button
-              type="button"
-              onClick={() => setSelectedCategory('all')}
-              className={`min-h-11 px-4 py-2 rounded-[8px] text-[13px] font-bold transition-colors shrink-0 whitespace-nowrap cursor-pointer ${
-                selectedCategory === 'all'
-                  ? 'bg-brand text-white'
-                  : 'bg-surface text-ink border border-sand hover:border-brand'
-              }`}
-            >
-              جميع الأصناف ({products.length})
-            </button>
-            {productCategories.map((cat) => (
+            {/* Category Tabs */}
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none w-full sm:w-auto">
               <button
-                key={cat}
                 type="button"
-                onClick={() => setSelectedCategory(cat)}
+                onClick={() => setSelectedCategory('all')}
                 className={`min-h-11 px-4 py-2 rounded-[8px] text-[13px] font-bold transition-colors shrink-0 whitespace-nowrap cursor-pointer ${
-                  selectedCategory === cat
+                  selectedCategory === 'all'
                     ? 'bg-brand text-white'
                     : 'bg-surface text-ink border border-sand hover:border-brand'
                 }`}
               >
-                {cat}
+                جميع الأصناف ({products.length})
               </button>
-            ))}
+              {productCategories.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setSelectedCategory(cat)}
+                  className={`min-h-11 px-4 py-2 rounded-[8px] text-[13px] font-bold transition-colors shrink-0 whitespace-nowrap cursor-pointer ${
+                    selectedCategory === cat
+                      ? 'bg-brand text-white'
+                      : 'bg-surface text-ink border border-sand hover:border-brand'
+                  }`}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
-      </div>
 
-      {/* Products Grid */}
-      {loading ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4" role="status" aria-label="جارٍ تحميل المنتجات">
-          {Array.from({ length: 6 }).map((_, idx) => (
-            <div
-              key={idx}
-              className="h-32 bg-surface rounded-[14px] border border-sand p-3.5 flex items-center gap-3.5 animate-pulse"
-            >
-              <div className="flex-1 space-y-2">
-                <div className="h-4 w-3/4 bg-sand/70 rounded-[8px]" />
-                <div className="h-3 w-1/2 bg-sand/50 rounded-[8px]" />
-                <div className="h-5 w-16 bg-sand/70 rounded-[8px]" />
+        {/* Products Grid */}
+        {loading ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4" role="status" aria-label="جارٍ تحميل المنتجات">
+            {Array.from({ length: 6 }).map((_, idx) => (
+              <div
+                key={idx}
+                className="h-32 bg-surface rounded-[14px] border border-sand p-3.5 flex items-center gap-3.5 animate-pulse"
+              >
+                <div className="flex-1 space-y-2">
+                  <div className="h-4 w-3/4 bg-sand/70 rounded-[8px]" />
+                  <div className="h-3 w-1/2 bg-sand/50 rounded-[8px]" />
+                  <div className="h-5 w-16 bg-sand/70 rounded-[8px]" />
+                </div>
+                <div className="w-24 h-24 rounded-[8px] bg-sand/60 shrink-0" />
               </div>
-              <div className="w-24 h-24 rounded-[8px] bg-sand/60 shrink-0" />
-            </div>
-          ))}
-        </div>
-      ) : filteredProducts.length === 0 ? (
-        <div className="py-16 text-center bg-surface rounded-[14px] border border-sand p-8 space-y-3">
-          <AlertCircle className="w-10 h-10 text-ink-muted mx-auto" />
-          <h3 className="text-[17px] font-bold text-ink">لم يتم العثور على أي وجبات تطابق البحث</h3>
-          <p className="text-[15px] text-ink-muted">جرب مسح البحث أو اختيار قسم آخر من القائمة أعلاه.</p>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filteredProducts.map((product) => (
-            <ProductCard
-              key={product.id}
-              product={product}
-              onSelect={setSelectedProduct}
-            />
-          ))}
-        </div>
+            ))}
+          </div>
+        ) : filteredProducts.length === 0 ? (
+          <div className="py-16 text-center bg-surface rounded-[14px] border border-sand p-8 space-y-3">
+            <AlertCircle className="w-10 h-10 text-ink-muted mx-auto" />
+            <h3 className="text-[17px] font-bold text-ink">لم يتم العثور على أي وجبات تطابق البحث</h3>
+            <p className="text-[15px] text-ink-muted">جرب مسح البحث أو اختيار قسم آخر من القائمة أعلاه.</p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {filteredProducts.map((product) => (
+              <ProductCard
+                key={product.id}
+                product={product}
+                onSelect={setSelectedProduct}
+              />
+            ))}
+          </div>
+        )}
+        </>
       )}
 
       {/* Customer Reviews Section */}

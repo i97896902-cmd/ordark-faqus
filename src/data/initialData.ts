@@ -585,6 +585,28 @@ export const INITIAL_STORES: Store[] = [
     tags: ['صيدلية', 'أدوية', 'مستلزمات وعناية'],
     createdAt: '2026-12-12T23:00:00.000Z',
   },
+  {
+    id: 'store-hyper-elhana',
+    name: 'هايبر الهنا',
+    arabicName: 'هايبر الهنا',
+    description:
+      'سوبر ماركت بطلب بكلامك: اكتب قايمة مشترياتك وحدد ميزانية تقريبية وإحنا نجيبها ونوصلها لك.',
+    category: 'supermarket',
+    categoryNameAr: 'هايبر ماركت',
+    logo: '/stores/hyper-elhana-logo.webp',
+    coverImage: '/categories/supermarket.webp',
+    deliveryTimeMinutes: 30,
+    deliveryFee: 15,
+    minOrder: 0,
+    ratingScore: 0,
+    ratingCount: 0,
+    isOpen: true,
+    phone: '',
+    address: '',
+    status: 'active',
+    tags: ['بقالة', 'سوبر ماركت', 'طلب بكلامك'],
+    createdAt: '2026-12-13T00:00:00.000Z',
+  },
 ];
 
 // 1. دونر علي | DONER ALI (55 صنف)

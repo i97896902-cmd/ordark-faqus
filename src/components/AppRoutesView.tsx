@@ -103,6 +103,7 @@ export const AppRoutesView: React.FC<AppRoutesViewProps> = ({ ctrl }) => {
             <StoreDetailPage
               store={ctrl.selectedStore}
               onBack={() => ctrl.navigateTo('home')}
+              onOrderSuccess={ctrl.handleOrderSuccess}
             />
           ) : ctrl.storeRouteLoading ? (
             <div className="py-16 text-center space-y-3" role="status" aria-live="polite">
