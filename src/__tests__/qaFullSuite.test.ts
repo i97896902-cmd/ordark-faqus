@@ -136,6 +136,12 @@ describe('QA Suite 1: Catalog, Menus & Extracted Logo Assets Integrity', () => {
     expect(products).toContainEqual(
       expect.objectContaining({ name: 'أضافه جبن', price: 30 })
     );
+    expect(products).toContainEqual(
+      expect.objectContaining({ name: 'أونيون رينجز', price: 60 })
+    );
+    expect(products).toContainEqual(
+      expect.objectContaining({ name: 'كانتشب', price: 15 })
+    );
   });
 
   it('includes the طرابيك pharmacy stock list imported from its inventory export', () => {
