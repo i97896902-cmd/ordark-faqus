@@ -116,25 +116,25 @@ describe('QA Suite 1: Catalog, Menus & Extracted Logo Assets Integrity', () => {
     expect(restaurant).toMatchObject({ name: '1890' });
     expect(products).toHaveLength(319);
     expect(products).toContainEqual(
-      expect.objectContaining({ name: 'مكرونة تشيكن ألفريدو - لارج L', price: 150 })
+      expect.objectContaining({ name: 'مكرونة تشيكن الفريدو - لارج L', price: 150 })
     );
     expect(products).toContainEqual(
       expect.objectContaining({ name: 'مفروم - XL', price: 170 })
     );
     expect(products).toContainEqual(
-      expect.objectContaining({ name: 'سوبر 1980 - دوبل D', price: 190 })
+      expect.objectContaining({ name: 'سوبر ١٩٨٠ - دوبل D', price: 190 })
     );
     expect(products).toContainEqual(
       expect.objectContaining({ name: 'مارجريتا - ١٢ بوصة', price: 120 })
     );
     expect(products).toContainEqual(
-      expect.objectContaining({ name: 'بانيه ع بطاطس - رول Roll', price: 170 })
+      expect.objectContaining({ name: 'بانية ع بطاطس - رول Roll', price: 170 })
     );
     expect(products).toContainEqual(
       expect.objectContaining({ name: 'فرايز', price: 35 })
     );
     expect(products).toContainEqual(
-      expect.objectContaining({ name: 'إضافة جبن', price: 30 })
+      expect.objectContaining({ name: 'أضافه جبن', price: 30 })
     );
     expect(products).toContainEqual(
       expect.objectContaining({ name: 'أونيون رينجز', price: 60 })
