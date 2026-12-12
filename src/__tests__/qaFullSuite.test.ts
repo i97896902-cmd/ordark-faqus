@@ -41,7 +41,7 @@ vi.mock('../../api/_admin', async () => {
 });
 
 describe('QA Suite 1: Catalog, Menus & Extracted Logo Assets Integrity', () => {
-  it('contains the 21 Faqous stores and zero legacy demo stores', () => {
+  it('contains the 23 Faqous stores and zero legacy demo stores', () => {
     const storeIds = INITIAL_STORES.map((s) => s.id);
     expect(storeIds).toEqual([
       'store-doner-ali',
@@ -65,10 +65,44 @@ describe('QA Suite 1: Catalog, Menus & Extracted Logo Assets Integrity', () => {
       'store-iy',
       'store-abu-khater',
       'store-remas-land',
+      'store-1890',
+      'store-chef-osama',
     ]);
     for (const legacyId of ['store-1', 'store-2', 'store-3', 'store-4']) {
       expect(storeIds).not.toContain(legacyId);
     }
+  });
+
+  it('includes 1890 restaurant contact details from its supplied menu', () => {
+    const restaurant = INITIAL_STORES.find((store) => store.id === 'store-1890');
+
+    expect(restaurant).toMatchObject({
+      name: '1890',
+      phone: '01011944812',
+      address: 'فاقوس - شارع مجلس المدينة بجوار بنك التعمير والإسكان',
+      coverImage: '/stores/1890-cover.webp',
+    });
+    expect(restaurant?.description).toContain('01016943885');
+  });
+
+  it('includes Chef Osama Grill and the products transcribed from its menu', () => {
+    const restaurant = INITIAL_STORES.find((store) => store.id === 'store-chef-osama');
+    const products = INITIAL_PRODUCTS.filter(
+      (product) => product.storeId === 'store-chef-osama'
+    );
+
+    expect(restaurant).toMatchObject({
+      name: 'مشويات الشيف أسامة | Chef Osama Grill',
+      phone: '',
+      address: 'فاقوس',
+    });
+    expect(products).toHaveLength(201);
+    expect(products).toContainEqual(
+      expect.objectContaining({ name: 'كفتة لحم ضاني', price: 850 })
+    );
+    expect(products).toContainEqual(
+      expect.objectContaining({ name: 'آيس لاتيه', price: 70 })
+    );
   });
 
   it('verifies store logo and cover assets use local files or HTTPS URLs', () => {
@@ -91,8 +125,8 @@ describe('QA Suite 1: Catalog, Menus & Extracted Logo Assets Integrity', () => {
     }
   });
 
-  it('validates all 2167 menu items across 21 stores have valid prices, categories, and storeIds', () => {
-    expect(INITIAL_PRODUCTS.length).toBe(2167);
+  it('validates all 2368 menu items across 23 stores have valid prices, categories, and storeIds', () => {
+    expect(INITIAL_PRODUCTS.length).toBe(2368);
     const validStoreIds = new Set(INITIAL_STORES.map((s) => s.id));
     const seenProductIds = new Set<string>();
 

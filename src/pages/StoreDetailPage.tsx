@@ -146,7 +146,7 @@ export const StoreDetailPage: React.FC<StoreDetailPageProps> = ({ store, onBack 
       name: store.name,
       description: store.description,
       image: safeAssetUrl(store.coverImage || store.logo, '/placeholders/restaurant.svg'),
-      telephone: store.phone || '+201000000000',
+      ...(store.phone ? { telephone: store.phone } : {}),
       address: {
         '@type': 'PostalAddress',
         streetAddress: store.address || 'فاقوس',
