@@ -26,8 +26,8 @@ describe('QA Suite 5: Text-First Catalog (No Product Images), Product Search & G
     vi.unstubAllGlobals();
   });
 
-  it('ensures all 2687 catalog products have no product images assigned', () => {
-    expect(INITIAL_PRODUCTS.length).toBe(2687);
+  it('ensures all 3363 catalog products have no product images assigned', () => {
+    expect(INITIAL_PRODUCTS.length).toBe(3363);
 
     for (const product of INITIAL_PRODUCTS) {
       expect(product.image ?? '').toBe('');

@@ -41,7 +41,7 @@ vi.mock('../../api/_admin', async () => {
 });
 
 describe('QA Suite 1: Catalog, Menus & Extracted Logo Assets Integrity', () => {
-  it('contains the 23 Faqous stores and zero legacy demo stores', () => {
+  it('contains the 24 Faqous stores and zero legacy demo stores', () => {
     const storeIds = INITIAL_STORES.map((s) => s.id);
     expect(storeIds).toEqual([
       'store-doner-ali',
@@ -67,6 +67,7 @@ describe('QA Suite 1: Catalog, Menus & Extracted Logo Assets Integrity', () => {
       'store-remas-land',
       'store-1890',
       'store-chef-osama',
+      'store-tarabik',
     ]);
     for (const legacyId of ['store-1', 'store-2', 'store-3', 'store-4']) {
       expect(storeIds).not.toContain(legacyId);
@@ -136,6 +137,37 @@ describe('QA Suite 1: Catalog, Menus & Extracted Logo Assets Integrity', () => {
     );
   });
 
+  it('includes the طرابيك pharmacy stock list imported from its inventory export', () => {
+    const pharmacy = INITIAL_STORES.find((store) => store.id === 'store-tarabik');
+    const products = INITIAL_PRODUCTS.filter(
+      (product) => product.storeId === 'store-tarabik'
+    );
+
+    expect(pharmacy).toMatchObject({
+      name: 'طرابيك',
+      arabicName: 'طرابيك',
+      category: 'pharmacy',
+      logo: '/stores/tarabik-logo.webp',
+      coverImage: '/stores/tarabik-cover.webp',
+      phone: '',
+      address: '',
+    });
+    expect(products).toHaveLength(676);
+    expect(products).toContainEqual(
+      expect.objectContaining({
+        name: 'ACM DEPIWHITE ADVANCED CREAM 40ML',
+        price: 1400,
+        category: 'أدوية ومستلزمات',
+      })
+    );
+    expect(products).toContainEqual(
+      expect.objectContaining({ name: 'يونى زيثرين 500 مجم 6 قرص', price: 82 })
+    );
+    expect(products).toContainEqual(
+      expect.objectContaining({ name: '.اوف طارد الحشرات القارصة.', price: 200 })
+    );
+  });
+
   it('verifies store logo and cover assets use local files or HTTPS URLs', () => {
     const publicDir = path.resolve(import.meta.dirname, '../../public');
     const verifyAsset = (asset: string) => {
@@ -156,8 +188,8 @@ describe('QA Suite 1: Catalog, Menus & Extracted Logo Assets Integrity', () => {
     }
   });
 
-  it('validates all 2687 menu items across 23 stores have valid prices, categories, and storeIds', () => {
-    expect(INITIAL_PRODUCTS.length).toBe(2687);
+  it('validates all 3363 menu items across 24 stores have valid prices, categories, and storeIds', () => {
+    expect(INITIAL_PRODUCTS.length).toBe(3363);
     const validStoreIds = new Set(INITIAL_STORES.map((s) => s.id));
     const seenProductIds = new Set<string>();
 
