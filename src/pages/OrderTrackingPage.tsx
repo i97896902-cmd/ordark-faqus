@@ -11,16 +11,19 @@ import {
   UserPlus,
   Mail,
   Lock,
+  Star,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
-import { Order, OrderStatus } from '../types';
+import { Order, OrderReview, OrderStatus } from '../types';
 import {
   updateOrderStatus,
   subscribeSingleOrder,
   linkGuestOrdersToAccount,
 } from '../services/orderService';
+import { getReviewByOrderId } from '../services/reviewService';
 import { OrderStatusTimeline } from '../components/OrderStatusTimeline';
 import { KitchenOrderTicket } from '../components/KitchenOrderTicket';
+import { OrderReviewModal } from '../components/OrderReviewModal';
 import { COMPLAINTS_CONTACT } from '../../shared';
 import { useAuth } from '../context/AuthContext';
 import { useInputFocusScroll } from '../hooks/useVisualViewport';
@@ -63,10 +66,26 @@ export const OrderTrackingPage: React.FC<OrderTrackingPageProps> = ({
   const [postOrderAuthError, setPostOrderAuthError] = useState<string | null>(null);
   const [postOrderAccountLinked, setPostOrderAccountLinked] = useState(false);
   const [dismissPostOrderSignup, setDismissPostOrderSignup] = useState(false);
+  const [existingReview, setExistingReview] = useState<OrderReview | null>(null);
+  const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);
 
   useEffect(() => {
     setOrder(initialOrder);
   }, [initialOrder]);
+
+  useEffect(() => {
+    let active = true;
+    if (order.status === 'delivered') {
+      getReviewByOrderId(order.id)
+        .then((rev) => {
+          if (active) setExistingReview(rev);
+        })
+        .catch(() => {});
+    }
+    return () => {
+      active = false;
+    };
+  }, [order.id, order.status]);
 
   useEffect(() => {
     const unsub = subscribeSingleOrder(initialOrder.id, initialOrder, (updated) => {
@@ -356,7 +375,7 @@ export const OrderTrackingPage: React.FC<OrderTrackingPageProps> = ({
                 `شكوى بخصوص الطلب رقم ${order.orderNumber}`
               )}`}
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               className="text-brand font-bold hover:underline"
             >
               واتساب الشكاوى
@@ -464,10 +483,78 @@ export const OrderTrackingPage: React.FC<OrderTrackingPageProps> = ({
 
         {/* End Column: Detailed Status Timeline */}
         <div className="lg:col-span-7 space-y-5">
+          {order.status === 'delivered' && (
+            <section
+              aria-label="تقييم الطلب"
+              className="bg-white rounded-[14px] border border-brand/40 p-4 sm:p-5 space-y-3"
+            >
+              {existingReview ? (
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2 text-[15px] font-extrabold text-brand">
+                      <CheckCircle2 className="w-5 h-5 shrink-0" />
+                      <span>شكراً لتقييمك الطلب!</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 text-[13px] font-bold text-ink">
+                      <div className="flex items-center gap-0.5">
+                        {[1, 2, 3, 4, 5].map((s) => (
+                          <Star
+                            key={s}
+                            className={`w-4 h-4 ${
+                              s <= existingReview.rating
+                                ? 'fill-warning text-warning'
+                                : 'text-sand'
+                            }`}
+                          />
+                        ))}
+                      </div>
+                      <span>({existingReview.rating}/5)</span>
+                    </div>
+                    {existingReview.comment && (
+                      <p className="text-[13px] text-ink-secondary">
+                        «{existingReview.comment}»
+                      </p>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-[16px] font-extrabold text-ink flex items-center gap-2">
+                      <Star className="w-5 h-5 fill-warning text-warning shrink-0" />
+                      <span>كيف كانت تجربتك مع الطلب؟</span>
+                    </h2>
+                    <p className="text-[13px] text-ink-muted mt-0.5">
+                      تم تسليم طلبك بنجاح — قيّم جودة المنتجات والتوصيل والخدمة لمساعدة عملاء فاقوس.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsReviewModalOpen(true)}
+                    className="min-h-[44px] px-5 py-2 rounded-[10px] bg-brand hover:bg-brand-deep text-white text-[14px] font-bold inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+                  >
+                    <Star className="w-4 h-4 fill-white" />
+                    <span>تقييم الطلب الآن</span>
+                  </button>
+                </div>
+              )}
+            </section>
+          )}
+
           {/* Detailed Status Timeline */}
           <OrderStatusTimeline order={order} />
         </div>
       </div>
+
+      <OrderReviewModal
+        order={isReviewModalOpen ? order : null}
+        onClose={() => setIsReviewModalOpen(false)}
+        onSubmitted={(saved) => {
+          setExistingReview(saved);
+          setIsReviewModalOpen(false);
+          setStatusAnnouncement('تم حفظ تقييمك للطلب بنجاح');
+        }}
+      />
     </div>
   );
 };

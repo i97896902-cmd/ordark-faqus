@@ -110,9 +110,24 @@ export const walletActionBodySchema = z
   })
   .strict();
 
+export const createReviewBodySchema = z
+  .object({
+    orderId: sanitizedString(1, 120),
+    rating: z.number().int().min(1).max(5),
+    productRating: z.number().int().min(1).max(5).optional(),
+    deliveryRating: z.number().int().min(1).max(5).optional(),
+    serviceRating: z.number().int().min(1).max(5).optional(),
+    comment: z
+      .string()
+      .transform((val) => sanitizeUserText(val, 500))
+      .optional(),
+  })
+  .strict();
+
 export type CreateOrderBody = z.infer<typeof createOrderBodySchema>;
 export type VerifyDeliveryPinBody = z.infer<typeof verifyDeliveryPinBodySchema>;
 export type WalletActionBody = z.infer<typeof walletActionBodySchema>;
+export type CreateReviewBody = z.infer<typeof createReviewBodySchema>;
 
 export function validatePostRequestAndBody<T>(
   req: IncomingMessage & { body?: unknown },

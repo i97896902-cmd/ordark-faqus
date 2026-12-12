@@ -11,12 +11,15 @@ import {
   RefreshCw,
   Truck,
   Users,
+  Image as ImageIcon,
+  Star,
 } from 'lucide-react';
 import { auth } from '../firebase/config';
 import { useAuth } from '../context/AuthContext';
 import { Store as StoreType, Order, Offer, PlatformSettings } from '../types';
 import { getOffers } from '../services/offerService';
 import {
+  DEFAULT_HERO_SLIDES,
   fetchDatabaseStats,
   getPlatformSettings,
   subscribeAppAnalytics,
@@ -39,6 +42,12 @@ const CatalogTab = lazy(() =>
 );
 const OffersTab = lazy(() =>
   import('./admin/OffersTab').then((m) => ({ default: m.OffersTab }))
+);
+const BannersTab = lazy(() =>
+  import('./admin/BannersTab').then((m) => ({ default: m.BannersTab }))
+);
+const ReviewsTab = lazy(() =>
+  import('./admin/ReviewsTab').then((m) => ({ default: m.ReviewsTab }))
 );
 const ReportsTab = lazy(() =>
   import('./admin/ReportsTab').then((m) => ({ default: m.ReportsTab }))
@@ -63,6 +72,8 @@ const VALID_TABS: AdminTabId[] = [
   'reports',
   'catalog',
   'offers',
+  'banners',
+  'reviews',
   'settings',
 ];
 
@@ -72,6 +83,8 @@ const TAB_SUBTITLES: Record<AdminTabId, string> = {
   reports: 'المبيعات والتقارير',
   catalog: 'إدارة المتاجر والمنيو',
   offers: 'العروض والكوبونات',
+  banners: 'إدارة البانرات والصور',
+  reviews: 'إدارة تقييمات العملاء',
   settings: 'إعدادات المنصة',
 };
 
@@ -86,6 +99,8 @@ const ADMIN_NAV_ITEMS: {
   { id: 'reports', label: 'المبيعات والتقارير', shortLabel: 'المبيعات', icon: BarChart3 },
   { id: 'catalog', label: 'المتاجر والمنيو', shortLabel: 'المتاجر', icon: Store },
   { id: 'offers', label: 'العروض', shortLabel: 'العروض', icon: Tag },
+  { id: 'banners', label: 'البانرات', shortLabel: 'البانرات', icon: ImageIcon },
+  { id: 'reviews', label: 'التقييمات', shortLabel: 'التقييمات', icon: Star },
   { id: 'settings', label: 'الإعدادات', shortLabel: 'الإعدادات', icon: Settings },
 ];
 
@@ -433,6 +448,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             {activeTab === 'orders' && (
               <OrdersTab
                 {...ordersHook}
+                whatsappTemplate={platformSettings.whatsappConfirmationTemplate}
                 onTrackOrderAsCustomer={onTrackOrderAsCustomer}
               />
             )}
@@ -483,6 +499,28 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               />
             )}
 
+            {activeTab === 'banners' && (
+              <BannersTab
+                initialSlides={platformSettings.heroSlides || DEFAULT_HERO_SLIDES}
+                actorName={actorName}
+                onNotify={handleNotify}
+                onActivityLogged={refreshActivityLog}
+                onSavedSlides={(nextSlides) =>
+                  setPlatformSettings((prev) => ({ ...prev, heroSlides: nextSlides }))
+                }
+              />
+            )}
+
+            {activeTab === 'reviews' && (
+              <ReviewsTab
+                stores={stores}
+                actorName={actorName}
+                onNotify={handleNotify}
+                onActivityLogged={refreshActivityLog}
+                onRefreshStores={onRefreshStores}
+              />
+            )}
+
             {activeTab === 'settings' && (
               <SettingsTab
                 initialSettings={platformSettings}
@@ -502,7 +540,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         aria-label="شريط التنقل السفلي"
         className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-[#E6EBE8] px-1.5 py-1"
       >
-        <div className="grid grid-cols-6 gap-0.5">
+        <div className="flex items-center justify-between gap-1 overflow-x-auto no-scrollbar">
           {ADMIN_NAV_ITEMS.map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
@@ -512,7 +550,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 key={tab.id}
                 type="button"
                 onClick={() => handleSelectTab(tab.id)}
-                className={`relative min-h-[50px] py-1.5 px-1 rounded-[8px] flex flex-col items-center justify-center gap-0.5 transition-colors ${
+                className={`relative min-h-[50px] min-w-[56px] flex-1 py-1.5 px-1.5 rounded-[8px] flex flex-col items-center justify-center gap-0.5 shrink-0 transition-colors ${
                   isActive
                     ? 'text-[#0B6B4C] font-bold bg-[#E8F5EF]'
                     : 'text-[#6C7C74] hover:text-ink font-medium'

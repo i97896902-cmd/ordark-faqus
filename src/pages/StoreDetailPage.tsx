@@ -10,10 +10,15 @@ import {
   Info,
   AlertCircle,
 } from 'lucide-react';
-import { Store, Product } from '../types';
+import { Store, Product, OrderReview } from '../types';
 import { getProductsByStore, getInstantProductsByStore } from '../services/productService';
+import {
+  calculateStoreRatingStats,
+  subscribeStoreReviews,
+} from '../services/reviewService';
 import { ProductCard } from '../components/ProductCard';
 import { ProductModal } from '../components/ProductModal';
+import { StoreReviewsSection } from '../components/StoreReviewsSection';
 import { useAuth } from '../context/AuthContext';
 
 interface StoreDetailPageProps {
@@ -28,6 +33,8 @@ export const StoreDetailPage: React.FC<StoreDetailPageProps> = ({ store, onBack 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [storeReviews, setStoreReviews] = useState<OrderReview[]>([]);
+  const [reviewsLoading, setReviewsLoading] = useState<boolean>(true);
 
   const isFavorited = isStoreFavorited(store.id);
 
@@ -57,6 +64,25 @@ export const StoreDetailPage: React.FC<StoreDetailPageProps> = ({ store, onBack 
       isMounted = false;
     };
   }, [store.id]);
+
+  useEffect(() => {
+    setReviewsLoading(true);
+    const unsub = subscribeStoreReviews(store.id, (list) => {
+      setStoreReviews(list);
+      setReviewsLoading(false);
+    });
+    return () => unsub();
+  }, [store.id]);
+
+  const reviewStats = useMemo(
+    () => calculateStoreRatingStats(storeReviews),
+    [storeReviews]
+  );
+
+  const effectiveRatingScore =
+    reviewStats.reviewCount > 0 ? reviewStats.averageRating : store.ratingScore;
+  const effectiveRatingCount =
+    reviewStats.reviewCount > 0 ? reviewStats.reviewCount : store.ratingCount;
 
   // Extract unique categories from store products
   const productCategories = useMemo(() => {
@@ -216,10 +242,11 @@ export const StoreDetailPage: React.FC<StoreDetailPageProps> = ({ store, onBack 
               <Award className="w-4 h-4 text-warning shrink-0" />
               <div className="text-start">
                 <div className="text-[13px] sm:text-[15px] font-bold text-white">
-                  {store.ratingScore.toFixed(1)} <span className="text-[13px] font-normal text-paper/80">/ 5</span>
+                  {effectiveRatingScore.toFixed(1)}{' '}
+                  <span className="text-[13px] font-normal text-paper/80">/ 5</span>
                 </div>
                 <div className="text-[13px] text-paper/80">
-                  ({store.ratingCount}+ تقييم معتمد)
+                  ({effectiveRatingCount} تقييم معتمد)
                 </div>
               </div>
             </div>
@@ -355,6 +382,14 @@ export const StoreDetailPage: React.FC<StoreDetailPageProps> = ({ store, onBack 
           ))}
         </div>
       )}
+
+      {/* Customer Reviews Section */}
+      <StoreReviewsSection
+        storeName={store.name}
+        reviews={storeReviews}
+        stats={reviewStats}
+        loading={reviewsLoading}
+      />
 
       {/* Product Customization Modal */}
       <ProductModal

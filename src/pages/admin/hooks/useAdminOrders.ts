@@ -128,7 +128,6 @@ export function useAdminOrders({
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [queueFilter, setQueueFilter] = useState<OrderQueueFilter>('active');
   const [paymentFilter, setPaymentFilter] = useState<'all' | PaymentStatus>('all');
-  const [showFilterPopover, setShowFilterPopover] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(
     initialExpandedOrderId || null
@@ -756,8 +755,6 @@ export function useAdminOrders({
     setQueueFilter,
     paymentFilter,
     setPaymentFilter,
-    showFilterPopover,
-    setShowFilterPopover,
     searchQuery,
     setSearchQuery,
     expandedOrderId,

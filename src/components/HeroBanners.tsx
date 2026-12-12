@@ -6,8 +6,9 @@ import {
   DEFAULT_HERO_SLIDES,
   HERO_BANNERS_UPDATED_EVENT,
   getInstantHeroSlides,
-  getPlatformSettings,
+  subscribePlatformSettings,
 } from '../services/adminService';
+import { sortHeroSlides, validateBannerLinkUrl } from '../services/bannerService';
 import { HeroBannerEditorModal } from './HeroBannerEditorModal';
 
 export interface HeroSlideData {
@@ -17,6 +18,8 @@ export interface HeroSlideData {
   subtitle: string;
   ctaLabel: string;
   image: string;
+  mobileImage?: string;
+  linkUrl?: string;
   offerCode?: string;
 }
 
@@ -130,14 +133,11 @@ export const HeroBanners: React.FC<HeroBannersProps> = ({
   }, []);
 
   useEffect(() => {
-    let mounted = true;
-    getPlatformSettings()
-      .then((settings) => {
-        if (mounted && Array.isArray(settings.heroSlides) && settings.heroSlides.length > 0) {
-          setConfiguredSlides(settings.heroSlides);
-        }
-      })
-      .catch(() => {});
+    const unsubSettings = subscribePlatformSettings((settings) => {
+      if (Array.isArray(settings.heroSlides) && settings.heroSlides.length > 0) {
+        setConfiguredSlides(settings.heroSlides);
+      }
+    });
 
     const handleHeroUpdated = (e: Event) => {
       const custom = e as CustomEvent<HeroSlideConfig[]>;
@@ -148,7 +148,7 @@ export const HeroBanners: React.FC<HeroBannersProps> = ({
 
     window.addEventListener(HERO_BANNERS_UPDATED_EVENT, handleHeroUpdated);
     return () => {
-      mounted = false;
+      unsubSettings();
       window.removeEventListener(HERO_BANNERS_UPDATED_EVENT, handleHeroUpdated);
     };
   }, []);
@@ -166,7 +166,8 @@ export const HeroBanners: React.FC<HeroBannersProps> = ({
 
   const slides: HeroSlideData[] = useMemo(() => {
     const firstOffer = activeOffers[0];
-    const activeConfig = configuredSlides.filter((s) => s.isActive !== false);
+    const sorted = sortHeroSlides(configuredSlides);
+    const activeConfig = sorted.filter((s) => s.isActive !== false);
     const sourceList = activeConfig.length > 0 ? activeConfig : DEFAULT_HERO_SLIDES;
 
     return sourceList.map((item, idx) => ({
@@ -176,9 +177,20 @@ export const HeroBanners: React.FC<HeroBannersProps> = ({
       subtitle: item.subtitle || 'اطلب من أشهر مطاعم ومتاجر فاقوس وتابع طلبك لحظة بلحظة',
       ctaLabel: item.ctaLabel || 'اطلب الآن',
       image: item.image || '/hero/burger-combo.png',
+      mobileImage: item.mobileImage || undefined,
+      linkUrl:
+        item.linkUrl && validateBannerLinkUrl(item.linkUrl).valid
+          ? item.linkUrl.trim()
+          : undefined,
       offerCode: item.offerCode || firstOffer?.code,
     }));
   }, [configuredSlides, activeOffers]);
+
+  useEffect(() => {
+    if (currentIndex >= slides.length) {
+      setCurrentIndex(0);
+    }
+  }, [currentIndex, slides.length]);
 
   useEffect(() => {
     if (
@@ -294,30 +306,51 @@ export const HeroBanners: React.FC<HeroBannersProps> = ({
           </p>
 
           <div className="pt-1 flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => {
-                if (onExploreOffers) {
-                  onExploreOffers();
-                } else if (activeSlide.offerCode && onSelectOffer) {
-                  onSelectOffer(activeSlide.offerCode);
-                }
-              }}
-              className="min-h-[44px] px-6 sm:px-7 py-2.5 rounded-full bg-amber text-brand-deep text-[14px] sm:text-[16px] font-extrabold inline-flex items-center gap-2 hover:brightness-105 active:scale-[.98] transition-all duration-200 cursor-pointer"
-            >
-              <span>{activeSlide.ctaLabel}</span>
-              <ChevronLeft className="w-4 h-4 stroke-[2.8]" />
-            </button>
+            {activeSlide.linkUrl && (activeSlide.linkUrl.startsWith('https://') || activeSlide.linkUrl.startsWith('http://')) ? (
+              <a
+                href={activeSlide.linkUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-h-[44px] px-6 sm:px-7 py-2.5 rounded-full bg-amber text-brand-deep text-[14px] sm:text-[16px] font-extrabold inline-flex items-center gap-2 hover:brightness-105 active:scale-[.98] transition-all duration-200 cursor-pointer"
+              >
+                <span>{activeSlide.ctaLabel}</span>
+                <ChevronLeft className="w-4 h-4 stroke-[2.8]" />
+              </a>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  if (activeSlide.linkUrl) {
+                    if (activeSlide.linkUrl.startsWith('#')) {
+                      const target = document.getElementById(activeSlide.linkUrl.slice(1));
+                      target?.scrollIntoView({ behavior: 'smooth' });
+                      return;
+                    }
+                    window.location.assign(activeSlide.linkUrl);
+                    return;
+                  }
+                  if (onExploreOffers) {
+                    onExploreOffers();
+                  } else if (activeSlide.offerCode && onSelectOffer) {
+                    onSelectOffer(activeSlide.offerCode);
+                  }
+                }}
+                className="min-h-[44px] px-6 sm:px-7 py-2.5 rounded-full bg-amber text-brand-deep text-[14px] sm:text-[16px] font-extrabold inline-flex items-center gap-2 hover:brightness-105 active:scale-[.98] transition-all duration-200 cursor-pointer"
+              >
+                <span>{activeSlide.ctaLabel}</span>
+                <ChevronLeft className="w-4 h-4 stroke-[2.8]" />
+              </button>
+            )}
 
             {isAdmin && (
               <button
                 type="button"
                 onClick={() => setIsEditModalOpen(true)}
-                aria-label="تعديل الكلام والنصوص الظاهرة على البانر الرئيسي"
+                aria-label="تعديل الكلام وصور البانر الرئيسي"
                 className="min-h-[40px] px-3.5 py-2 rounded-full bg-paper/15 hover:bg-paper/25 text-paper border border-paper/30 text-[13px] font-bold inline-flex items-center gap-1.5 backdrop-blur-sm transition-colors cursor-pointer"
               >
                 <Edit3 className="w-3.5 h-3.5 text-amber" />
-                <span>تعديل نص البانر</span>
+                <span>تعديل البانر</span>
               </button>
             )}
           </div>
@@ -339,15 +372,27 @@ export const HeroBanners: React.FC<HeroBannersProps> = ({
               />
             </svg>
 
-            <img
-              src={activeSlide.image}
-              alt="وجبة برجر وبطاطس ومشروب غازي"
-              width={470}
-              height={294}
-              fetchPriority={currentIndex === 0 ? 'high' : 'auto'}
-              decoding="async"
-              className="w-full h-auto object-contain drop-shadow-xl"
-            />
+            <picture>
+              {activeSlide.mobileImage && (
+                <source media="(max-width: 767px)" srcSet={activeSlide.mobileImage} />
+              )}
+              <img
+                src={activeSlide.image}
+                alt={`${activeSlide.titlePrefix} ${activeSlide.highlight}`.trim()}
+                width={470}
+                height={294}
+                fetchPriority={currentIndex === 0 ? 'high' : 'auto'}
+                decoding="async"
+                onError={(e) => {
+                  const img = e.currentTarget;
+                  if (!img.dataset.fallbackApplied) {
+                    img.dataset.fallbackApplied = '1';
+                    img.src = '/hero/burger-combo.png';
+                  }
+                }}
+                className="w-full max-h-[190px] md:max-h-[250px] object-contain drop-shadow-xl"
+              />
+            </picture>
           </div>
         </div>
       </div>

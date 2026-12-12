@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   Phone,
   MessageCircle,
   Check,
+  Copy,
   XCircle,
   ChevronDown,
   ChevronUp,
@@ -22,9 +23,12 @@ import {
 } from '../../../types';
 import { getOrderDeliveryPin, isOrderPrepaid } from '../../../services/orderService';
 import {
+  buildWhatsAppOrderConfirmationUrl,
+  renderWhatsAppConfirmationMessage,
+} from '../../../utils/whatsappMessage';
+import {
   ORDER_STATUS_LABELS,
   PAYMENT_STATUS_LABELS,
-  formatPhoneForWhatsApp,
   getOrderWaitingMinutes,
   isOrderActive,
 } from '../adminConstants';
@@ -49,6 +53,7 @@ interface AdminOrderCardProps {
   ) => Promise<void>;
   onRequestAcceptWithFee: (ord: Order) => void;
   onRequestDeleteOrder: (ord: Order) => void;
+  whatsappTemplate?: string;
   onTrackOrderAsCustomer?: (order: Order) => void;
 }
 
@@ -82,14 +87,33 @@ export const AdminOrderCard: React.FC<AdminOrderCardProps> = ({
   onUpdatePaymentStatus,
   onRequestAcceptWithFee,
   onRequestDeleteOrder,
+  whatsappTemplate,
   onTrackOrderAsCustomer,
 }) => {
+  const [copiedWa, setCopiedWa] = useState(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+
   const waitingMins = getOrderWaitingMinutes(ord.createdAt);
   const pStatus = ord.paymentStatus || 'unpaid';
-  const customerWa = formatPhoneForWhatsApp(ord.customerPhone);
+  const waConfirmUrl = buildWhatsAppOrderConfirmationUrl(ord, whatsappTemplate);
+  const waConfirmMessage = renderWhatsAppConfirmationMessage(ord, whatsappTemplate);
+  const safeTelPhone = (ord.customerPhone || '').replace(/[^\d+]/g, '');
   const isBusy = actionLoadingId === ord.id;
   const active = isOrderActive(ord.status);
   const isUrgent = active && waitingMins >= 20;
+
+  const handleCopyWaMessage = () => {
+    navigator.clipboard?.writeText(waConfirmMessage).catch(() => {});
+    setCopiedWa(true);
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = setTimeout(() => setCopiedWa(false), 2200);
+  };
 
   const customerInitial = (ord.customerName || 'ع').trim().charAt(0) || 'ع';
   const addressText =
@@ -312,8 +336,39 @@ export const AdminOrderCard: React.FC<AdminOrderCardProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 w-auto">
+          <div className="flex items-center gap-2 w-auto flex-wrap">
             <div className="min-w-[140px] sm:w-auto">{renderSinglePrimaryButton()}</div>
+            {waConfirmUrl && (
+              <a
+                href={waConfirmUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`تأكيد الطلب عبر واتساب للعميل ${ord.customerName}`}
+                className="min-h-[44px] px-3 py-2 rounded-[12px] bg-[#E8F5EF] hover:bg-[#0B6B4C] text-[#0B6B4C] hover:text-white border border-[#0B6B4C]/30 text-[13px] font-bold inline-flex items-center justify-center gap-1.5 transition-colors shrink-0"
+              >
+                <MessageCircle className="w-4 h-4 shrink-0" />
+                <span>تأكيد الطلب عبر واتساب</span>
+              </a>
+            )}
+            <button
+              type="button"
+              onClick={handleCopyWaMessage}
+              aria-label={`نسخ رسالة تأكيد الطلب #${ord.orderNumber}`}
+              title="نسخ رسالة تأكيد الطلب"
+              className="min-h-[44px] px-3 py-2 rounded-[12px] bg-[#F3F5F4] hover:bg-[#E6EBE8] text-[#17231E] border border-[#DDE3DC] text-[13px] font-bold inline-flex items-center justify-center gap-1 transition-colors cursor-pointer shrink-0"
+            >
+              {copiedWa ? (
+                <>
+                  <Check className="w-4 h-4 text-[#0B6B4C] shrink-0" />
+                  <span>تم النسخ</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-4 h-4 shrink-0" />
+                  <span className="hidden md:inline">نسخ الرسالة</span>
+                </>
+              )}
+            </button>
             <button
               type="button"
               disabled={isBusy}
@@ -335,28 +390,47 @@ export const AdminOrderCard: React.FC<AdminOrderCardProps> = ({
           {/* Quick Contact & Secondary Lifecycle Actions Bar */}
           <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E6EBE8]">
             <div className="flex items-center gap-2 flex-wrap">
-              <a
-                href={`tel:${ord.customerPhone}`}
-                aria-label={`اتصال بالعميل ${ord.customerName}`}
-                className="min-h-9 px-3 py-1.5 rounded-[8px] bg-white hover:bg-[#F3F5F4] text-[#17231E] border border-[#DDE3DC] text-[13px] font-bold inline-flex items-center gap-1.5 transition-colors"
-              >
-                <Phone className="w-3.5 h-3.5 text-[#0B6B4C] shrink-0" />
-                <span>اتصال بالعميل</span>
-              </a>
-
-              {customerWa && (
+              {safeTelPhone && (
                 <a
-                  href={`https://wa.me/${customerWa}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label={`مراسلة العميل ${ord.customerName} عبر واتساب`}
-                  className="min-h-9 px-3 py-1.5 rounded-[8px] bg-[#E8F5EF] hover:bg-[#0B6B4C] text-[#0B6B4C] hover:text-white border border-[#0B6B4C]/25 text-[13px] font-bold inline-flex items-center gap-1.5 transition-colors"
+                  href={`tel:${safeTelPhone}`}
+                  aria-label={`اتصال بالعميل ${ord.customerName}`}
+                  className="min-h-9 px-3 py-1.5 rounded-[8px] bg-white hover:bg-[#F3F5F4] text-[#17231E] border border-[#DDE3DC] text-[13px] font-bold inline-flex items-center gap-1.5 transition-colors"
                 >
-                  <MessageCircle className="w-3.5 h-3.5 shrink-0" />
-                  <span>واتساب العميل</span>
+                  <Phone className="w-3.5 h-3.5 text-[#0B6B4C] shrink-0" />
+                  <span>اتصال بالعميل</span>
                 </a>
               )}
 
+              {waConfirmUrl && (
+                <a
+                  href={waConfirmUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`تأكيد الطلب عبر واتساب للعميل ${ord.customerName}`}
+                  className="min-h-9 px-3 py-1.5 rounded-[8px] bg-[#E8F5EF] hover:bg-[#0B6B4C] text-[#0B6B4C] hover:text-white border border-[#0B6B4C]/25 text-[13px] font-bold inline-flex items-center gap-1.5 transition-colors"
+                >
+                  <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>تأكيد الطلب عبر واتساب</span>
+                </a>
+              )}
+
+              <button
+                type="button"
+                onClick={handleCopyWaMessage}
+                className="min-h-9 px-3 py-1.5 rounded-[8px] bg-white hover:bg-[#F3F5F4] text-[#17231E] border border-[#DDE3DC] text-[13px] font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+              >
+                {copiedWa ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-[#0B6B4C] shrink-0" />
+                    <span>تم نسخ رسالة التأكيد</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5 shrink-0" />
+                    <span>نسخ رسالة التأكيد</span>
+                  </>
+                )}
+              </button>
             </div>
 
             <div className="flex items-center gap-2 flex-wrap">

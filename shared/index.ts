@@ -116,6 +116,7 @@ export const COLLECTIONS = {
   PRODUCTS: 'products',
   OFFERS: 'offers',
   SETTINGS: 'settings',
+  REVIEWS: 'reviews',
   WALLET_TRANSACTIONS: 'wallet_transactions',
   COUPON_REDEMPTIONS: 'coupon_redemptions',
   RATE_LIMITS: 'rate_limits',
@@ -124,6 +125,13 @@ export const COLLECTIONS = {
   PHONE_REGISTRY: 'phone_registry',
   CUSTOMER_PROFILES: 'customer_profiles',
   ANALYTICS: 'analytics',
+} as const;
+
+export const BANNER_LIMITS = {
+  MAX_IMAGE_BYTES: 5 * 1024 * 1024, // 5 MB
+  ALLOWED_EXTENSIONS: ['.jpg', '.jpeg', '.png', '.webp', '.avif'] as const,
+  ALLOWED_MIME_TYPES: ['image/jpeg', 'image/png', 'image/webp', 'image/avif'] as const,
+  MAX_BANNERS: 12,
 } as const;
 
 export const STORAGE_KEYS = {

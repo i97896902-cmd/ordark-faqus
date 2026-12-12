@@ -165,6 +165,59 @@ service cloud.firestore {
         (!('items' in data) || (data.items is list && data.items.size() >= 1 && data.items.size() <= 60));
     }
 
+    function isValidReviewStar(value) {
+      return value is int && value >= 1 && value <= 5;
+    }
+
+    function isValidReview(data, orderId) {
+      return orderId.size() >= 3 && orderId.size() <= 128 &&
+        data.keys().hasAll([
+          'id',
+          'orderId',
+          'orderNumber',
+          'storeId',
+          'storeName',
+          'customerId',
+          'customerDisplayName',
+          'rating',
+          'isHidden',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'orderId',
+          'orderNumber',
+          'storeId',
+          'storeName',
+          'customerId',
+          'customerDisplayName',
+          'rating',
+          'productRating',
+          'deliveryRating',
+          'serviceRating',
+          'comment',
+          'isHidden',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.id == orderId &&
+        data.orderId == orderId &&
+        data.orderNumber is string && data.orderNumber.size() >= 1 && data.orderNumber.size() <= 64 &&
+        data.storeId is string && data.storeId.size() >= 1 && data.storeId.size() <= 128 &&
+        data.storeName is string && data.storeName.size() >= 1 && data.storeName.size() <= 150 &&
+        data.customerId is string && data.customerId.size() >= 3 && data.customerId.size() <= 128 &&
+        data.customerDisplayName is string && data.customerDisplayName.size() >= 1 && data.customerDisplayName.size() <= 100 &&
+        isValidReviewStar(data.rating) &&
+        (!('productRating' in data) || isValidReviewStar(data.productRating)) &&
+        (!('deliveryRating' in data) || isValidReviewStar(data.deliveryRating)) &&
+        (!('serviceRating' in data) || isValidReviewStar(data.serviceRating)) &&
+        (!('comment' in data) || (data.comment is string && data.comment.size() <= 500)) &&
+        data.isHidden == false &&
+        data.createdAt is string && data.createdAt.size() >= 10 && data.createdAt.size() <= 64 &&
+        data.updatedAt is string && data.updatedAt.size() >= 10 && data.updatedAt.size() <= 64;
+    }
+
     // ===============================================================
     // Users Collection: Owner read/update only; role, walletBalance, strikes protected
     // ===============================================================
@@ -307,6 +360,50 @@ service cloud.firestore {
       allow get: if true;
       allow list: if hasBoundedQueryLimit();
       allow write: if isAdmin();
+    }
+
+    // ===============================================================
+    // Customer Reviews Collection: 1:1 with delivered orders (/reviews/{orderId})
+    // ===============================================================
+    match /reviews/{orderId} {
+      allow get: if resource.data.isHidden == false
+        || isAdmin()
+        || (isSignedIn() && resource.data.customerId == request.auth.uid);
+      allow list: if (isAdmin() || resource.data.isHidden == false) && hasBoundedQueryLimit();
+
+      allow create: if !exists(/databases/$(database)/documents/reviews/$(orderId))
+        && isValidReview(request.resource.data, orderId)
+        && exists(/databases/$(database)/documents/orders/$(orderId))
+        && get(/databases/$(database)/documents/orders/$(orderId)).data.status == 'delivered'
+        && (
+          isAdmin() ||
+          (
+            isSignedIn() &&
+            request.resource.data.customerId == request.auth.uid &&
+            get(/databases/$(database)/documents/orders/$(orderId)).data.customerId == request.auth.uid
+          ) ||
+          (
+            get(/databases/$(database)/documents/orders/$(orderId)).data.customerId is string &&
+            get(/databases/$(database)/documents/orders/$(orderId)).data.customerId.matches('^guest-01[0125][0-9]{8}$') &&
+            request.resource.data.customerId == get(/databases/$(database)/documents/orders/$(orderId)).data.customerId
+          )
+        );
+
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'isHidden',
+          'hiddenReason',
+          'hiddenBy',
+          'hiddenAt',
+          'updatedAt'
+        ])
+        && request.resource.data.isHidden is bool
+        && (!('hiddenReason' in request.resource.data) || (request.resource.data.hiddenReason is string && request.resource.data.hiddenReason.size() <= 250))
+        && (!('hiddenBy' in request.resource.data) || (request.resource.data.hiddenBy is string && request.resource.data.hiddenBy.size() <= 100))
+        && (!('hiddenAt' in request.resource.data) || (request.resource.data.hiddenAt is string && request.resource.data.hiddenAt.size() <= 64))
+        && request.resource.data.updatedAt is string && request.resource.data.updatedAt.size() >= 10 && request.resource.data.updatedAt.size() <= 64;
+
+      allow delete: if isAdmin();
     }
 
     // ===============================================================

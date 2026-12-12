@@ -72,6 +72,9 @@ function createRulesBackedEnv(rulesText: string): UnifiedTestEnv {
   if (!rulesText.includes('match /customer_profiles/{phone}')) {
     throw new Error('firestore.rules is missing /customer_profiles/{phone} rule');
   }
+  if (!rulesText.includes('match /reviews/{orderId}')) {
+    throw new Error('firestore.rules is missing /reviews/{orderId} rule');
+  }
 
   const store = new Map<string, Record<string, unknown>>();
   const keyOf = (col: string, id: string) => `${col}/${id}`;
@@ -373,6 +376,91 @@ function createRulesBackedEnv(rulesText: string): UnifiedTestEnv {
         if (op === 'read') {
           return isAdmin || (isSignedIn && existingData.userId === uid);
         }
+        return false;
+      }
+
+      case 'reviews': {
+        if (op === 'read') {
+          return (
+            existingData.isHidden === false ||
+            isAdmin ||
+            (isSignedIn && existingData.customerId === uid)
+          );
+        }
+        if (op === 'create') {
+          if (docId.length < 3 || docId.length > 128) return false;
+          if (store.has(keyOf('reviews', docId))) return false;
+          const parentOrder = store.get(keyOf('orders', docId));
+          if (!parentOrder || parentOrder.status !== 'delivered') return false;
+
+          const reqKeys = [
+            'id',
+            'orderId',
+            'orderNumber',
+            'storeId',
+            'storeName',
+            'customerId',
+            'customerDisplayName',
+            'rating',
+            'isHidden',
+            'createdAt',
+            'updatedAt',
+          ];
+          const allowedKeys = new Set([
+            ...reqKeys,
+            'productRating',
+            'deliveryRating',
+            'serviceRating',
+            'comment',
+          ]);
+          const dataKeys = Object.keys(newData);
+          if (!reqKeys.every((k) => k in newData) || dataKeys.some((k) => !allowedKeys.has(k))) {
+            return false;
+          }
+          if (newData.id !== docId || newData.orderId !== docId) return false;
+          if (newData.isHidden !== false) return false;
+
+          const isValidStar = (v: unknown) =>
+            typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 5;
+          if (!isValidStar(newData.rating)) return false;
+          if ('productRating' in newData && !isValidStar(newData.productRating)) return false;
+          if ('deliveryRating' in newData && !isValidStar(newData.deliveryRating)) return false;
+          if ('serviceRating' in newData && !isValidStar(newData.serviceRating)) return false;
+          if (
+            'comment' in newData &&
+            (typeof newData.comment !== 'string' || newData.comment.length > 500)
+          ) {
+            return false;
+          }
+
+          if (isAdmin) return true;
+          if (isSignedIn && newData.customerId === uid && parentOrder.customerId === uid) {
+            return true;
+          }
+          if (
+            typeof parentOrder.customerId === 'string' &&
+            /^guest-01[0125][0-9]{8}$/.test(parentOrder.customerId) &&
+            newData.customerId === parentOrder.customerId
+          ) {
+            return true;
+          }
+          return false;
+        }
+        if (op === 'update') {
+          if (!isAdmin) return false;
+          const diff = affectedKeys();
+          const allowedUpdateKeys = new Set([
+            'isHidden',
+            'hiddenReason',
+            'hiddenBy',
+            'hiddenAt',
+            'updatedAt',
+          ]);
+          if (diff.some((k) => !allowedUpdateKeys.has(k))) return false;
+          if (typeof newData.isHidden !== 'boolean') return false;
+          return true;
+        }
+        if (op === 'delete') return isAdmin;
         return false;
       }
 
@@ -1106,6 +1194,136 @@ describe('Firestore Security Rules (@firebase/rules-unit-testing)', () => {
     await assertSucceeds(
       verifiedAdminDb.deleteDoc(verifiedAdminDb.doc('customer_profiles', '01099887766'))
     );
+  });
+
+  it('17. enforces 1:1 /reviews/{orderId} creation strictly for delivered order owners and prevents duplicates', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await db.setDoc(db.doc('orders', 'ord-prep-1'), {
+        id: 'ord-prep-1',
+        customerId: 'cust-1',
+        status: 'preparing',
+      });
+      await db.setDoc(db.doc('orders', 'ord-deliv-1'), {
+        id: 'ord-deliv-1',
+        customerId: 'cust-1',
+        status: 'delivered',
+      });
+    });
+
+    const ownerDb = testEnv.authenticatedContext('cust-1').firestore();
+    const otherDb = testEnv.authenticatedContext('cust-2').firestore();
+
+    const makeReviewPayload = (orderId: string, customerId: string) => ({
+      id: orderId,
+      orderId,
+      orderNumber: 'ORD-7701',
+      storeId: 'store-doner-ali',
+      storeName: 'دونر علي',
+      customerId,
+      customerDisplayName: 'أحمد علي',
+      rating: 5,
+      productRating: 5,
+      deliveryRating: 4,
+      serviceRating: 5,
+      comment: 'ممتاز وسريع',
+      isHidden: false,
+      createdAt: '2026-12-12T10:00:00.000Z',
+      updatedAt: '2026-12-12T10:00:00.000Z',
+    });
+
+    // Cannot review an order that is not delivered yet
+    await assertFails(
+      ownerDb.setDoc(
+        ownerDb.doc('reviews', 'ord-prep-1'),
+        makeReviewPayload('ord-prep-1', 'cust-1')
+      )
+    );
+
+    // Another customer cannot review someone else's delivered order
+    await assertFails(
+      otherDb.setDoc(
+        otherDb.doc('reviews', 'ord-deliv-1'),
+        makeReviewPayload('ord-deliv-1', 'cust-2')
+      )
+    );
+
+    // Cannot include customer PII or shadow fields in review doc
+    await assertFails(
+      ownerDb.setDoc(ownerDb.doc('reviews', 'ord-deliv-1'), {
+        ...makeReviewPayload('ord-deliv-1', 'cust-1'),
+        customerPhone: '01012345678',
+      })
+    );
+
+    // Owner submits valid review for delivered order -> succeeds
+    await assertSucceeds(
+      ownerDb.setDoc(
+        ownerDb.doc('reviews', 'ord-deliv-1'),
+        makeReviewPayload('ord-deliv-1', 'cust-1')
+      )
+    );
+
+    // Duplicate review on same orderId -> fails
+    await assertFails(
+      ownerDb.setDoc(
+        ownerDb.doc('reviews', 'ord-deliv-1'),
+        makeReviewPayload('ord-deliv-1', 'cust-1')
+      )
+    );
+  });
+
+  it('18. restricts review moderation (hide/unhide/delete) strictly to admins and hides hidden reviews from public', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await db.setDoc(db.doc('orders', 'ord-deliv-2'), {
+        id: 'ord-deliv-2',
+        customerId: 'cust-1',
+        status: 'delivered',
+      });
+      await db.setDoc(db.doc('reviews', 'ord-deliv-2'), {
+        id: 'ord-deliv-2',
+        orderId: 'ord-deliv-2',
+        orderNumber: 'ORD-7702',
+        storeId: 'store-doner-ali',
+        storeName: 'دونر علي',
+        customerId: 'cust-1',
+        customerDisplayName: 'أحمد علي',
+        rating: 2,
+        comment: 'تقييم مخالف',
+        isHidden: false,
+        createdAt: '2026-12-12T10:00:00.000Z',
+        updatedAt: '2026-12-12T10:00:00.000Z',
+      });
+    });
+
+    const publicDb = testEnv.unauthenticatedContext().firestore();
+    const customerDb = testEnv.authenticatedContext('cust-1').firestore();
+    const adminDb = testEnv.authenticatedContext('admin-1', { admin: true }).firestore();
+
+    // Non-admin cannot hide or delete a review
+    await assertFails(
+      customerDb.updateDoc(customerDb.doc('reviews', 'ord-deliv-2'), {
+        isHidden: true,
+        updatedAt: '2026-12-12T10:05:00.000Z',
+      })
+    );
+    await assertFails(customerDb.deleteDoc(customerDb.doc('reviews', 'ord-deliv-2')));
+
+    // Admin hides the violating review
+    await assertSucceeds(
+      adminDb.updateDoc(adminDb.doc('reviews', 'ord-deliv-2'), {
+        isHidden: true,
+        hiddenReason: 'ألفاظ غير لائقة',
+        hiddenBy: 'المشرف',
+        hiddenAt: '2026-12-12T10:05:00.000Z',
+        updatedAt: '2026-12-12T10:05:00.000Z',
+      })
+    );
+
+    // Public can no longer read hidden review directly, while Admin & author can
+    await assertFails(publicDb.getDoc(publicDb.doc('reviews', 'ord-deliv-2')));
+    await assertSucceeds(adminDb.getDoc(adminDb.doc('reviews', 'ord-deliv-2')));
   });
 });
 

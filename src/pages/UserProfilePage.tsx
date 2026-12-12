@@ -13,15 +13,18 @@ import {
   KeyRound,
   Lock,
   BellRing,
+  Star,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { Order, Store as StoreType } from '../types';
+import { Order, OrderReview, Store as StoreType } from '../types';
 import {
   subscribeCustomerOrders,
   getOrderDeliveryPin,
   isOrderPrepaid,
 } from '../services/orderService';
+import { getReviewByOrderId } from '../services/reviewService';
 import { StoreCard } from '../components/StoreCard';
+import { OrderReviewModal } from '../components/OrderReviewModal';
 import { ORDER_STATUS_VISUAL_META } from '../components/CustomerOrderNotificationCenter';
 import { useInputFocusScroll } from '../hooks/useVisualViewport';
 
@@ -59,6 +62,8 @@ export const UserProfilePage: React.FC<UserProfilePageProps> = ({
   const [activeTab, setActiveTab] = useState<TabType>(initialTab);
   const [orders, setOrders] = useState<Order[]>([]);
   const [showAddAddressModal, setShowAddAddressModal] = useState(false);
+  const [reviewsByOrderId, setReviewsByOrderId] = useState<Record<string, OrderReview>>({});
+  const [reviewingOrder, setReviewingOrder] = useState<Order | null>(null);
 
   useEffect(() => {
     setActiveTab(initialTab);
@@ -95,6 +100,20 @@ export const UserProfilePage: React.FC<UserProfilePageProps> = ({
       uid,
       (data) => {
         setOrders(data);
+        const deliveredOrders = data.filter((o) => o.status === 'delivered');
+        if (deliveredOrders.length > 0) {
+          Promise.all(
+            deliveredOrders.map(async (ord) => [ord.id, await getReviewByOrderId(ord.id)] as const)
+          )
+            .then((entries) => {
+              const map: Record<string, OrderReview> = {};
+              entries.forEach(([id, rev]) => {
+                if (rev) map[id] = rev;
+              });
+              setReviewsByOrderId((prev) => ({ ...prev, ...map }));
+            })
+            .catch(() => {});
+        }
       },
       userProfile?.phoneNumber
     );
@@ -360,18 +379,39 @@ export const UserProfilePage: React.FC<UserProfilePageProps> = ({
                     </div>
 
                     {/* Actions */}
-                    <div className="pt-2 border-t border-sand flex items-center justify-between gap-3">
-                      <button
-                        onClick={() => onTrackOrder(ord)}
-                        className="px-4 py-2 bg-brand hover:bg-brand text-white text-xs font-bold rounded-[8px] transition-all  flex items-center gap-1.5"
-                      >
-                        <span>متابعة حالة الطلب</span>
-                        <ArrowRight className="w-3.5 h-3.5" />
-                      </button>
+                    <div className="pt-2 border-t border-sand flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <button
+                          onClick={() => onTrackOrder(ord)}
+                          className="px-4 py-2 bg-brand hover:bg-brand text-white text-xs font-bold rounded-[8px] transition-all flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <span>متابعة حالة الطلب</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </button>
+
+                        {ord.status === 'delivered' && (() => {
+                          const existingReview = reviewsByOrderId[ord.id];
+                          return existingReview ? (
+                            <span className="inline-flex items-center gap-1 px-3 py-2 rounded-[8px] bg-warning-light text-ink text-xs font-bold border border-warning/30">
+                              <Star className="w-3.5 h-3.5 fill-warning text-warning" />
+                              <span>تم التقييم ({existingReview.rating}/5)</span>
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setReviewingOrder(ord)}
+                              className="px-3.5 py-2 bg-warning-light hover:bg-warning/20 text-ink text-xs font-bold rounded-[8px] border border-warning/40 transition-colors flex items-center gap-1.5 cursor-pointer"
+                            >
+                              <Star className="w-3.5 h-3.5 fill-warning text-warning" />
+                              <span>تقييم الطلب</span>
+                            </button>
+                          );
+                        })()}
+                      </div>
 
                       <button
                         onClick={() => onReorder(ord)}
-                        className="px-4 py-2 text-brand hover:bg-brand-light text-xs font-bold rounded-[8px] border border-brand transition-colors flex items-center gap-1.5"
+                        className="px-4 py-2 text-brand hover:bg-brand-light text-xs font-bold rounded-[8px] border border-brand transition-colors flex items-center gap-1.5 cursor-pointer"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
                         <span>إعادة الطلب</span>
@@ -613,6 +653,15 @@ export const UserProfilePage: React.FC<UserProfilePageProps> = ({
           </form>
         </div>
       )}
+
+      <OrderReviewModal
+        order={reviewingOrder}
+        onClose={() => setReviewingOrder(null)}
+        onSubmitted={(saved) => {
+          setReviewsByOrderId((prev) => ({ ...prev, [saved.orderId]: saved }));
+          setReviewingOrder(null);
+        }}
+      />
     </div>
   );
 };

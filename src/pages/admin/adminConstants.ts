@@ -28,6 +28,8 @@ export type AdminTabId =
   | 'customers'
   | 'catalog'
   | 'offers'
+  | 'banners'
+  | 'reviews'
   | 'reports'
   | 'settings';
 
@@ -50,14 +52,6 @@ export const CATEGORY_OPTIONS: { id: StoreCategory; labelAr: string }[] = [
   { id: 'sweets', labelAr: 'حلويات وشوكولاتة' },
   { id: 'other', labelAr: 'أقسام أخرى' },
 ];
-
-export function formatPhoneForWhatsApp(phone: string): string {
-  const digits = (phone || '').replace(/\D/g, '');
-  if (!digits) return '';
-  if (digits.startsWith('20')) return digits;
-  if (digits.startsWith('0')) return `2${digits}`;
-  return `20${digits}`;
-}
 
 export function getOrderWaitingMinutes(createdAtIso: string): number {
   const createdMs = new Date(createdAtIso).getTime();

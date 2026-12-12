@@ -33,6 +33,8 @@ import { getInstantStores, saveLocalStores } from './storeService';
 import { getInstantOffers } from './offerService';
 import { COMPLAINTS_CONTACT } from '../../shared';
 
+import { DEFAULT_WHATSAPP_CONFIRMATION_TEMPLATE } from '../utils/whatsappMessage';
+
 const SETTINGS_CACHE_KEY = 'orderak_platform_settings_v1';
 export const HERO_BANNERS_UPDATED_EVENT = 'orderak:hero-banners-updated';
 export const PLATFORM_SETTINGS_UPDATED_EVENT = 'orderak:platform-settings-updated';
@@ -45,6 +47,7 @@ export const DEFAULT_HERO_SLIDES: HeroSlideConfig[] = [
     subtitle: 'اطلب من أشهر مطاعم ومتاجر فاقوس وتابع طلبك لحظة بلحظة',
     ctaLabel: 'اطلب الآن',
     image: '/hero/burger-combo.png',
+    order: 1,
     isActive: true,
   },
   {
@@ -54,6 +57,7 @@ export const DEFAULT_HERO_SLIDES: HeroSlideConfig[] = [
     subtitle: 'اطلب من أشهر مطاعم وسوبر ماركت فاقوس ويوصلك سخن وطازج',
     ctaLabel: 'اطلب الآن',
     image: '/hero/burger-combo.png',
+    order: 2,
     isActive: true,
   },
   {
@@ -63,6 +67,7 @@ export const DEFAULT_HERO_SLIDES: HeroSlideConfig[] = [
     subtitle: 'مشويات، بيتزا، كشري، حلويات، ومقاضي البيت في مكان واحد',
     ctaLabel: 'تصفّح المتاجر',
     image: '/hero/burger-combo.png',
+    order: 3,
     isActive: true,
   },
   {
@@ -72,6 +77,7 @@ export const DEFAULT_HERO_SLIDES: HeroSlideConfig[] = [
     subtitle: 'مطاعم، كافيهات، حلويات، وسوبر ماركت بخدمة توصيل موثوقة',
     ctaLabel: 'تصفّح المتاجر',
     image: '/hero/burger-combo.png',
+    order: 4,
     isActive: true,
   },
 ];
@@ -84,7 +90,14 @@ function sanitizeHeroSlides(slides: HeroSlideConfig[]): HeroSlideConfig[] {
       !String(s.highlight || '').includes('توصيل مجاني') &&
       !String(s.subtitle || '').includes('توصيل مجاني')
   );
-  return cleaned.length > 0 ? cleaned : DEFAULT_HERO_SLIDES;
+  const base = cleaned.length > 0 ? cleaned : DEFAULT_HERO_SLIDES;
+  return [...base]
+    .map((s, idx) => ({
+      ...s,
+      order: typeof s.order === 'number' && Number.isFinite(s.order) ? s.order : idx + 1,
+      isActive: s.isActive !== false,
+    }))
+    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
 }
 
 export function getInstantHeroSlides(): HeroSlideConfig[] {
@@ -124,19 +137,42 @@ export function normalizeHeroSlides(
   fallbackSubtitle = 'اطلب من أشهر مطاعم ومتاجر فاقوس وتابع طلبك لحظة بلحظة',
   fallbackCtaLabel = 'اطلب الآن'
 ): HeroSlideConfig[] {
-  return slides.map((s, idx) => ({
-    id: s.id || `hero-slide-${idx + 1}`,
-    titlePrefix: s.titlePrefix.trim() || 'اطلب أكلك',
-    highlight: s.highlight.trim() || 'المفضل !',
-    subtitle: s.subtitle.trim() || fallbackSubtitle,
-    ctaLabel: s.ctaLabel.trim() || fallbackCtaLabel,
-    image: s.image?.trim() || '/hero/burger-combo.png',
-    offerCode: s.offerCode?.trim() || undefined,
-    isActive: true,
-  }));
+  const nowIso = new Date().toISOString();
+  return slides.map((s, idx) => {
+    const rawImage = (s.image || '').trim();
+    const safeImage = rawImage && !rawImage.toLowerCase().startsWith('data:')
+      ? rawImage
+      : '/hero/burger-combo.png';
+    const rawMobileImage = (s.mobileImage || '').trim();
+    const safeMobileImage =
+      rawMobileImage && !rawMobileImage.toLowerCase().startsWith('data:')
+        ? rawMobileImage
+        : undefined;
+
+    return {
+      id: s.id || `hero-slide-${idx + 1}`,
+      titlePrefix: s.titlePrefix.trim() || 'اطلب أكلك',
+      highlight: s.highlight.trim() || 'المفضل !',
+      subtitle: s.subtitle.trim() || fallbackSubtitle,
+      ctaLabel: s.ctaLabel.trim() || fallbackCtaLabel,
+      image: safeImage,
+      ...(safeMobileImage ? { mobileImage: safeMobileImage } : {}),
+      ...(s.linkUrl?.trim() ? { linkUrl: s.linkUrl.trim() } : {}),
+      order: typeof s.order === 'number' && Number.isFinite(s.order) ? s.order : idx + 1,
+      ...(s.storagePath?.trim() ? { storagePath: s.storagePath.trim() } : {}),
+      ...(s.mobileStoragePath?.trim()
+        ? { mobileStoragePath: s.mobileStoragePath.trim() }
+        : {}),
+      ...(s.offerCode?.trim() ? { offerCode: s.offerCode.trim() } : {}),
+      isActive: s.isActive !== false,
+      createdAt: s.createdAt || nowIso,
+      updatedAt: nowIso,
+    };
+  });
 }
 
-export function createDefaultHeroSlide(): HeroSlideConfig {
+export function createDefaultHeroSlide(orderIndex = 1): HeroSlideConfig {
+  const nowIso = new Date().toISOString();
   return {
     id: `hero-slide-${Date.now()}`,
     titlePrefix: 'اطلب الآن',
@@ -144,7 +180,10 @@ export function createDefaultHeroSlide(): HeroSlideConfig {
     subtitle: 'اكتب النص التعريفي الذي يظهر للعملاء هنا',
     ctaLabel: 'اطلب الآن',
     image: '/hero/burger-combo.png',
+    order: orderIndex,
     isActive: true,
+    createdAt: nowIso,
+    updatedAt: nowIso,
   };
 }
 
@@ -220,8 +259,8 @@ export async function fetchDatabaseStats(): Promise<DatabaseStats> {
   return stats;
 }
 
-export async function getPlatformSettings(): Promise<PlatformSettings> {
-  const defaultSettings: PlatformSettings = {
+function buildDefaultPlatformSettings(): PlatformSettings {
+  return {
     vodafoneCashNumber: '01034034220',
     instaPayAccount: 'orderak.faqous@instapay',
     orangeCashNumber: '',
@@ -232,25 +271,37 @@ export async function getPlatformSettings(): Promise<PlatformSettings> {
       'يرجى تحويل المبلغ بدقة مع كتابة رقم المرجع أو رفع صورة التحويل لسرعة اعتماد الطلب.',
     complaintsContactName: COMPLAINTS_CONTACT.fullName,
     complaintsPhone: COMPLAINTS_CONTACT.phone,
+    whatsappConfirmationTemplate: DEFAULT_WHATSAPP_CONFIRMATION_TEMPLATE,
     heroSlides: DEFAULT_HERO_SLIDES,
   };
+}
+
+function mergePlatformSettingsData(data?: Partial<PlatformSettings> | null): PlatformSettings {
+  const defaultSettings = buildDefaultPlatformSettings();
+  if (!data) return defaultSettings;
+  return {
+    ...defaultSettings,
+    ...data,
+    complaintsContactName:
+      data.complaintsContactName || defaultSettings.complaintsContactName,
+    complaintsPhone: data.complaintsPhone || defaultSettings.complaintsPhone,
+    whatsappConfirmationTemplate:
+      data.whatsappConfirmationTemplate || defaultSettings.whatsappConfirmationTemplate,
+    heroSlides:
+      Array.isArray(data.heroSlides) && data.heroSlides.length > 0
+        ? sanitizeHeroSlides(data.heroSlides)
+        : defaultSettings.heroSlides,
+  };
+}
+
+export async function getPlatformSettings(): Promise<PlatformSettings> {
+  const defaultSettings = buildDefaultPlatformSettings();
 
   try {
     const docRef = doc(db, 'settings', 'platform_settings');
     const snap = await getDoc(docRef);
     if (snap.exists()) {
-      const data = snap.data() as PlatformSettings;
-      const merged: PlatformSettings = {
-        ...defaultSettings,
-        ...data,
-        complaintsContactName:
-          data.complaintsContactName || defaultSettings.complaintsContactName,
-        complaintsPhone: data.complaintsPhone || defaultSettings.complaintsPhone,
-        heroSlides:
-          Array.isArray(data.heroSlides) && data.heroSlides.length > 0
-            ? sanitizeHeroSlides(data.heroSlides)
-            : defaultSettings.heroSlides,
-      };
+      const merged = mergePlatformSettingsData(snap.data() as PlatformSettings);
       try {
         localStorage.setItem(SETTINGS_CACHE_KEY, JSON.stringify(merged));
       } catch {
@@ -272,24 +323,61 @@ export async function getPlatformSettings(): Promise<PlatformSettings> {
   try {
     const cached = localStorage.getItem(SETTINGS_CACHE_KEY);
     if (cached) {
-      const parsed = JSON.parse(cached) as PlatformSettings;
-      return {
-        ...defaultSettings,
-        ...parsed,
-        complaintsContactName:
-          parsed.complaintsContactName || defaultSettings.complaintsContactName,
-        complaintsPhone: parsed.complaintsPhone || defaultSettings.complaintsPhone,
-        heroSlides:
-          Array.isArray(parsed.heroSlides) && parsed.heroSlides.length > 0
-            ? sanitizeHeroSlides(parsed.heroSlides)
-            : defaultSettings.heroSlides,
-      };
+      return mergePlatformSettingsData(JSON.parse(cached) as PlatformSettings);
     }
   } catch {
     // ignore
   }
 
   return defaultSettings;
+}
+
+export function subscribePlatformSettings(
+  onUpdate: (settings: PlatformSettings) => void
+): () => void {
+  let unsubSnapshot = () => {};
+  try {
+    const docRef = doc(db, 'settings', 'platform_settings');
+    unsubSnapshot = onSnapshot(
+      docRef,
+      (snap) => {
+        if (snap.exists()) {
+          const merged = mergePlatformSettingsData(snap.data() as PlatformSettings);
+          try {
+            localStorage.setItem(SETTINGS_CACHE_KEY, JSON.stringify(merged));
+          } catch {
+            // ignore
+          }
+          onUpdate(merged);
+        } else {
+          onUpdate(buildDefaultPlatformSettings());
+        }
+      },
+      () => {
+        getPlatformSettings().then(onUpdate).catch(() => {});
+      }
+    );
+  } catch {
+    getPlatformSettings().then(onUpdate).catch(() => {});
+  }
+
+  const handleSettingsEvent = (e: Event) => {
+    const custom = e as CustomEvent<PlatformSettings>;
+    if (custom.detail) {
+      onUpdate(mergePlatformSettingsData(custom.detail));
+    }
+  };
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener(PLATFORM_SETTINGS_UPDATED_EVENT, handleSettingsEvent);
+  }
+
+  return () => {
+    unsubSnapshot();
+    if (typeof window !== 'undefined') {
+      window.removeEventListener(PLATFORM_SETTINGS_UPDATED_EVENT, handleSettingsEvent);
+    }
+  };
 }
 
 export async function savePlatformSettings(settings: PlatformSettings): Promise<void> {

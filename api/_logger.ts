@@ -21,7 +21,8 @@ export type AuditActionType =
   | 'WALLET_CASHBACK_AWARDED'
   | 'WALLET_TOPUP'
   | 'ROLE_CLAIM_UPDATED'
-  | 'DOCUMENT_DELETED';
+  | 'DOCUMENT_DELETED'
+  | 'ORDER_REVIEW_CREATED';
 
 export interface AuditLogEntry {
   id: string;

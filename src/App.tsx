@@ -112,7 +112,7 @@ const MainApp: React.FC = () => {
           <a
             href={COMPLAINTS_CONTACT.whatsappUrl}
             target="_blank"
-            rel="noreferrer"
+            rel="noopener noreferrer"
             className="font-bold text-brand hover:underline"
           >
             واتساب الشكاوى

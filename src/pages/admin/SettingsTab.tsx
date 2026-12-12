@@ -11,9 +11,16 @@ import {
   AlertTriangle,
   X,
   Phone,
+  MessageCircle,
+  RotateCcw,
 } from 'lucide-react';
 import { PlatformSettings } from '../../types';
 import { COMPLAINTS_CONTACT } from '../../../shared';
+import {
+  DEFAULT_WHATSAPP_CONFIRMATION_TEMPLATE,
+  WHATSAPP_TEMPLATE_VARIABLES,
+  renderWhatsAppConfirmationMessage,
+} from '../../utils/whatsappMessage';
 import {
   DatabaseStats,
   savePlatformSettings,
@@ -69,6 +76,10 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   const [instructions, setInstructions] = useState(
     initialSettings.walletInstructions || ''
   );
+  const [whatsappTemplate, setWhatsappTemplate] = useState(
+    initialSettings.whatsappConfirmationTemplate || DEFAULT_WHATSAPP_CONFIRMATION_TEMPLATE
+  );
+  const [isSavingWhatsappTemplate, setIsSavingWhatsappTemplate] = useState(false);
   const [isSavingSettings, setIsSavingSettings] = useState(false);
 
   // Sync when initialSettings loads from Firestore
@@ -80,6 +91,9 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     setWePay(initialSettings.wePayNumber || '');
     setRecipientName(initialSettings.walletRecipientName || '');
     setInstructions(initialSettings.walletInstructions || '');
+    setWhatsappTemplate(
+      initialSettings.whatsappConfirmationTemplate || DEFAULT_WHATSAPP_CONFIRMATION_TEMPLATE
+    );
   }, [initialSettings]);
 
   // Danger Zone unlock state
@@ -146,6 +160,74 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
       setIsSavingSettings(false);
     }
   };
+
+  const handleSaveWhatsappTemplate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = whatsappTemplate.trim();
+    if (!trimmed) {
+      onNotify('لا يمكن حفظ قالب رسالة فارغ.', 'error');
+      return;
+    }
+    setIsSavingWhatsappTemplate(true);
+    try {
+      await savePlatformSettings({
+        ...initialSettings,
+        whatsappConfirmationTemplate: trimmed,
+      });
+      recordAdminActivity(
+        'تحديث قالب رسالة تأكيد الطلب عبر واتساب',
+        'إعدادات الواتساب',
+        actorName
+      );
+      onRefreshActivityLog();
+      onRefreshData();
+      onNotify('تم حفظ قالب رسالة تأكيد الطلب عبر واتساب بنجاح', 'success');
+    } catch {
+      onNotify('تعذر حفظ قالب رسالة الواتساب.', 'error');
+    } finally {
+      setIsSavingWhatsappTemplate(false);
+    }
+  };
+
+  const previewWhatsappMessage = renderWhatsAppConfirmationMessage(
+    {
+      id: 'sample-order',
+      orderNumber: 'ORDK-2026-4821',
+      customerId: 'sample',
+      customerName: 'أحمد محمود',
+      customerPhone: '01012345678',
+      deliveryAddress: 'فاقوس - شارع الدروس بجوار المسجد الكبير',
+      storeId: 'sample-store',
+      storeName: 'مطعم المثال',
+      items: [
+        {
+          productId: 'p1',
+          productName: 'وجبة مشويات مكس',
+          quantity: 2,
+          unitPrice: 180,
+          totalPrice: 360,
+        },
+        {
+          productId: 'p2',
+          productName: 'بطاطس عائلي',
+          quantity: 1,
+          unitPrice: 45,
+          totalPrice: 45,
+        },
+      ],
+      subtotal: 405,
+      deliveryFee: 20,
+      deliveryFeeSetByAdmin: true,
+      discount: 0,
+      total: 425,
+      paymentMethod: 'cash_on_delivery',
+      paymentStatus: 'unpaid',
+      status: 'new',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    },
+    whatsappTemplate
+  );
 
   const handleDownloadBackup = async () => {
     try {
@@ -338,6 +420,83 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         <div className="p-3.5 rounded-[10px] bg-brand-light border border-brand/30 text-[13px] text-brand font-semibold">
           سياسة التسعير الحالية: التوصيل يُحدد بواسطة الإدارة بعد تأكيد الطلب لكل عميل ومنطقة من شاشة «الطلبات».
         </div>
+      </section>
+
+      {/* WhatsApp Order Confirmation Template Editor */}
+      <section className="bg-white rounded-[14px] border border-sand p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-sand">
+          <div>
+            <h2 className="text-[17px] font-bold text-ink flex items-center gap-2">
+              <MessageCircle className="w-5 h-5 text-brand" />
+              قالب رسالة تأكيد الطلب عبر واتساب
+            </h2>
+            <p className="text-[13px] text-ink-muted mt-0.5">
+              تُستخدم هذه الرسالة الجاهزة عند الضغط على «تأكيد الطلب عبر واتساب» أو «نسخ الرسالة» في بطاقة الطلب
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setWhatsappTemplate(DEFAULT_WHATSAPP_CONFIRMATION_TEMPLATE)}
+            className="min-h-[38px] px-3 rounded-[8px] bg-paper border border-sand text-[12px] font-bold text-ink-secondary hover:text-ink inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>استعادة النص الافتراضي</span>
+          </button>
+        </div>
+
+        <form onSubmit={handleSaveWhatsappTemplate} className="space-y-4">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[12px] font-bold text-ink-muted me-1">
+              المتغيرات المتاحة (اضغط لإدراجها):
+            </span>
+            {WHATSAPP_TEMPLATE_VARIABLES.map((v) => (
+              <button
+                key={v.key}
+                type="button"
+                onClick={() => setWhatsappTemplate((prev) => `${prev}${prev.endsWith('\n') || !prev ? '' : ' '}${v.key}`)}
+                className="px-2.5 py-1 rounded-[8px] bg-brand-light hover:bg-brand text-brand hover:text-white border border-brand/25 text-[12px] font-bold transition-colors cursor-pointer"
+              >
+                <span className="font-mono" dir="ltr">{v.key}</span> ({v.label})
+              </button>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-[13px] font-bold text-ink-secondary mb-1.5">
+                نص القالب القابل للتعديل
+              </label>
+              <textarea
+                rows={11}
+                value={whatsappTemplate}
+                onChange={(e) => setWhatsappTemplate(e.target.value)}
+                className="w-full bg-paper focus:bg-white border border-sand rounded-[10px] p-3 text-[14px] text-ink leading-relaxed focus:outline-none focus:border-brand"
+              />
+            </div>
+
+            <div>
+              <div className="text-[13px] font-bold text-ink-secondary mb-1.5">
+                معاينة حية للرسالة ببيانات طلب افتراضي:
+              </div>
+              <pre className="w-full min-h-[260px] bg-[#E8F5EF]/60 border border-[#0B6B4C]/25 rounded-[10px] p-3.5 text-[13px] text-ink whitespace-pre-wrap font-sans leading-relaxed">
+                {previewWhatsappMessage}
+              </pre>
+            </div>
+          </div>
+
+          <div className="flex justify-end">
+            <button
+              type="submit"
+              disabled={isSavingWhatsappTemplate}
+              className="min-h-[44px] px-5 py-2 rounded-[8px] bg-brand hover:bg-brand-deep text-white text-[14px] font-bold flex items-center gap-2 disabled:opacity-50 cursor-pointer"
+            >
+              <CheckCircle2 className="w-4 h-4" />
+              <span>
+                {isSavingWhatsappTemplate ? 'جاري الحفظ...' : 'حفظ قالب رسالة الواتساب'}
+              </span>
+            </button>
+          </div>
+        </form>
       </section>
 
       <section className="bg-white rounded-[14px] border border-sand p-5 space-y-3">

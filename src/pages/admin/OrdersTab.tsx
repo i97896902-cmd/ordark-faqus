@@ -21,8 +21,6 @@ interface OrdersTabProps {
   setQueueFilter: (f: OrderQueueFilter) => void;
   paymentFilter: 'all' | PaymentStatus;
   setPaymentFilter: (p: 'all' | PaymentStatus) => void;
-  showFilterPopover: boolean;
-  setShowFilterPopover: React.Dispatch<React.SetStateAction<boolean>>;
   searchQuery: string;
   setSearchQuery: (q: string) => void;
   expandedOrderId: string | null;
@@ -82,6 +80,7 @@ interface OrdersTabProps {
   handleExportOrdersExcel: () => void;
   handleConfirmDeleteSingleOrder: () => Promise<void>;
   handleConfirmDeleteBulkOrders: () => Promise<void>;
+  whatsappTemplate?: string;
   onTrackOrderAsCustomer?: (order: Order) => void;
 }
 
@@ -145,6 +144,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
   handleExportOrdersExcel,
   handleConfirmDeleteSingleOrder,
   handleConfirmDeleteBulkOrders,
+  whatsappTemplate,
   onTrackOrderAsCustomer,
 }) => {
   return (
@@ -210,6 +210,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
               onUpdatePaymentStatus={handleUpdatePaymentStatus}
               onRequestAcceptWithFee={handleOpenAcceptWithFee}
               onRequestDeleteOrder={handleOpenDeleteSingleOrder}
+              whatsappTemplate={whatsappTemplate}
               onTrackOrderAsCustomer={onTrackOrderAsCustomer}
             />
           ))}

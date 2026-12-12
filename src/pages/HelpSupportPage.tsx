@@ -12,6 +12,7 @@ import {
   Headphones,
 } from 'lucide-react';
 import { COMPLAINTS_CONTACT } from '../../shared';
+import { PWAInstallButton } from '../components/PWAInstallButton';
 
 interface FAQItem {
   q: string;
@@ -137,7 +138,7 @@ export const HelpSupportPage: React.FC = () => {
         <a
           href={COMPLAINTS_CONTACT.whatsappUrl}
           target="_blank"
-          rel="noreferrer"
+          rel="noopener noreferrer"
           className="bg-white rounded-[14px] p-5 border border-sand hover:border-brand hover: transition-all flex items-center gap-4 group"
         >
           <div className="w-12 h-12 rounded-[14px] bg-brand-light text-brand flex items-center justify-center shrink-0 group-hover:bg-brand group-hover:text-white transition-colors">
@@ -179,6 +180,9 @@ export const HelpSupportPage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* PWA Install Prompt Banner (shown when installable or on iOS) */}
+      <PWAInstallButton variant="banner" />
 
       {/* 2-Column: Live Chat Support + Report Ticket */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -273,7 +277,7 @@ export const HelpSupportPage: React.FC = () => {
                     `مرحباً ${COMPLAINTS_CONTACT.fullName}، أود متابعة شكوى بخصوص أوردرك فاقوس`
                   )}`}
                   target="_blank"
-                  rel="noreferrer"
+                  rel="noopener noreferrer"
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[8px] bg-brand text-white text-xs font-bold"
                 >
                   <MessageCircle className="w-3.5 h-3.5" />

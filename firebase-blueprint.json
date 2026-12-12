@@ -135,8 +135,38 @@
         "wePayNumber": { "type": "string", "maxLength": 32 },
         "walletRecipientName": { "type": "string", "maxLength": 128 },
         "walletInstructions": { "type": "string", "maxLength": 500 },
+        "whatsappConfirmationTemplate": { "type": "string", "maxLength": 1500 },
+        "complaintsContactName": { "type": "string", "maxLength": 128 },
+        "complaintsPhone": { "type": "string", "maxLength": 32 },
+        "heroSlides": { "type": "array" },
         "updatedAt": { "type": "string" }
       }
+    },
+    "OrderReview": {
+      "title": "OrderReview",
+      "description": "Customer rating and optional review linked 1:1 to a delivered order",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "orderId": { "type": "string", "maxLength": 128 },
+        "orderNumber": { "type": "string", "maxLength": 64 },
+        "storeId": { "type": "string", "maxLength": 128 },
+        "storeName": { "type": "string", "maxLength": 150 },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "customerDisplayName": { "type": "string", "maxLength": 100 },
+        "rating": { "type": "number" },
+        "productRating": { "type": "number" },
+        "deliveryRating": { "type": "number" },
+        "serviceRating": { "type": "number" },
+        "comment": { "type": "string", "maxLength": 500 },
+        "isHidden": { "type": "boolean" },
+        "hiddenReason": { "type": "string", "maxLength": 250 },
+        "hiddenBy": { "type": "string", "maxLength": 100 },
+        "hiddenAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "orderId", "orderNumber", "storeId", "storeName", "customerId", "customerDisplayName", "rating", "isHidden", "createdAt", "updatedAt"]
     },
     "CustomerProfile": {
       "title": "CustomerProfile",
@@ -195,7 +225,11 @@
     },
     "/settings/{docId}": {
       "schema": { "$ref": "#/entities/PlatformSettings" },
-      "description": "Platform settings including official electronic wallets"
+      "description": "Platform settings including official electronic wallets, dynamic hero banners, and WhatsApp message template"
+    },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/OrderReview" },
+      "description": "Verified post-delivery customer reviews keyed by orderId to prevent duplicate submissions"
     }
   }
 }

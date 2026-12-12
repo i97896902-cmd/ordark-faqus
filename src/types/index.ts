@@ -255,6 +255,27 @@ export interface Order {
   updatedAt: string;
 }
 
+export interface OrderReview {
+  id: string; // Same as orderId to guarantee at most one review per order
+  orderId: string;
+  orderNumber: string;
+  storeId: string;
+  storeName: string;
+  customerId: string;
+  customerDisplayName: string;
+  rating: number; // 1 to 5
+  productRating?: number; // 1 to 5
+  deliveryRating?: number; // 1 to 5
+  serviceRating?: number; // 1 to 5
+  comment?: string;
+  isHidden: boolean;
+  hiddenReason?: string;
+  hiddenBy?: string;
+  hiddenAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface HeroSlideConfig {
   id: string;
   titlePrefix: string;
@@ -262,8 +283,15 @@ export interface HeroSlideConfig {
   subtitle: string;
   ctaLabel: string;
   image?: string;
+  mobileImage?: string;
+  linkUrl?: string;
+  order?: number;
+  storagePath?: string;
+  mobileStoragePath?: string;
   offerCode?: string;
   isActive?: boolean;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface PlatformSettings {
@@ -276,6 +304,7 @@ export interface PlatformSettings {
   walletInstructions?: string;
   complaintsContactName?: string;
   complaintsPhone?: string;
+  whatsappConfirmationTemplate?: string;
   deliveryBaseFee?: number | null;
   platformOpen?: boolean;
   heroSlides?: HeroSlideConfig[];

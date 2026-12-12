@@ -133,9 +133,6 @@ export default defineConfig(() => {
               if (id.includes('firebase')) {
                 return 'vendor-firebase-core';
               }
-              if (id.includes('recharts') || id.includes('d3-')) {
-                return 'vendor-charts';
-              }
               if (id.includes('lucide-react')) {
                 return 'vendor-icons';
               }
