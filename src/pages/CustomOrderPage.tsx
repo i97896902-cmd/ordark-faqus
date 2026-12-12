@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import {
-  Zap,
-  ShoppingBag,
   AlertCircle,
+  ArrowRight,
+  Bike,
+  Plus,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -20,17 +21,16 @@ interface CustomOrderPageProps {
   onOpenAuth: () => void;
 }
 
-const FACOUS_POPULAR_PLACES = [
-  { name: 'صيدلية الطرشوبي / العزبي', category: 'أدوية ومستلزمات علاجية' },
-  { name: 'حلويات توينكي / العبد', category: 'حلويات شرقية وتورت' },
-  { name: 'سوق الخضار والفاكهة بالمنشية', category: 'خضار وفاكهة طازجة' },
-  { name: 'مكتبة الفنون والنهضة', category: 'أدوات مكتبية وطباعة' },
-  { name: 'محلات ألبان ومخبوزات المحطة', category: 'ألبان، أجبان، فطير' },
-  { name: 'جزارة الأمانة بشارع الدروس', category: 'لحوم بلدي طازجة' },
+const PURCHASE_CATEGORIES = [
+  'صيدلية',
+  'مطعم',
+  'سوبر ماركت',
+  'حلويات',
+  'خضار وفاكهة',
 ];
 
 export const CustomOrderPage: React.FC<CustomOrderPageProps> = ({
-  onBackToHome: _onBackToHome,
+  onBackToHome,
   onOrderSuccess,
   onOpenAuth: _onOpenAuth,
 }) => {
@@ -39,9 +39,9 @@ export const CustomOrderPage: React.FC<CustomOrderPageProps> = ({
   const handleInputFocus = useInputFocusScroll();
   const savedGuest = React.useMemo(() => getSavedGuestContact(), []);
 
-  // Form states
   const [storePlaceName, setStorePlaceName] = useState('');
   const [storePlaceAddress, setStorePlaceAddress] = useState('فاقوس - ');
+  const [selectedPurchaseCategory, setSelectedPurchaseCategory] = useState('');
   const [itemsDescription, setItemsDescription] = useState('');
   const [estimatedBudget, setEstimatedBudget] = useState('100');
   const [deliveryArea, setDeliveryArea] = useState<'city' | 'village'>('city');
@@ -56,16 +56,6 @@ export const CustomOrderPage: React.FC<CustomOrderPageProps> = ({
       ? `${userProfile.addresses[0].district} - ${userProfile.addresses[0].street}`
       : '') || savedGuest.detailedAddress || ''
   );
-
-  React.useEffect(() => {
-    if (userProfile) {
-      if (!recipientName && userProfile.displayName) setRecipientName(userProfile.displayName);
-      if (!recipientPhone && userProfile.phoneNumber) setRecipientPhone(userProfile.phoneNumber);
-      if (!dropoffAddress && userProfile.addresses?.[0]?.street) {
-        setDropoffAddress(`${userProfile.addresses[0].district} - ${userProfile.addresses[0].street}`);
-      }
-    }
-  }, [userProfile]);
   const [specialNotes, setSpecialNotes] = useState('');
   const [gpsLocation, setGpsLocation] = useState<CustomerGpsLocation | null>(null);
   const paymentMethod: PaymentMethod = 'cash_on_delivery';
@@ -76,6 +66,16 @@ export const CustomOrderPage: React.FC<CustomOrderPageProps> = ({
   const parsedBudget = Math.max(0, parseFloat(estimatedBudget) || 0);
   const estimatedTotal = parsedBudget;
 
+  React.useEffect(() => {
+    if (userProfile) {
+      if (!recipientName && userProfile.displayName) setRecipientName(userProfile.displayName);
+      if (!recipientPhone && userProfile.phoneNumber) setRecipientPhone(userProfile.phoneNumber);
+      if (!dropoffAddress && userProfile.addresses?.[0]?.street) {
+        setDropoffAddress(`${userProfile.addresses[0].district} - ${userProfile.addresses[0].street}`);
+      }
+    }
+  }, [userProfile]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isSubmittingRef.current || submitting) return;
@@ -85,17 +85,14 @@ export const CustomOrderPage: React.FC<CustomOrderPageProps> = ({
       setErrorMessage('من فضلك اكتب تفاصيل الأشياء أو المشتريات المطلوبة.');
       return;
     }
-
     if (!storePlaceName.trim()) {
       setErrorMessage('من فضلك حدد اسم المحل أو المكان المطلوب الشراء منه في فاقوس.');
       return;
     }
-
     if (parsedBudget < 10 || parsedBudget > 4950) {
       setErrorMessage('يرجى إدخال ميزانية تقريبية صحيحة للمشتريات بين 10 ج.م و 4950 ج.م.');
       return;
     }
-
     if (!dropoffAddress.trim() || dropoffAddress.trim().length < 5) {
       setErrorMessage('يرجى إدخال عنوان التوصيل بالتفصيل (5 أحرف على الأقل).');
       return;
@@ -156,12 +153,11 @@ export const CustomOrderPage: React.FC<CustomOrderPageProps> = ({
         pickupAddressText: `${storePlaceName} (${storePlaceAddress})`,
       });
 
-      if (newOrder) {
-        onOrderSuccess(newOrder);
-      }
+      if (newOrder) onOrderSuccess(newOrder);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'تعذر إرسال الطلب، يرجى المحاولة ثانية';
-      setErrorMessage(msg);
+      setErrorMessage(
+        err instanceof Error ? err.message : 'تعذر إرسال الطلب، يرجى المحاولة ثانية'
+      );
     } finally {
       isSubmittingRef.current = false;
       setSubmitting(false);
@@ -170,114 +166,104 @@ export const CustomOrderPage: React.FC<CustomOrderPageProps> = ({
 
   return (
     <div
-      className="max-w-4xl mx-auto space-y-8 pb-32"
+      className="mx-auto max-w-[720px] pb-28 md:pb-8"
       style={keyboardHeight > 0 ? { paddingBottom: `${keyboardHeight + 120}px` } : undefined}
     >
-      {/* Top Hero Banner */}
-      <div className="bg-gradient-to-r from-brand-deep via-brand to-paper rounded-[14px] p-6 sm:p-10 text-white relative overflow-hidden ">
-        <div className="absolute top-0 start-0 w-96 h-96 bg-warning-light rounded-full blur-3xl pointer-events-none" />
-        <div className="relative z-10 space-y-3">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold bg-warning-light text-ink">
-            <Zap className="w-3.5 h-3.5" />
-            خدمة هاتلي ومرسول أوردرك في فاقوس
+      <div className="mb-4 flex items-center justify-between">
+        <div>
+          <div className="flex items-center gap-2">
+            <Bike className="h-5 w-5 text-brand" />
+            <h1 className="text-[18px] font-extrabold text-ink">طلب خاص</h1>
           </div>
-          <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold text-white leading-tight">
-            اطلب أي شيء من أي مكان في فاقوس 🛵
-          </h1>
-          <p className="text-xs sm:text-sm text-paper max-w-2xl leading-relaxed">
-            هل تحتاج إلى دواء من صيدلية معينة، أو أوراق وطرد، أو مشتريات من متجر غير مدرج في التطبيق؟
-            اكتب تفاصيل طلبك وسنقوم بشرائه وتوصيله إلى باب منزلك بأقل تكلفة توصيل.
+          <p className="mt-1 text-[12px] leading-5 text-ink-muted">
+            خلينا نعرف ايه عايز توصلّه
           </p>
         </div>
+        <button
+          type="button"
+          onClick={onBackToHome}
+          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-sand bg-white px-3 text-[12px] font-bold text-ink hover:bg-tile"
+        >
+          <ArrowRight className="h-4 w-4" />
+          <span>رجوع</span>
+        </button>
       </div>
 
-      {/* Popular Suggestions in Faqous */}
-      <div className="space-y-3">
-        <div className="text-xs font-bold text-ink-muted uppercase tracking-wider">
-          أماكن ومتاجر يطلب منها أهل فاقوس باستمرار:
-        </div>
-        <div className="grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-3 gap-2.5">
-          {FACOUS_POPULAR_PLACES.map((place, idx) => (
-            <button
-              key={idx}
-              type="button"
-              onClick={() => {
-                setStorePlaceName(place.name);
-                setStorePlaceAddress(`فاقوس - ${place.name}`);
-              }}
-              className="p-3 text-start rounded-[14px] bg-white border border-sand hover:border-brand hover:bg-brand-light transition-all  group"
-            >
-              <div className="text-xs font-bold text-ink group-hover:text-brand truncate">
-                {place.name}
-              </div>
-              <div className="text-[13px] text-ink-muted mt-0.5 truncate">{place.category}</div>
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Main Order Form */}
-      <form onSubmit={handleSubmit} className="bg-white rounded-[14px] p-4 sm:p-8 border border-sand  space-y-6">
+      <form
+        onSubmit={handleSubmit}
+        className="space-y-5 rounded-[18px] border border-sand bg-white p-4 shadow-[0_4px_18px_rgba(20,45,35,0.04)] sm:p-6"
+      >
         {errorMessage && (
-          <div className="p-4 bg-hibiscus-light border border-hibiscus rounded-[14px] flex items-start gap-3 text-xs text-hibiscus">
-            <AlertCircle className="w-5 h-5 text-hibiscus shrink-0 mt-0.5" />
+          <div className="flex items-start gap-3 rounded-[12px] border border-hibiscus bg-hibiscus-light p-3 text-[13px] text-hibiscus">
+            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" />
             <span>{errorMessage}</span>
           </div>
         )}
 
-        {/* Step 1: Where to buy */}
-        <div className="space-y-4">
-          <div className="flex items-center gap-2 text-sm font-bold text-ink border-b border-sand pb-2">
-            <div className="w-6 h-6 rounded-lg bg-brand-light text-brand flex items-center justify-center text-xs shrink-0">
-              1
-            </div>
-            <span>من أين تريد شراء الطلب؟ (مكان الشراء في فاقوس)</span>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="text-xs font-bold text-ink block mb-1.5">
-                اسم المحل / الصيدلية / المكان *
-              </label>
-              <input
-                type="text"
-                required
-                value={storePlaceName}
-                onChange={(e) => setStorePlaceName(e.target.value)}
-                onFocus={handleInputFocus}
-                placeholder="مثال: صيدلية الطرشوبي أو حلويات توينكي"
-                className="w-full px-4 py-3 bg-paper border border-sand rounded-[8px] text-[16px] focus:outline-none focus:border-brand focus:bg-white transition-all scroll-mb-32"
-              />
-            </div>
-
-            <div>
-              <label className="text-xs font-bold text-ink block mb-1.5">
-                عنوان المكان أو أقرب معلم في فاقوس
-              </label>
-              <input
-                type="text"
-                value={storePlaceAddress}
-                onChange={(e) => setStorePlaceAddress(e.target.value)}
-                onFocus={handleInputFocus}
-                placeholder="مثال: شارع الدروس أمام البنك الأهلي"
-                className="w-full px-4 py-3 bg-paper border border-sand rounded-[8px] text-[16px] focus:outline-none focus:border-brand focus:bg-white transition-all scroll-mb-32"
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* Step 2: What to buy */}
-        <div className="space-y-4">
-          <div className="flex items-center gap-2 text-sm font-bold text-ink border-b border-sand pb-2">
-            <div className="w-6 h-6 rounded-lg bg-brand-light text-brand flex items-center justify-center text-xs shrink-0">
-              2
-            </div>
-            <span>تفاصيل المشتريات والميزانية التقريبية</span>
+        <section className="space-y-3">
+          <h2 className="text-[16px] font-extrabold text-ink">من فين؟</h2>
+          <div className="flex gap-2 overflow-x-auto pb-1">
+            {PURCHASE_CATEGORIES.map((category) => (
+              <button
+                key={category}
+                type="button"
+                onClick={() => {
+                  setSelectedPurchaseCategory(category);
+                  setStorePlaceName(category);
+                }}
+                className={`shrink-0 rounded-full px-3.5 py-2 text-[12px] font-bold transition-colors ${
+                  selectedPurchaseCategory === category
+                    ? 'border border-brand bg-mint-soft text-brand'
+                    : 'border border-sand bg-white text-ink-muted hover:bg-tile'
+                }`}
+              >
+                {category}
+              </button>
+            ))}
           </div>
 
           <div>
-            <label className="text-xs font-bold text-ink block mb-1.5">
-              قائمة الطلبات بالتفصيل *
+            <label className="mb-1.5 block text-[12px] font-bold text-ink-muted">
+              محل أو مكان الشراء
+            </label>
+            <input
+              type="text"
+              required
+              value={storePlaceName}
+              onChange={(e) => {
+                setStorePlaceName(e.target.value);
+                setSelectedPurchaseCategory('');
+              }}
+              onFocus={handleInputFocus}
+              placeholder="مثال: صيدلية الطرشوبي"
+              className="w-full rounded-[12px] border border-sand bg-white px-3.5 py-3 text-[15px] placeholder:text-slate-400 focus:border-brand focus:outline-none scroll-mb-32"
+            />
+          </div>
+
+          <button
+            type="button"
+            onClick={() => document.getElementById('pickup-address')?.focus()}
+            className="flex min-h-[44px] items-center gap-1.5 text-[12px] font-bold text-brand"
+          >
+            <Plus className="h-4 w-4" />
+            <span>إضافة عنوان لمكان الشراء</span>
+          </button>
+          <input
+            id="pickup-address"
+            type="text"
+            value={storePlaceAddress}
+            onChange={(e) => setStorePlaceAddress(e.target.value)}
+            onFocus={handleInputFocus}
+            placeholder="عنوان المكان أو أقرب علامة (اختياري)"
+            className="w-full rounded-[12px] border border-sand bg-white px-3.5 py-3 text-[15px] placeholder:text-slate-400 focus:border-brand focus:outline-none scroll-mb-32"
+          />
+        </section>
+
+        <section className="space-y-3 border-t border-sand pt-5">
+          <h2 className="text-[16px] font-extrabold text-ink">عايز ايه؟</h2>
+          <div>
+            <label className="mb-1.5 block text-[12px] font-bold text-ink-muted">
+              تفاصيل الطلب
             </label>
             <textarea
               required
@@ -285,17 +271,31 @@ export const CustomOrderPage: React.FC<CustomOrderPageProps> = ({
               value={itemsDescription}
               onChange={(e) => setItemsDescription(e.target.value)}
               onFocus={handleInputFocus}
-              placeholder="اكتب كل الأصناف والكميات، مثال:&#10;1- علبة بنادول إكسترا من الصيدلية&#10;2- شريط بنادول أزرق&#10;3- كيلو موز تفاحي طازج&#10;4- خبز بلدي ساخن من الفرن"
-              className="w-full p-4 bg-paper border border-sand rounded-[8px] text-[16px] focus:outline-none focus:border-brand focus:bg-white transition-all leading-relaxed scroll-mb-32"
+              placeholder={"اكتب عايز ايه بالظبط، مثالك: علبة بنادول زرقاء من الصيدلية\nأو اتنين حليب ولازم فاتورة"}
+              className="w-full resize-none rounded-[12px] border border-sand bg-white px-3.5 py-3 text-[15px] leading-6 placeholder:text-slate-400 focus:border-brand focus:outline-none scroll-mb-32"
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="text-xs font-bold text-ink block mb-1.5">
-                الميزانية التقريبية للمشتريات (ج.م)
-              </label>
-              <div className="relative">
+          <div className="space-y-2">
+            <label className="block text-[12px] font-bold text-ink-muted">
+              الميزانية التقريبية
+            </label>
+            <div className="flex items-center gap-2 overflow-x-auto pb-1">
+              {[100, 200, 300, 500].map((amount) => (
+                <button
+                  key={amount}
+                  type="button"
+                  onClick={() => setEstimatedBudget(String(amount))}
+                  className={`h-11 min-w-[58px] rounded-[10px] border px-3 text-[12px] font-bold transition-colors ${
+                    parsedBudget === amount
+                      ? 'border-brand bg-mint-soft text-brand'
+                      : 'border-sand bg-white text-ink hover:border-brand'
+                  }`}
+                >
+                  {amount}
+                </button>
+              ))}
+              <div className="relative min-w-[84px]">
                 <input
                   type="number"
                   min="10"
@@ -303,168 +303,142 @@ export const CustomOrderPage: React.FC<CustomOrderPageProps> = ({
                   value={estimatedBudget}
                   onChange={(e) => setEstimatedBudget(e.target.value)}
                   onFocus={handleInputFocus}
-                  className="w-full ps-4 pe-12 py-3 bg-paper border border-sand rounded-[8px] text-[16px] font-bold focus:outline-none focus:border-brand focus:bg-white transition-all scroll-mb-32"
+                  aria-label="ميزانية الطلب بالجنيه"
+                  className="h-11 w-full rounded-[10px] border border-sand bg-white px-3 pe-10 text-[14px] font-bold text-ink focus:border-brand focus:outline-none"
                 />
-                <span className="absolute end-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-ink-muted">
+                <span className="absolute end-2.5 top-1/2 -translate-y-1/2 text-[11px] font-bold text-ink-muted">
                   ج.م
                 </span>
               </div>
-              <p className="text-[13px] text-ink-muted mt-1">
-                يتم شراء الطلب بالفاتورة الفعلية ومحاسبتك عليها بدقة عند التسليم.
-              </p>
             </div>
-
-            <div>
-              <label className="text-xs font-bold text-ink block mb-1.5">
-                ملاحظات خاصة للتنفيذ والتوصيل (اختياري)
-              </label>
-              <input
-                type="text"
-                value={specialNotes}
-                onChange={(e) => setSpecialNotes(e.target.value)}
-                onFocus={handleInputFocus}
-                placeholder="مثال: يرجى إحضار فاتورة الصيدلية، أو الاتصال بي قبل الشراء"
-                className="w-full px-4 py-3 bg-paper border border-sand rounded-[8px] text-[16px] focus:outline-none focus:border-brand focus:bg-white transition-all scroll-mb-32"
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* Step 3: Where to deliver */}
-        <div className="space-y-4">
-          <div className="flex items-center gap-2 text-sm font-bold text-ink border-b border-sand pb-2">
-            <div className="w-6 h-6 rounded-lg bg-brand-light text-brand flex items-center justify-center text-xs shrink-0">
-              3
-            </div>
-            <span>عنوان التوصيل في فاقوس</span>
+            <p className="text-[11px] leading-5 text-ink-muted">
+              فاتورة الطلب الفعلية هتدفعها حسب الأصناف المتاحة.
+            </p>
           </div>
 
-          {/* City or Village selector */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <button
+            type="button"
+            onClick={() => document.getElementById('special-notes')?.focus()}
+            className="flex min-h-[44px] items-center gap-1.5 text-[12px] font-bold text-brand"
+          >
+            <Plus className="h-4 w-4" />
+            <span>ملاحظات إضافية</span>
+          </button>
+          <input
+            id="special-notes"
+            type="text"
+            value={specialNotes}
+            onChange={(e) => setSpecialNotes(e.target.value)}
+            onFocus={handleInputFocus}
+            placeholder="مثال: اتصل بي قبل الشراء"
+            className="w-full rounded-[12px] border border-sand bg-white px-3.5 py-3 text-[15px] placeholder:text-slate-400 focus:border-brand focus:outline-none scroll-mb-32"
+          />
+        </section>
+
+        <section className="space-y-3 border-t border-sand pt-5">
+          <h2 className="text-[16px] font-extrabold text-ink">يوصل لحد فين؟</h2>
+          <div className="flex gap-2">
             <button
               type="button"
               onClick={() => setDeliveryArea('city')}
-              className={`p-4 rounded-[14px] border text-start transition-all ${
+              className={`min-h-[44px] flex-1 rounded-[10px] border px-3 text-[12px] font-bold ${
                 deliveryArea === 'city'
-                  ? 'border-brand bg-brand-light text-brand font-bold ring-2 ring-brand/20'
-                  : 'border-sand bg-white hover:border-sand text-ink'
+                  ? 'border-brand bg-mint-soft text-brand'
+                  : 'border-sand bg-white text-ink'
               }`}
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold">داخل مدينة فاقوس</span>
-                <span className="text-[12px] font-semibold text-ink-muted">التوصيل يُحدد بعد التأكيد</span>
-              </div>
-              <div className="text-[13px] text-ink-muted mt-1">
-                شارع الدروس، الجمهورية، المحطة، كفر البلاسي، المنشية، الساحة
-              </div>
+              داخل فاقوس
             </button>
-
             <button
               type="button"
               onClick={() => setDeliveryArea('village')}
-              className={`p-4 rounded-[14px] border text-start transition-all ${
+              className={`min-h-[44px] flex-1 rounded-[10px] border px-3 text-[12px] font-bold ${
                 deliveryArea === 'village'
-                  ? 'border-brand bg-brand-light text-brand font-bold ring-2 ring-brand/20'
-                  : 'border-sand bg-white hover:border-sand text-ink'
+                  ? 'border-brand bg-mint-soft text-brand'
+                  : 'border-sand bg-white text-ink'
               }`}
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold">القرى والمراكز المحيطة</span>
-                <span className="text-[12px] font-semibold text-ink-muted">التوصيل يُحدد بعد التأكيد</span>
-              </div>
-              <div className="text-[13px] text-ink-muted mt-1">
-                الديدامون، قنتير، الصالحية القديمة، السماعنة، الغزالي
-              </div>
+              قرى ومراكز
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div>
-              <label className="text-xs font-bold text-ink block mb-1.5">
-                الاسم الكامل *
-              </label>
-              <input
-                type="text"
-                required
-                value={recipientName}
-                onChange={(e) => setRecipientName(e.target.value)}
-                onFocus={handleInputFocus}
-                placeholder="مثال: أحمد محمد"
-                className="w-full px-4 py-3 bg-paper border border-sand rounded-[8px] text-[16px] focus:outline-none focus:border-brand focus:bg-white transition-all scroll-mb-32"
-              />
-            </div>
+          <div>
+            <label className="mb-1.5 block text-[12px] font-bold text-ink-muted">
+              الاسم الكامل
+            </label>
+            <input
+              type="text"
+              required
+              value={recipientName}
+              onChange={(e) => setRecipientName(e.target.value)}
+              onFocus={handleInputFocus}
+              placeholder="الاسم"
+              className="w-full rounded-[12px] border border-sand bg-white px-3.5 py-3 text-[15px] placeholder:text-slate-400 focus:border-brand focus:outline-none scroll-mb-32"
+            />
+          </div>
 
-            <div>
-              <label className="text-xs font-bold text-ink block mb-1.5">
-                رقم الموبايل للتواصل *
-              </label>
-              <input
-                type="tel"
-                inputMode="tel"
-                dir="ltr"
-                required
-                value={recipientPhone}
-                onChange={(e) => setRecipientPhone(e.target.value)}
-                onFocus={handleInputFocus}
-                placeholder="010XXXXXXXX"
-                className="w-full px-4 py-3 bg-paper border border-sand rounded-[8px] text-[16px] text-end font-mono focus:outline-none focus:border-brand focus:bg-white transition-all scroll-mb-32"
-              />
-            </div>
+          <div>
+            <label className="mb-1.5 block text-[12px] font-bold text-ink-muted">
+              رقم الموبايل للتواصل
+            </label>
+            <input
+              type="tel"
+              inputMode="tel"
+              dir="ltr"
+              required
+              value={recipientPhone}
+              onChange={(e) => setRecipientPhone(e.target.value)}
+              onFocus={handleInputFocus}
+              placeholder="01012345678"
+              className="w-full rounded-[12px] border border-sand bg-white px-3.5 py-3 text-end text-[15px] placeholder:text-slate-400 focus:border-brand focus:outline-none scroll-mb-32"
+            />
+          </div>
 
-            <div>
-              <label className="text-xs font-bold text-ink block mb-1.5">
-                عنوان التوصيل بالتفصيل *
-              </label>
-              <input
-                type="text"
-                required
-                value={dropoffAddress}
-                onChange={(e) => setDropoffAddress(e.target.value)}
-                onFocus={handleInputFocus}
-                placeholder="مثال: شارع الدروس، عمارة النور الدور الثالث شقة 5"
-                className="w-full px-4 py-3 bg-paper border border-sand rounded-[8px] text-[16px] focus:outline-none focus:border-brand focus:bg-white transition-all scroll-mb-32"
-              />
-            </div>
+          <div>
+            <label className="mb-1.5 block text-[12px] font-bold text-ink-muted">
+              عنوان التوصيل بالتفصيل
+            </label>
+            <input
+              type="text"
+              required
+              value={dropoffAddress}
+              onChange={(e) => setDropoffAddress(e.target.value)}
+              onFocus={handleInputFocus}
+              placeholder="العنوان"
+              className="w-full rounded-[12px] border border-sand bg-white px-3.5 py-3 text-[15px] placeholder:text-slate-400 focus:border-brand focus:outline-none scroll-mb-32"
+            />
           </div>
 
           <ConsentGeolocationCard
             gpsLocation={gpsLocation}
             onGpsLocationChange={setGpsLocation}
-            onResolvedAddress={(readable) => {
-              setDropoffAddress(readable);
-            }}
+            onResolvedAddress={(readable) => setDropoffAddress(readable)}
           />
-        </div>
+        </section>
 
-        {/* Payment and Cost summary */}
-        <div className="bg-paper rounded-[14px] p-5 border border-sand space-y-3">
-          <div className="flex items-center justify-between text-xs text-ink-muted">
-            <span>ميزانية المشتريات التقديرية:</span>
-            <span className="font-bold text-ink">{parseFloat(estimatedBudget) || 0} ج.م</span>
+        <div className="hidden rounded-[12px] border border-sand bg-paper p-4 md:block">
+          <div className="flex items-center justify-between text-[12px] text-ink-muted">
+            <span>ميزانية المشتريات</span>
+            <span className="font-extrabold text-ink">{estimatedTotal} ج.م</span>
           </div>
-          <div className="flex items-center justify-between text-xs text-ink-muted">
-            <span>رسوم خدمة التوصيل:</span>
-            <span className="font-bold text-brand">
-              تُحدد بواسطة الإدارة بعد تأكيد الطلب
-            </span>
-          </div>
-          <div className="pt-2 border-t border-sand flex items-center justify-between text-sm font-bold text-ink">
-            <span>إجمالي المشتريات التقديري (قبل التوصيل):</span>
-            <span className="text-base text-brand">{estimatedTotal} ج.م</span>
-          </div>
-          <div className="text-[13px] text-ink-muted">
-            سيظهر لك سعر التوصيل والإجمالي النهائي فور تأكيد الإدارة للطلب. طريقة الدفع: <span className="font-bold">كاش عند الاستلام فقط</span>.
+          <div className="mt-2 flex items-center justify-between border-t border-sand pt-3 text-[13px] font-bold">
+            <span>رسوم التوصيل</span>
+            <span className="text-brand">تحدد بعد التأكيد</span>
           </div>
         </div>
 
-        {/* Submit Button */}
         <button
           type="submit"
           disabled={submitting}
-          className="w-full py-4 bg-brand hover:bg-brand active:scale-[0.99] text-white rounded-[14px] font-bold text-sm  shadow-emerald-600/25 flex items-center justify-center gap-2 transition-all disabled:opacity-50"
+          className="fixed inset-x-0 bottom-16 z-30 flex min-h-[64px] items-center justify-between bg-white px-4 py-2 shadow-[0_-4px_18px_rgba(20,45,35,0.08)] disabled:opacity-70 md:static md:min-h-[54px] md:rounded-[12px] md:px-5"
         >
-          <ShoppingBag className="w-5 h-5" />
-          <span>{submitting ? 'جارٍ إرسال طلبك الخاص...' : `تأكيد الطلب الخاص (${estimatedTotal} ج.م)`}</span>
+          <span className="min-w-[120px] rounded-[10px] bg-brand px-4 py-3 text-center text-[14px] font-extrabold text-white">
+            {submitting ? 'جارٍ الإرسال...' : 'أكّد الطلب'}
+          </span>
+          <span className="text-start">
+            <span className="block text-[10px] font-bold text-ink-muted">الإجمالي التقريبي</span>
+            <span className="block text-[16px] font-extrabold text-ink">{estimatedTotal} ج.م</span>
+          </span>
         </button>
       </form>
     </div>

@@ -180,6 +180,25 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <Users className="w-4 h-4 shrink-0" />
                 <span>من نحن</span>
               </a>
+
+              {/* 5. طلب خاص */}
+              <a
+                href={buildRouteUrl({ page: 'custom_order' })}
+                onClick={(e) => {
+                  if (!isPlainLeftClick(e)) return;
+                  e.preventDefault();
+                  onNavigate('custom_order');
+                }}
+                aria-current={currentPage === 'custom_order' ? 'page' : undefined}
+                className={`min-h-[44px] px-3.5 py-2 rounded-full text-[14px] font-bold flex items-center gap-1.5 active:scale-[.98] transition-all duration-120 ${
+                  currentPage === 'custom_order'
+                    ? 'bg-brand text-paper'
+                    : 'text-brand hover:bg-mint-soft'
+                }`}
+              >
+                <Bike className="w-4 h-4 shrink-0" />
+                <span>طلب خاص</span>
+              </a>
             </div>
           </div>
 
