@@ -147,7 +147,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   initialExpandedOrderId,
   onTrackOrderAsCustomer,
 }) => {
-  const { currentUser, userProfile, sendVerificationEmail, refreshAuthStatus } = useAuth();
+  const { currentUser, sendVerificationEmail, refreshAuthStatus } = useAuth();
   const isOnline = useOnlineStatus();
   const [now, setNow] = useState<Date>(() => new Date());
   const [sendingVerifyEmail, setSendingVerifyEmail] = useState(false);
@@ -346,7 +346,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           </div>
         </header>
 
-        {currentUser?.email && !currentUser.emailVerified && userProfile?.role !== 'admin' && (
+        {currentUser?.email && !currentUser.emailVerified && (
           <div
             role="alert"
             className="bg-[#FFFBEB] border border-[#FCD34D] rounded-[16px] px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"

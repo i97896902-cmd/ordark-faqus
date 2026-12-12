@@ -21,7 +21,7 @@ import {
   Product,
   Store,
 } from '../../types';
-import { getAllProducts } from '../../services/productService';
+import { getAllProducts, getProductsByStore } from '../../services/productService';
 import { INITIAL_PRODUCTS } from '../../data/initialData';
 import {
   createDiscount,
@@ -134,6 +134,26 @@ export const DiscountsTab: React.FC<DiscountsTabProps> = ({
   }, []);
 
   useEffect(() => {
+    if (!isEditorOpen || !selectedStoreId) return;
+    let mounted = true;
+    getProductsByStore(selectedStoreId)
+      .then((storeList) => {
+        if (!mounted || !Array.isArray(storeList) || storeList.length === 0) return;
+        setProducts((prev) => {
+          const map = new Map<string, Product>(prev.map((p) => [p.id, p]));
+          for (const p of storeList) {
+            map.set(p.id, p);
+          }
+          return Array.from(map.values());
+        });
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, [isEditorOpen, selectedStoreId]);
+
+  useEffect(() => {
     const firstStore = stores[0];
     if (!selectedStoreId && firstStore) {
       setSelectedStoreId(firstStore.id);
@@ -201,7 +221,12 @@ export const DiscountsTab: React.FC<DiscountsTabProps> = ({
     return storeProducts.find((p) => p.isAvailable !== false) || storeProducts[0] || null;
   }, [scope, storeProducts, selectedProductId]);
 
-  const parsedPct = Math.max(0, Math.min(100, Number(percentage) || 0));
+  const normalizeDigits = (val: string) =>
+    val
+      .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+      .replace(/[^\d.]/g, '');
+
+  const parsedPct = Math.max(0, Math.min(100, Number(normalizeDigits(percentage)) || 0));
   const sampleOriginalPrice = previewSampleProduct?.price || 200;
   const sampleFinalPrice = roundCurrencyEgp(sampleOriginalPrice * (1 - parsedPct / 100));
 
@@ -233,7 +258,7 @@ export const DiscountsTab: React.FC<DiscountsTabProps> = ({
       ...(scope === 'product' && productObj
         ? { productId: productObj.id, productName: productObj.name }
         : {}),
-      percentage: Number(percentage),
+      percentage: Number(normalizeDigits(percentage)),
       isActive,
       startsAt: startsAt ? new Date(startsAt).toISOString() : undefined,
       endsAt: endsAt ? new Date(endsAt).toISOString() : undefined,
@@ -256,6 +281,7 @@ export const DiscountsTab: React.FC<DiscountsTabProps> = ({
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'تعذر حفظ بيانات الخصم.';
       setFormError(msg);
+      onNotify(msg, 'error');
     } finally {
       setSaving(false);
     }
@@ -273,8 +299,8 @@ export const DiscountsTab: React.FC<DiscountsTabProps> = ({
       );
       onActivityLogged();
       onNotify(nextState ? 'تم تفعيل الخصم ✓' : 'تم إيقاف الخصم مؤقتاً', 'success');
-    } catch {
-      onNotify('تعذر تحديث حالة الخصم.', 'error');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'تعذر تحديث حالة الخصم.', 'error');
     } finally {
       setBusyId(null);
     }
@@ -288,8 +314,8 @@ export const DiscountsTab: React.FC<DiscountsTabProps> = ({
       onActivityLogged();
       setConfirmDeleteId(null);
       onNotify('تم حذف الخصم بنجاح', 'success');
-    } catch {
-      onNotify('تعذر حذف الخصم.', 'error');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'تعذر حذف الخصم.', 'error');
     } finally {
       setBusyId(null);
     }

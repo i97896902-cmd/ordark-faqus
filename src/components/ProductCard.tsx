@@ -12,6 +12,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onSelect }) =
   const { getProductPricing } = useDiscounts();
   const pricing = getProductPricing(product);
 
+  const isUnavailable = product.isAvailable === false;
   const hasOptions = Boolean(product.optionGroups && product.optionGroups.length > 0);
   const hasDiscount = pricing.hasDiscount && pricing.discountPercent > 0;
   const discountPercent = pricing.discountPercent;
@@ -21,7 +22,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onSelect }) =
   return (
     <article
       className={`bg-white rounded-[14px] p-3.5 border border-sand flex flex-col justify-between gap-3 ${
-        !product.isAvailable ? 'opacity-75' : ''
+        isUnavailable ? 'opacity-75' : ''
       }`}
     >
       <button
@@ -36,7 +37,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onSelect }) =
             {product.name}
           </h4>
           <div className="flex items-center gap-1.5 shrink-0">
-            {!product.isAvailable ? (
+            {isUnavailable ? (
               <span className="px-2 py-0.5 rounded-full bg-sand/70 text-ink-muted text-[12px] font-bold">
                 نفد حالياً
               </span>
@@ -77,7 +78,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onSelect }) =
 
         <button
           type="button"
-          disabled={!product.isAvailable}
+          disabled={isUnavailable}
           onClick={() => onSelect(product)}
           aria-label={
             hasOptions ? `اختيار إضافات ${product.name}` : `أضف ${product.name} للسلة`

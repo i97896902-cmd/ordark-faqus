@@ -9,29 +9,44 @@ import React, {
 import { Discount } from '../types';
 import { getInstantDiscounts, subscribeDiscounts } from '../services/discountService';
 import {
+  getActiveDiscounts,
   resolveProductDiscount,
   resolveActiveStoreWideDiscount,
+  resolveStoreDiscountSummary,
   ResolvedProductDiscount,
+  StoreDiscountSummary,
 } from '../../shared/discounts';
 import { Product } from '../types';
 
 interface DiscountContextType {
   discounts: Discount[];
+  activeDiscounts: Discount[];
   nowMs: number;
   loading: boolean;
   getProductPricing: (product: Product) => ResolvedProductDiscount;
   getStoreWideDiscount: (storeId: string) => Discount | null;
+  getStoreDiscountSummary: (storeId: string) => StoreDiscountSummary;
 }
 
 const fallbackPricing = (product: Product): ResolvedProductDiscount =>
   resolveProductDiscount(product, []);
 
+const emptyStoreDiscountSummary: StoreDiscountSummary = {
+  hasDiscount: false,
+  maxPercent: 0,
+  storeWideDiscount: null,
+  productDiscountsCount: 0,
+  badgeLabel: null,
+};
+
 const DiscountContext = createContext<DiscountContextType>({
   discounts: [],
+  activeDiscounts: [],
   nowMs: Date.now(),
   loading: false,
   getProductPricing: fallbackPricing,
   getStoreWideDiscount: () => null,
+  getStoreDiscountSummary: () => emptyStoreDiscountSummary,
 });
 
 export const DiscountProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -88,6 +103,11 @@ export const DiscountProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     };
   }, [discounts, nowMs]);
 
+  const activeDiscounts = useMemo(
+    () => getActiveDiscounts(discounts, nowMs),
+    [discounts, nowMs]
+  );
+
   const getProductPricing = useCallback(
     (product: Product): ResolvedProductDiscount =>
       resolveProductDiscount(product, discounts, nowMs),
@@ -100,15 +120,31 @@ export const DiscountProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [discounts, nowMs]
   );
 
+  const getStoreDiscountSummary = useCallback(
+    (storeId: string): StoreDiscountSummary =>
+      resolveStoreDiscountSummary(storeId, discounts, nowMs),
+    [discounts, nowMs]
+  );
+
   const value = useMemo(
     () => ({
       discounts,
+      activeDiscounts,
       nowMs,
       loading,
       getProductPricing,
       getStoreWideDiscount,
+      getStoreDiscountSummary,
     }),
-    [discounts, nowMs, loading, getProductPricing, getStoreWideDiscount]
+    [
+      discounts,
+      activeDiscounts,
+      nowMs,
+      loading,
+      getProductPricing,
+      getStoreWideDiscount,
+      getStoreDiscountSummary,
+    ]
   );
 
   return <DiscountContext.Provider value={value}>{children}</DiscountContext.Provider>;

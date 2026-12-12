@@ -4,9 +4,11 @@ import {
   DiscountRule,
   computeDiscountsAnalytics,
   countAffectedProductsForDiscount,
+  getActiveDiscounts,
   getDiscountLifecycleStatus,
   resolveActiveStoreWideDiscount,
   resolveProductDiscount,
+  resolveStoreDiscountSummary,
 } from '../../shared';
 import {
   validateDiscountInput,
@@ -538,5 +540,82 @@ describe('Orderak Advanced Discount & Promotions System', () => {
     expect(analytics.totalDiscountValueGranted).toBe(80); // cancelled order excluded
     expect(analytics.topDiscountedProducts[0]?.productId).toBe('prod-shawarma');
     expect(analytics.topDiscountedProducts[0]?.totalSavingsGranted).toBe(80);
+  });
+
+  it('Scenario 11: resolves active discounts sorted for Offers/Home display and store summary badges', () => {
+    const discounts: DiscountRule[] = [
+      makeRule({
+        id: 'd-prod-only',
+        scope: 'product',
+        storeId: ` ${STORE_2.id} `,
+        productId: 'prod-other-store',
+        productName: 'بيتزا سوبريم',
+        percentage: 25,
+        isActive: true,
+      }),
+      makeRule({
+        id: 'd-store-15',
+        scope: 'store',
+        storeId: STORE_1.id,
+        percentage: 15,
+        isActive: true,
+      }),
+      makeRule({
+        id: 'd-prod-higher',
+        scope: 'product',
+        storeId: STORE_1.id,
+        productId: 'prod-burger',
+        productName: 'دبل تشيز برجر',
+        percentage: 35,
+        isActive: true,
+      }),
+      makeRule({
+        id: 'd-expired',
+        scope: 'store',
+        storeId: STORE_1.id,
+        percentage: 90,
+        isActive: true,
+        endsAt: '2026-12-01T00:00:00.000Z',
+      }),
+      makeRule({
+        id: 'd-scheduled',
+        scope: 'store',
+        storeId: STORE_2.id,
+        percentage: 50,
+        isActive: true,
+        startsAt: '2026-12-20T00:00:00.000Z',
+      }),
+      makeRule({
+        id: 'd-inactive',
+        scope: 'store',
+        storeId: STORE_1.id,
+        percentage: 60,
+        isActive: false,
+      }),
+    ];
+
+    const active = getActiveDiscounts(discounts, BASE_NOW_MS);
+    expect(active.map((d) => d.id)).toEqual(['d-prod-higher', 'd-prod-only', 'd-store-15']);
+
+    // Store 2 has only product-specific active discount -> "خصم حتى 25%"
+    const store2Summary = resolveStoreDiscountSummary(STORE_2.id, discounts, BASE_NOW_MS);
+    expect(store2Summary.hasDiscount).toBe(true);
+    expect(store2Summary.badgeLabel).toBe('خصم حتى 25%');
+    expect(store2Summary.maxPercent).toBe(25);
+    expect(store2Summary.storeWideDiscount).toBeNull();
+    expect(store2Summary.productDiscountsCount).toBe(1);
+
+    // Store 1 has store-wide 15% + product-specific 35% -> maxPercent is 35 ("خصم حتى 35%")
+    const store1Summary = resolveStoreDiscountSummary(` ${STORE_1.id} `, discounts, BASE_NOW_MS);
+    expect(store1Summary.hasDiscount).toBe(true);
+    expect(store1Summary.badgeLabel).toBe('خصم حتى 35%');
+    expect(store1Summary.maxPercent).toBe(35);
+    expect(store1Summary.storeWideDiscount?.id).toBe('d-store-15');
+    expect(store1Summary.productDiscountsCount).toBe(1);
+
+    // Store without any active discounts returns hasDiscount: false
+    const emptySummary = resolveStoreDiscountSummary('store-unknown', discounts, BASE_NOW_MS);
+    expect(emptySummary.hasDiscount).toBe(false);
+    expect(emptySummary.badgeLabel).toBeNull();
   });
 });

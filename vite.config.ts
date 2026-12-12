@@ -73,6 +73,14 @@ export default defineConfig(() => {
               handler: 'NetworkOnly',
             },
             {
+              urlPattern: /^https:\/\/firebasestorage\.googleapis\.com\/.*/i,
+              handler: 'NetworkOnly',
+            },
+            {
+              urlPattern: /^https:\/\/.*\.firebasestorage\.app\/.*/i,
+              handler: 'NetworkOnly',
+            },
+            {
               urlPattern: /\/api\/.*/i,
               handler: 'NetworkOnly',
             },

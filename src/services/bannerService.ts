@@ -1,5 +1,5 @@
 import { ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
-import { storage } from '../firebase/config';
+import { auth, storage } from '../firebase/config';
 import { HeroSlideConfig } from '../types';
 import { BANNER_LIMITS, sanitizeUserText } from '../../shared';
 
@@ -40,7 +40,50 @@ export function validateBannerImageFile(file: Pick<File, 'name' | 'size' | 'type
   return { valid: true };
 }
 
-export function validateBannerImageUrl(url: string): { valid: boolean; error?: string } {
+export function normalizeBannerImageUrl(rawUrl: string): string {
+  const trimmed = (rawUrl || '').trim();
+  if (!trimmed) return '';
+  if (trimmed.startsWith('/')) return trimmed;
+
+  const withEncodedSpaces = trimmed.replace(/\s+/g, '%20');
+  try {
+    const parsed = new URL(withEncodedSpaces);
+    const host = parsed.hostname.toLowerCase();
+
+    // Google Drive share links -> direct lh3 image endpoint
+    if (host === 'drive.google.com' || host === 'drive.usercontent.google.com') {
+      const fileMatch = parsed.pathname.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
+      const idFromQuery = parsed.searchParams.get('id');
+      const fileId = fileMatch?.[1] || idFromQuery;
+      if (fileId) {
+        return `https://lh3.googleusercontent.com/d/${fileId}`;
+      }
+    }
+
+    // Dropbox share links -> raw direct asset
+    if (host === 'www.dropbox.com' || host === 'dropbox.com') {
+      parsed.searchParams.delete('dl');
+      parsed.searchParams.set('raw', '1');
+      return parsed.toString();
+    }
+
+    // GitHub blob URL -> raw.githubusercontent.com
+    if (host === 'github.com' && parsed.pathname.includes('/blob/')) {
+      const rawPath = parsed.pathname.replace('/blob/', '/');
+      return `https://raw.githubusercontent.com${rawPath}`;
+    }
+
+    return parsed.toString();
+  } catch {
+    return trimmed;
+  }
+}
+
+export function validateBannerImageUrl(url: string): {
+  valid: boolean;
+  normalizedUrl?: string;
+  error?: string;
+} {
   const trimmed = (url || '').trim();
   if (!trimmed) {
     return { valid: false, error: 'يرجى إدخال رابط الصورة أو رفع صورة من جهازك.' };
@@ -59,19 +102,21 @@ export function validateBannerImageUrl(url: string): { valid: boolean; error?: s
     };
   }
 
-  if (trimmed.startsWith('/')) {
-    return { valid: true };
+  const normalized = normalizeBannerImageUrl(trimmed);
+
+  if (normalized.startsWith('/')) {
+    return { valid: true, normalizedUrl: normalized };
   }
 
   try {
-    const parsed = new URL(trimmed);
+    const parsed = new URL(normalized);
     if (parsed.protocol !== 'https:') {
       return {
         valid: false,
         error: 'يجب أن يبدأ رابط الصورة بـ https:// لضمان الأمان.',
       };
     }
-    return { valid: true };
+    return { valid: true, normalizedUrl: normalized };
   } catch {
     return { valid: false, error: 'صيغة رابط الصورة غير صحيحة.' };
   }
@@ -142,10 +187,54 @@ async function optimizeImageToWebP(file: File, maxWidth: number): Promise<Blob> 
     const webpBlob = await new Promise<Blob | null>((resolve) =>
       canvas.toBlob((blob) => resolve(blob), 'image/webp', 0.86)
     );
-    return webpBlob || file;
+    return webpBlob && webpBlob.size > 0 ? webpBlob : file;
   } catch {
     return file;
   }
+}
+
+export function formatStorageUploadError(err: unknown): Error {
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code?: unknown }).code || '')
+      : '';
+  const serverResponse =
+    typeof err === 'object' && err !== null && 'customData' in err
+      ? String(
+          ((err as { customData?: { serverResponse?: unknown } }).customData?.serverResponse ??
+            '') || ''
+        )
+      : '';
+  const rawMsg = err instanceof Error ? err.message : String(err || '');
+  const combined = `${code} ${serverResponse} ${rawMsg}`.toLowerCase();
+
+  if (code === 'storage/unauthenticated') {
+    return new Error('يجب تسجيل الدخول بحساب المشرف أولاً قبل رفع الصور.');
+  }
+  if (code === 'storage/unauthorized') {
+    return new Error(
+      'صلاحيات Firebase Storage ترفض الرفع حالياً. تأكد من نشر قواعد storage.rules في Firebase Console ومن صلاحية حساب المشرف.'
+    );
+  }
+  if (
+    code === 'storage/bucket-not-found' ||
+    code === 'storage/project-not-found' ||
+    code === 'storage/unknown' ||
+    combined.includes('404') ||
+    combined.includes('not found') ||
+    combined.includes('storage/unknown')
+  ) {
+    return new Error(
+      'خدمة Firebase Storage غير مفعّلة بعد على المشروع أو لم يتم إعداد CORS/الـ Bucket في Firebase Console. قم بتفعيل Storage في Firebase Console أو استخدم خيار «Image URL (رابط مباشر)» لإضافة الصورة فوراً.'
+    );
+  }
+  if (code === 'storage/quota-exceeded') {
+    return new Error('تم تجاوز المساحة المجانية المتاحة في Firebase Storage.');
+  }
+  if (code === 'storage/canceled' || code === 'storage/retry-limit-exceeded') {
+    return new Error('انتهت مهلة رفع الصورة أو تم إلغاء الاتصال. تأكد من الإنترنت وأعد المحاولة.');
+  }
+  return new Error(rawMsg || 'تعذر رفع الصورة إلى الخادم، يرجى المحاولة مرة أخرى.');
 }
 
 export async function uploadBannerImage(
@@ -158,6 +247,10 @@ export async function uploadBannerImage(
     throw new Error(check.error || 'ملف الصورة غير صالح.');
   }
 
+  if (!auth.currentUser) {
+    throw new Error('يجب تسجيل الدخول بحساب المشرف أولاً لرفع صور البانرات.');
+  }
+
   const maxWidth = variant === 'mobile' ? 960 : 1600;
   const processedBlob = await optimizeImageToWebP(file, maxWidth);
   const safeSlideId = sanitizeUserText(slideId, 64).replace(/[^a-zA-Z0-9_-]/g, '') || 'banner';
@@ -166,13 +259,17 @@ export async function uploadBannerImage(
   const storagePath = `banners/${safeSlideId}/${variant}-${Date.now()}.${ext}`;
   const storageRef = ref(storage, storagePath);
 
-  await uploadBytes(storageRef, processedBlob, {
-    contentType: processedBlob.type || file.type || 'image/webp',
-    cacheControl: 'public,max-age=31536000',
-  });
+  try {
+    await uploadBytes(storageRef, processedBlob, {
+      contentType: processedBlob.type || file.type || 'image/webp',
+      cacheControl: 'public,max-age=31536000',
+    });
 
-  const downloadUrl = await getDownloadURL(storageRef);
-  return { downloadUrl, storagePath };
+    const downloadUrl = await getDownloadURL(storageRef);
+    return { downloadUrl, storagePath };
+  } catch (error) {
+    throw formatStorageUploadError(error);
+  }
 }
 
 export async function deleteBannerStorageAsset(storagePath?: string): Promise<void> {

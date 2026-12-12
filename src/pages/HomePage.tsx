@@ -14,9 +14,11 @@ import {
   Drumstick,
   CupSoda,
   Salad,
+  Percent,
   LucideIcon,
 } from 'lucide-react';
 import { Store, Offer, Product } from '../types';
+import { useDiscounts } from '../context/DiscountContext';
 import { HeroBanners } from '../components/HeroBanners';
 import { StoreCard } from '../components/StoreCard';
 import { ProductModal } from '../components/ProductModal';
@@ -101,6 +103,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   onSelectStore,
   onNavigate,
 }) => {
+  const { activeDiscounts, getProductPricing } = useDiscounts();
   const [selectedTileId, setSelectedTileId] = useState<string | null>(null);
   const [showAllStoresDirectory, setShowAllStoresDirectory] = useState(false);
   const [allCatalogProducts, setAllCatalogProducts] = useState<Product[]>(INITIAL_PRODUCTS);
@@ -117,15 +120,20 @@ export const HomePage: React.FC<HomePageProps> = ({
     };
   }, []);
 
+  const hasActiveProductDiscounts = useMemo(
+    () => activeDiscounts.some((d) => d.scope === 'product'),
+    [activeDiscounts]
+  );
+
   useEffect(() => {
-    if (!searchQuery.trim() || hasHydratedProductsRef.current) return;
+    if ((!searchQuery.trim() && !hasActiveProductDiscounts) || hasHydratedProductsRef.current) return;
     hasHydratedProductsRef.current = true;
     getAllProducts()
       .then((list) => {
         if (list && list.length > 0) setAllCatalogProducts(list);
       })
       .catch(() => {});
-  }, [searchQuery]);
+  }, [searchQuery, hasActiveProductDiscounts]);
 
   const activeStores = useMemo(
     () => stores.filter((s) => s.status !== 'suspended'),
@@ -232,9 +240,21 @@ export const HomePage: React.FC<HomePageProps> = ({
     setShowAllStoresDirectory(false);
   }, [onSearchChange]);
 
+  const activeStoresById = useMemo(
+    () => new Map(activeStores.map((s) => [s.id, s])),
+    [activeStores]
+  );
+
+  const catalogProductsById = useMemo(
+    () => new Map(allCatalogProducts.map((p) => [p.id, p])),
+    [allCatalogProducts]
+  );
+
   const hasActiveOffers = useMemo(
-    () => offers.some((o) => o.isActive && o.discountType !== 'free_delivery'),
-    [offers]
+    () =>
+      activeDiscounts.length > 0 ||
+      offers.some((o) => o.isActive && o.discountType !== 'free_delivery'),
+    [offers, activeDiscounts]
   );
 
   return (
@@ -331,6 +351,119 @@ export const HomePage: React.FC<HomePageProps> = ({
           onShowAllStores={handleShowAllStores}
           onCloseFilter={handleCloseFilter}
         />
+      )}
+
+      {/* Automatic Active Discounts Section ("عروض وخصومات نشطة الآن") */}
+      {!loading && !isFilterOrDirectoryActive && activeDiscounts.length > 0 && (
+        <section aria-labelledby="home-active-discounts-heading" className="space-y-4">
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex items-center gap-2">
+              <Percent className="w-6 h-6 text-hibiscus shrink-0" />
+              <h2
+                id="home-active-discounts-heading"
+                className="text-[20px] lg:text-[22px] font-extrabold text-ink relative inline-block pb-1.5"
+              >
+                <span>عروض وخصومات نشطة الآن</span>
+                <span
+                  aria-hidden="true"
+                  className="absolute bottom-0 right-0 w-10 h-[3px] rounded-full bg-hibiscus"
+                />
+              </h2>
+            </div>
+
+            <a
+              href={buildRouteUrl({ page: 'offers' })}
+              onClick={(e) => {
+                if (!isPlainLeftClick(e)) return;
+                e.preventDefault();
+                onNavigate('offers');
+              }}
+              className="min-h-[44px] px-2 text-[14px] font-bold text-brand inline-flex items-center gap-1.5 active:scale-[.98] transition-transform duration-120"
+            >
+              <span>كل العروض</span>
+              <ArrowLeft className="w-4 h-4" />
+            </a>
+          </div>
+
+          <div className="flex overflow-x-auto snap-x snap-mandatory no-scrollbar gap-3.5 pb-1 md:grid md:grid-cols-2 lg:grid-cols-3 md:gap-4 md:overflow-visible">
+            {activeDiscounts.slice(0, 6).map((discount) => {
+              const matchedStore = activeStoresById.get(discount.storeId);
+              const matchedProd =
+                discount.scope === 'product' && discount.productId
+                  ? catalogProductsById.get(discount.productId)
+                  : undefined;
+              const pricing = matchedProd ? getProductPricing(matchedProd) : null;
+
+              return (
+                <button
+                  key={discount.id}
+                  type="button"
+                  onClick={() => {
+                    if (matchedStore) {
+                      onSelectStore(matchedStore);
+                    } else {
+                      onNavigate('offers');
+                    }
+                  }}
+                  className="snap-start shrink-0 w-[82%] sm:w-[58%] md:w-auto text-start bg-paper rounded-[16px] border border-sand hover:border-brand p-4 flex flex-col justify-between gap-3 transition-colors cursor-pointer"
+                >
+                  <div className="flex items-start justify-between gap-3 w-full">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <img
+                        src={matchedStore?.logo || '/placeholders/restaurant.svg'}
+                        alt={matchedStore?.arabicName || matchedStore?.name || discount.storeName}
+                        referrerPolicy="no-referrer"
+                        onError={(e) => {
+                          (e.currentTarget as HTMLImageElement).src = '/placeholders/restaurant.svg';
+                        }}
+                        className="w-11 h-11 rounded-[10px] object-cover border border-sand shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <div className="text-[12px] font-bold text-brand truncate">
+                          {matchedStore?.arabicName || matchedStore?.name || discount.storeName}
+                        </div>
+                        <div className="text-[15px] font-extrabold text-ink truncate">
+                          {discount.title}
+                        </div>
+                      </div>
+                    </div>
+                    <span className="px-2.5 py-1 rounded-full bg-hibiscus text-white text-[12px] font-extrabold tabular-nums shrink-0">
+                      خصم {discount.percentage}%
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-sand/80 text-[13px] w-full tabular-nums">
+                    {matchedProd && pricing?.hasDiscount ? (
+                      <>
+                        <span className="font-bold text-ink truncate">{matchedProd.name}</span>
+                        <span className="flex items-baseline gap-1.5 shrink-0">
+                          <span className="text-ink-muted line-through text-[12px]">
+                            {pricing.originalPrice}
+                          </span>
+                          <span className="font-extrabold text-hibiscus">
+                            {pricing.finalPrice} ج.م
+                          </span>
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="text-ink-muted truncate">
+                          {discount.scope === 'store'
+                            ? 'على جميع الأصناف المتاحة بالمطعم'
+                            : discount.productName || 'عرض على منتج محدد'}
+                        </span>
+                        <span className="font-bold text-brand shrink-0 inline-flex items-center gap-0.5">
+                          <span>اطلب الآن</span>
+                          <ChevronLeft className="w-4 h-4" />
+                        </span>
+                      </>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
       )}
 
       {/* Top-Rated Row + Fast Delivery Card */}

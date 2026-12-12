@@ -31,6 +31,7 @@ import {
 } from './orderService';
 import { getInstantStores, saveLocalStores } from './storeService';
 import { getInstantOffers } from './offerService';
+import { normalizeBannerImageUrl } from './bannerService';
 import { COMPLAINTS_CONTACT } from '../../shared';
 
 import { DEFAULT_WHATSAPP_CONFIRMATION_TEMPLATE } from '../utils/whatsappMessage';
@@ -42,42 +43,13 @@ export const PLATFORM_SETTINGS_UPDATED_EVENT = 'orderak:platform-settings-update
 export const DEFAULT_HERO_SLIDES: HeroSlideConfig[] = [
   {
     id: 'hero-slide-1',
-    titlePrefix: 'اطلب أكلك',
-    highlight: 'المفضل !',
-    subtitle: 'اطلب من أشهر مطاعم ومتاجر فاقوس وتابع طلبك لحظة بلحظة',
-    ctaLabel: 'اطلب الآن',
-    image: '/hero/burger-combo.png',
+    titlePrefix: '',
+    highlight: '',
+    subtitle: '',
+    ctaLabel: '',
+    image: '/hero/default-banner.jpg',
+    showOverlayText: false,
     order: 1,
-    isActive: true,
-  },
-  {
-    id: 'hero-slide-2',
-    titlePrefix: 'توصيل أسرع',
-    highlight: 'لباب بيتك !',
-    subtitle: 'اطلب من أشهر مطاعم وسوبر ماركت فاقوس ويوصلك سخن وطازج',
-    ctaLabel: 'اطلب الآن',
-    image: '/hero/burger-combo.png',
-    order: 2,
-    isActive: true,
-  },
-  {
-    id: 'hero-slide-3',
-    titlePrefix: 'تشكيلة متنوعة',
-    highlight: 'لكل الأذواق !',
-    subtitle: 'مشويات، بيتزا، كشري، حلويات، ومقاضي البيت في مكان واحد',
-    ctaLabel: 'تصفّح المتاجر',
-    image: '/hero/burger-combo.png',
-    order: 3,
-    isActive: true,
-  },
-  {
-    id: 'hero-slide-4',
-    titlePrefix: 'كل طلباتك',
-    highlight: 'في مكان واحد !',
-    subtitle: 'مطاعم، كافيهات، حلويات، وسوبر ماركت بخدمة توصيل موثوقة',
-    ctaLabel: 'تصفّح المتاجر',
-    image: '/hero/burger-combo.png',
-    order: 4,
     isActive: true,
   },
 ];
@@ -90,13 +62,32 @@ function sanitizeHeroSlides(slides: HeroSlideConfig[]): HeroSlideConfig[] {
       !String(s.highlight || '').includes('توصيل مجاني') &&
       !String(s.subtitle || '').includes('توصيل مجاني')
   );
-  const base = cleaned.length > 0 ? cleaned : DEFAULT_HERO_SLIDES;
+  const allLegacyDefaultPlaceholders =
+    cleaned.length > 0 &&
+    cleaned.every(
+      (s) =>
+        (!s.image || s.image.trim() === '/hero/burger-combo.png') &&
+        !s.storagePath &&
+        !s.mobileImage &&
+        !s.linkUrl &&
+        s.showOverlayText !== true
+    );
+  const base =
+    cleaned.length > 0 && !allLegacyDefaultPlaceholders ? cleaned : DEFAULT_HERO_SLIDES;
   return [...base]
-    .map((s, idx) => ({
-      ...s,
-      order: typeof s.order === 'number' && Number.isFinite(s.order) ? s.order : idx + 1,
-      isActive: s.isActive !== false,
-    }))
+    .map((s, idx) => {
+      const normalizedImg =
+        !s.image || s.image.trim() === '/hero/burger-combo.png'
+          ? '/hero/default-banner.jpg'
+          : s.image;
+      return {
+        ...s,
+        image: normalizedImg,
+        showOverlayText: s.showOverlayText === true,
+        order: typeof s.order === 'number' && Number.isFinite(s.order) ? s.order : idx + 1,
+        isActive: s.isActive !== false,
+      };
+    })
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
 }
 
@@ -119,10 +110,13 @@ export function getInstantHeroSlides(): HeroSlideConfig[] {
 
 export async function saveHeroSlides(heroSlides: HeroSlideConfig[]): Promise<void> {
   const current = await getPlatformSettings();
-  await savePlatformSettings({
-    ...current,
-    heroSlides,
-  });
+  await savePlatformSettings(
+    {
+      ...current,
+      heroSlides,
+    },
+    { throwOnRemoteError: true }
+  );
   if (typeof window !== 'undefined') {
     window.dispatchEvent(
       new CustomEvent<HeroSlideConfig[]>(HERO_BANNERS_UPDATED_EVENT, {
@@ -134,27 +128,37 @@ export async function saveHeroSlides(heroSlides: HeroSlideConfig[]): Promise<voi
 
 export function normalizeHeroSlides(
   slides: HeroSlideConfig[],
-  fallbackSubtitle = 'اطلب من أشهر مطاعم ومتاجر فاقوس وتابع طلبك لحظة بلحظة',
-  fallbackCtaLabel = 'اطلب الآن'
+  fallbackSubtitle = '',
+  fallbackCtaLabel = ''
 ): HeroSlideConfig[] {
   const nowIso = new Date().toISOString();
   return slides.map((s, idx) => {
-    const rawImage = (s.image || '').trim();
-    const safeImage = rawImage && !rawImage.toLowerCase().startsWith('data:')
-      ? rawImage
-      : '/hero/burger-combo.png';
-    const rawMobileImage = (s.mobileImage || '').trim();
+    const rawImage = normalizeBannerImageUrl((s.image || '').trim());
+    const safeImage =
+      rawImage &&
+      !rawImage.toLowerCase().startsWith('data:') &&
+      rawImage !== '/hero/burger-combo.png'
+        ? rawImage
+        : '/hero/default-banner.jpg';
+    const rawMobileImage = normalizeBannerImageUrl((s.mobileImage || '').trim());
     const safeMobileImage =
       rawMobileImage && !rawMobileImage.toLowerCase().startsWith('data:')
         ? rawMobileImage
         : undefined;
 
+    const showOverlayText = s.showOverlayText === true;
+
+    const cleanPrefix = (s.titlePrefix || '').trim();
+    const cleanHighlight = (s.highlight || '').trim();
+    const cleanSubtitle = (s.subtitle || '').trim();
+    const cleanCta = (s.ctaLabel || '').trim();
+
     return {
       id: s.id || `hero-slide-${idx + 1}`,
-      titlePrefix: s.titlePrefix.trim() || 'اطلب أكلك',
-      highlight: s.highlight.trim() || 'المفضل !',
-      subtitle: s.subtitle.trim() || fallbackSubtitle,
-      ctaLabel: s.ctaLabel.trim() || fallbackCtaLabel,
+      titlePrefix: cleanPrefix || (showOverlayText ? 'اطلب أكلك' : ''),
+      highlight: cleanHighlight || (showOverlayText ? 'المفضل !' : ''),
+      subtitle: cleanSubtitle || (showOverlayText ? fallbackSubtitle : ''),
+      ctaLabel: cleanCta || (showOverlayText ? fallbackCtaLabel : ''),
       image: safeImage,
       ...(safeMobileImage ? { mobileImage: safeMobileImage } : {}),
       ...(s.linkUrl?.trim() ? { linkUrl: s.linkUrl.trim() } : {}),
@@ -164,6 +168,7 @@ export function normalizeHeroSlides(
         ? { mobileStoragePath: s.mobileStoragePath.trim() }
         : {}),
       ...(s.offerCode?.trim() ? { offerCode: s.offerCode.trim() } : {}),
+      showOverlayText,
       isActive: s.isActive !== false,
       createdAt: s.createdAt || nowIso,
       updatedAt: nowIso,
@@ -175,11 +180,12 @@ export function createDefaultHeroSlide(orderIndex = 1): HeroSlideConfig {
   const nowIso = new Date().toISOString();
   return {
     id: `hero-slide-${Date.now()}`,
-    titlePrefix: 'اطلب الآن',
-    highlight: 'من فاقوس !',
-    subtitle: 'اكتب النص التعريفي الذي يظهر للعملاء هنا',
-    ctaLabel: 'اطلب الآن',
-    image: '/hero/burger-combo.png',
+    titlePrefix: '',
+    highlight: '',
+    subtitle: '',
+    ctaLabel: '',
+    image: '/hero/default-banner.jpg',
+    showOverlayText: false,
     order: orderIndex,
     isActive: true,
     createdAt: nowIso,
@@ -380,7 +386,10 @@ export function subscribePlatformSettings(
   };
 }
 
-export async function savePlatformSettings(settings: PlatformSettings): Promise<void> {
+export async function savePlatformSettings(
+  settings: PlatformSettings,
+  options?: { throwOnRemoteError?: boolean }
+): Promise<void> {
   let existingSlides: HeroSlideConfig[] | undefined;
   try {
     const cached = localStorage.getItem(SETTINGS_CACHE_KEY);
@@ -397,6 +406,25 @@ export async function savePlatformSettings(settings: PlatformSettings): Promise<
     heroSlides: settings.heroSlides ?? existingSlides ?? DEFAULT_HERO_SLIDES,
     updatedAt: new Date().toISOString(),
   });
+
+  try {
+    const docRef = doc(db, 'settings', 'platform_settings');
+    await setDoc(docRef, payload, { merge: true });
+  } catch (error) {
+    logFirestoreWarning(error, OperationType.UPDATE, 'settings/platform_settings');
+    if (options?.throwOnRemoteError) {
+      const code =
+        typeof error === 'object' && error !== null && 'code' in error
+          ? String((error as { code?: unknown }).code || '')
+          : '';
+      if (code === 'permission-denied') {
+        throw new Error(
+          'صلاحيات الحساب لا تسمح بحفظ البانر في السحابة. تأكد من تفعيل البريد الإلكتروني أو تسجيل الدخول عبر Google.'
+        );
+      }
+      throw error;
+    }
+  }
 
   try {
     localStorage.setItem(SETTINGS_CACHE_KEY, JSON.stringify(payload));
@@ -417,13 +445,6 @@ export async function savePlatformSettings(settings: PlatformSettings): Promise<
         detail: payload as PlatformSettings,
       })
     );
-  }
-
-  try {
-    const docRef = doc(db, 'settings', 'platform_settings');
-    await setDoc(docRef, payload, { merge: true });
-  } catch (error) {
-    logFirestoreWarning(error, OperationType.UPDATE, 'settings/platform_settings');
   }
 }
 

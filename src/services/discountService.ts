@@ -199,6 +199,28 @@ export async function getDiscounts(): Promise<Discount[]> {
   }
 }
 
+function mapDiscountWriteError(err: unknown): Error {
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code?: unknown }).code || '')
+      : '';
+  const msg = err instanceof Error ? err.message : String(err || '');
+  const combined = `${code} ${msg}`.toLowerCase();
+
+  if (code === 'permission-denied' || combined.includes('missing or insufficient permissions')) {
+    return new Error(
+      'صلاحيات الحساب لا تسمح بحفظ الخصم حالياً. تأكد من تفعيل البريد الإلكتروني لحساب المشرف أو تسجيل الدخول عبر Google.'
+    );
+  }
+  if (code === 'unauthenticated') {
+    return new Error('انتهت جلسة تسجيل الدخول. يرجى تسجيل الدخول بحساب المشرف والمحاولة مرة أخرى.');
+  }
+  if (code === 'unavailable' || combined.includes('network') || combined.includes('offline')) {
+    return new Error('تعذر الاتصال بقاعدة البيانات. تحقق من الإنترنت وحاول مرة أخرى.');
+  }
+  return err instanceof Error ? err : new Error('تعذر حفظ بيانات الخصم.');
+}
+
 export function subscribeDiscounts(onUpdate: (discounts: Discount[]) => void): Unsubscribe {
   loadCacheOnce();
   const initial = getInstantDiscounts();
@@ -206,26 +228,49 @@ export function subscribeDiscounts(onUpdate: (discounts: Discount[]) => void): U
     onUpdate(initial);
   }
 
-  const q = query(collection(db, COLLECTIONS.DISCOUNTS), limit(100));
-  const unsubSnapshot = onSnapshot(
-    q,
-    (snapshot) => {
-      memoryDiscounts.clear();
-      snapshot.forEach((d) => {
-        const data = d.data() as Partial<Discount>;
-        memoryDiscounts.set(d.id, { ...(data as Discount), id: d.id });
-      });
-      persistCache();
-      onUpdate(sortDiscounts(Array.from(memoryDiscounts.values())));
-    },
-    (error) => {
-      logFirestoreWarning(error, OperationType.LIST, COLLECTIONS.DISCOUNTS);
-      onUpdate(getInstantDiscounts());
-    }
-  );
+  let isDisposed = false;
+  let activeUnsub: Unsubscribe = () => {};
+  let retryTimer: ReturnType<typeof setTimeout> | null = null;
+  let retryAttempt = 0;
+
+  const attachSnapshot = () => {
+    if (isDisposed) return;
+    const q = query(collection(db, COLLECTIONS.DISCOUNTS), limit(100));
+    activeUnsub = onSnapshot(
+      q,
+      (snapshot) => {
+        retryAttempt = 0;
+        memoryDiscounts.clear();
+        snapshot.forEach((d) => {
+          const data = d.data() as Partial<Discount>;
+          memoryDiscounts.set(d.id, { ...(data as Discount), id: d.id });
+        });
+        persistCache();
+        onUpdate(sortDiscounts(Array.from(memoryDiscounts.values())));
+      },
+      (error) => {
+        logFirestoreWarning(error, OperationType.LIST, COLLECTIONS.DISCOUNTS);
+        onUpdate(getInstantDiscounts());
+        if (!isDisposed && retryAttempt < 5 && typeof window !== 'undefined') {
+          retryAttempt += 1;
+          if (retryTimer) clearTimeout(retryTimer);
+          retryTimer = setTimeout(() => {
+            activeUnsub();
+            attachSnapshot();
+          }, 5000);
+        }
+      }
+    );
+  };
+
+  attachSnapshot();
 
   if (typeof window === 'undefined') {
-    return unsubSnapshot;
+    return () => {
+      isDisposed = true;
+      if (retryTimer) clearTimeout(retryTimer);
+      activeUnsub();
+    };
   }
 
   const handleLocalEvent = () => {
@@ -234,7 +279,9 @@ export function subscribeDiscounts(onUpdate: (discounts: Discount[]) => void): U
   window.addEventListener(DISCOUNTS_UPDATED_EVENT, handleLocalEvent);
 
   return () => {
-    unsubSnapshot();
+    isDisposed = true;
+    if (retryTimer) clearTimeout(retryTimer);
+    activeUnsub();
     window.removeEventListener(DISCOUNTS_UPDATED_EVENT, handleLocalEvent);
   };
 }
@@ -252,11 +299,15 @@ export async function createDiscount(input: SaveDiscountInput): Promise<Discount
     updatedAt: nowIso,
   });
 
+  try {
+    await setDoc(doc(db, COLLECTIONS.DISCOUNTS, id), discount);
+  } catch (err) {
+    throw mapDiscountWriteError(err);
+  }
+
   memoryDiscounts.set(id, discount);
   persistCache();
   emitDiscountsUpdated();
-
-  await setDoc(doc(db, COLLECTIONS.DISCOUNTS, id), discount);
   return discount;
 }
 
@@ -276,11 +327,15 @@ export async function updateDiscount(
     updatedAt: nowIso,
   });
 
+  try {
+    await setDoc(doc(db, COLLECTIONS.DISCOUNTS, discountId), updated);
+  } catch (err) {
+    throw mapDiscountWriteError(err);
+  }
+
   memoryDiscounts.set(discountId, updated);
   persistCache();
   emitDiscountsUpdated();
-
-  await setDoc(doc(db, COLLECTIONS.DISCOUNTS, discountId), updated);
   return updated;
 }
 
@@ -291,6 +346,16 @@ export async function toggleDiscountStatus(
   loadCacheOnce();
   const nowIso = new Date().toISOString();
   const existing = memoryDiscounts.get(discountId);
+
+  try {
+    await updateDoc(doc(db, COLLECTIONS.DISCOUNTS, discountId), {
+      isActive,
+      updatedAt: nowIso,
+    });
+  } catch (err) {
+    throw mapDiscountWriteError(err);
+  }
+
   if (existing) {
     memoryDiscounts.set(discountId, {
       ...existing,
@@ -300,18 +365,17 @@ export async function toggleDiscountStatus(
     persistCache();
     emitDiscountsUpdated();
   }
-
-  await updateDoc(doc(db, COLLECTIONS.DISCOUNTS, discountId), {
-    isActive,
-    updatedAt: nowIso,
-  });
 }
 
 export async function deleteDiscount(discountId: string): Promise<void> {
   loadCacheOnce();
+  try {
+    await deleteDoc(doc(db, COLLECTIONS.DISCOUNTS, discountId));
+  } catch (err) {
+    throw mapDiscountWriteError(err);
+  }
+
   memoryDiscounts.delete(discountId);
   persistCache();
   emitDiscountsUpdated();
-
-  await deleteDoc(doc(db, COLLECTIONS.DISCOUNTS, discountId));
 }

@@ -21,6 +21,7 @@ import {
 import {
   uploadBannerImage,
   deleteBannerStorageAsset,
+  normalizeBannerImageUrl,
   validateBannerImageUrl,
   validateBannerLinkUrl,
   sortHeroSlides,
@@ -51,7 +52,8 @@ export const HeroBannerEditorModal: React.FC<HeroBannerEditorModalProps> = ({
   const [saveMessage, setSaveMessage] = useState<{ text: string; isError?: boolean } | null>(
     null
   );
-  const [imageMode, setImageMode] = useState<'upload' | 'url'>('upload');
+  const [imageMode, setImageMode] = useState<'upload' | 'url'>('url');
+  const [previewFailedUrl, setPreviewFailedUrl] = useState<string | null>(null);
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const dialogRef = useDialogAccessibility(isOpen, onClose);
@@ -62,8 +64,12 @@ export const HeroBannerEditorModal: React.FC<HeroBannerEditorModalProps> = ({
       initialSlides.length > 0
         ? sortHeroSlides(initialSlides.map((s) => ({ ...s })))
         : sortHeroSlides(DEFAULT_HERO_SLIDES.map((s) => ({ ...s })));
+    const targetIdx = Math.max(0, Math.min(initialSlideIndex, base.length - 1));
+    const targetSlide = base[targetIdx];
     setDraftSlides(base);
-    setEditingSlideIdx(Math.max(0, Math.min(initialSlideIndex, base.length - 1)));
+    setEditingSlideIdx(targetIdx);
+    setImageMode(targetSlide?.storagePath ? 'upload' : 'url');
+    setPreviewFailedUrl(null);
     setSaveMessage(null);
   }, [isOpen, initialSlides, initialSlideIndex]);
 
@@ -184,7 +190,7 @@ export const HeroBannerEditorModal: React.FC<HeroBannerEditorModalProps> = ({
     for (let i = 0; i < draftSlides.length; i += 1) {
       const s = draftSlides[i];
       if (!s) continue;
-      const imgCheck = validateBannerImageUrl(s.image || '/hero/burger-combo.png');
+      const imgCheck = validateBannerImageUrl(s.image || '/hero/default-banner.jpg');
       if (!imgCheck.valid) {
         setEditingSlideIdx(i);
         setSaveMessage({ text: `بانر ${i + 1}: ${imgCheck.error}`, isError: true });
@@ -215,7 +221,9 @@ export const HeroBannerEditorModal: React.FC<HeroBannerEditorModalProps> = ({
     try {
       const cleaned = normalizeHeroSlides(sortHeroSlides(draftSlides));
       await saveHeroSlides(cleaned);
-      const nextActiveIdx = Math.min(editingSlideIdx, cleaned.length - 1);
+      const savedIdx = cleaned.findIndex((s) => s.id === currentDraftSlide.id);
+      const nextActiveIdx =
+        savedIdx >= 0 ? savedIdx : Math.min(editingSlideIdx, cleaned.length - 1);
       onSaved(cleaned, nextActiveIdx);
       setSaveMessage({ text: 'تم حفظ إعدادات وصور البانر بنجاح ✓' });
 
@@ -224,9 +232,9 @@ export const HeroBannerEditorModal: React.FC<HeroBannerEditorModalProps> = ({
         setSaveMessage(null);
         onClose();
       }, 700);
-    } catch {
+    } catch (err) {
       setSaveMessage({
-        text: 'تعذر حفظ التعديلات، يرجى المحاولة مرة أخرى.',
+        text: err instanceof Error ? err.message : 'تعذر حفظ التعديلات، يرجى المحاولة مرة أخرى.',
         isError: true,
       });
     } finally {
@@ -309,34 +317,91 @@ export const HeroBannerEditorModal: React.FC<HeroBannerEditorModalProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Live Visual Preview */}
-          <div className="rounded-[14px] bg-gradient-to-l from-brand-deep via-brand-deep to-brand-night p-4 text-paper flex flex-col sm:flex-row items-center justify-between gap-4 overflow-hidden">
-            <div className="space-y-1 flex-1 min-w-0">
-              <div className="text-[11px] font-bold text-amber/90 flex items-center gap-2">
-                <span>معاينة الشريحة {editingSlideIdx + 1}</span>
-                {currentDraftSlide.isActive === false && (
-                  <span className="px-2 py-0.5 rounded bg-hibiscus text-white">معطّل</span>
+          {/* Live Visual Full-Banner Preview */}
+          {(() => {
+            const rawPreview = normalizeBannerImageUrl(currentDraftSlide.image || '');
+            const previewSrc =
+              rawPreview && rawPreview !== '/hero/burger-combo.png'
+                ? rawPreview
+                : '/hero/default-banner.jpg';
+            const isBroken = previewFailedUrl === previewSrc;
+            const showOverlay = currentDraftSlide.showOverlayText === true;
+
+            return (
+              <div className="relative rounded-[14px] overflow-hidden border border-sand bg-tile">
+                {!showOverlay ? (
+                  <div className="relative w-full h-40 sm:h-48">
+                    <img
+                      key={previewSrc}
+                      src={isBroken ? '/hero/default-banner.jpg' : previewSrc}
+                      alt="معاينة البانر الكامل"
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover object-center block"
+                      onLoad={() => {
+                        if (previewFailedUrl === previewSrc) setPreviewFailedUrl(null);
+                      }}
+                      onError={() => {
+                        setPreviewFailedUrl(previewSrc);
+                      }}
+                    />
+                    <span className="absolute top-2.5 right-2.5 px-2.5 py-0.5 rounded-full bg-ink/70 text-paper text-[11px] font-bold">
+                      معاينة شريحة {editingSlideIdx + 1} (صورة كاملة)
+                    </span>
+                    {currentDraftSlide.isActive === false && (
+                      <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded bg-hibiscus text-white text-[11px] font-bold">
+                        معطّل
+                      </span>
+                    )}
+                    {isBroken && (
+                      <span className="absolute bottom-2.5 right-2.5 px-2.5 py-1 rounded bg-hibiscus text-white text-[11px] font-bold">
+                        تعذر تحميل الرابط
+                      </span>
+                    )}
+                  </div>
+                ) : (
+                  <div className="bg-gradient-to-l from-brand-deep via-brand-deep to-brand-night p-4 text-paper flex flex-col sm:flex-row items-center justify-between gap-4">
+                    <div className="space-y-1 flex-1 min-w-0">
+                      <div className="text-[11px] font-bold text-amber/90 flex items-center gap-2">
+                        <span>معاينة الشريحة {editingSlideIdx + 1}</span>
+                        {currentDraftSlide.isActive === false && (
+                          <span className="px-2 py-0.5 rounded bg-hibiscus text-white">معطّل</span>
+                        )}
+                      </div>
+                      <div className="text-[20px] font-extrabold leading-tight">
+                        <span>{currentDraftSlide.titlePrefix || 'اطلب أكلك'} </span>
+                        <span className="text-amber underline decoration-amber/80">
+                          {currentDraftSlide.highlight || 'المفضل !'}
+                        </span>
+                      </div>
+                      <div className="text-[13px] text-paper/90 line-clamp-2">
+                        {currentDraftSlide.subtitle || 'اطلب من أشهر مطاعم ومتاجر فاقوس وتابع طلبك لحظة بلحظة'}
+                      </div>
+                    </div>
+                    <div className="shrink-0 text-center">
+                      <img
+                        key={previewSrc}
+                        src={isBroken ? '/hero/default-banner.jpg' : previewSrc}
+                        alt="معاينة صورة البانر"
+                        referrerPolicy="no-referrer"
+                        className="w-32 h-24 object-contain rounded-[8px] bg-white/5 p-1"
+                        onLoad={() => {
+                          if (previewFailedUrl === previewSrc) setPreviewFailedUrl(null);
+                        }}
+                        onError={() => {
+                          setPreviewFailedUrl(previewSrc);
+                        }}
+                      />
+                      {isBroken && (
+                        <span className="block text-[10px] font-bold text-amber mt-1">
+                          تعذر تحميل الرابط
+                        </span>
+                      )}
+                    </div>
+                  </div>
                 )}
               </div>
-              <div className="text-[20px] font-extrabold leading-tight">
-                <span>{currentDraftSlide.titlePrefix || 'اطلب أكلك'} </span>
-                <span className="text-amber underline decoration-amber/80">
-                  {currentDraftSlide.highlight || 'المفضل !'}
-                </span>
-              </div>
-              <div className="text-[13px] text-paper/90 line-clamp-2">
-                {currentDraftSlide.subtitle || 'اطلب من أشهر مطاعم ومتاجر فاقوس وتابع طلبك لحظة بلحظة'}
-              </div>
-            </div>
-            <img
-              src={currentDraftSlide.image || '/hero/burger-combo.png'}
-              alt="معاينة صورة البانر"
-              className="w-32 h-24 object-contain shrink-0 rounded-[8px] bg-white/5 p-1"
-              onError={(e) => {
-                (e.currentTarget as HTMLImageElement).src = '/hero/burger-combo.png';
-              }}
-            />
-          </div>
+            );
+          })()}
 
           {/* Slide Order & Active Status Controls */}
           <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-[10px] bg-paper border border-sand">
@@ -391,76 +456,6 @@ export const HeroBannerEditorModal: React.FC<HeroBannerEditorModalProps> = ({
                 <ArrowDown className="w-3.5 h-3.5" />
                 <span>تأخير</span>
               </button>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[13px] font-bold text-ink-secondary mb-1">
-                العنوان الرئيسي *
-              </label>
-              <input
-                type="text"
-                value={currentDraftSlide.titlePrefix}
-                onChange={(e) => handleUpdateField(editingSlideIdx, 'titlePrefix', e.target.value)}
-                placeholder="مثال: اطلب أكلك"
-                className="w-full min-h-[44px] bg-paper border border-sand rounded-[8px] px-3.5 py-2 text-[15px] font-bold text-ink"
-              />
-            </div>
-
-            <div>
-              <label className="block text-[13px] font-bold text-ink-secondary mb-1">
-                الكلمة المميزة *
-              </label>
-              <input
-                type="text"
-                value={currentDraftSlide.highlight}
-                onChange={(e) => handleUpdateField(editingSlideIdx, 'highlight', e.target.value)}
-                placeholder="مثال: المفضل !"
-                className="w-full min-h-[44px] bg-paper border border-sand rounded-[8px] px-3.5 py-2 text-[15px] font-bold text-ink"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-[13px] font-bold text-ink-secondary mb-1">
-              النص الفرعي / الوصف *
-            </label>
-            <input
-              type="text"
-              value={currentDraftSlide.subtitle}
-              onChange={(e) => handleUpdateField(editingSlideIdx, 'subtitle', e.target.value)}
-              placeholder="مثال: اطلب من أشهر مطاعم ومتاجر فاقوس وتابع طلبك لحظة بلحظة"
-              className="w-full min-h-[44px] bg-paper border border-sand rounded-[8px] px-3.5 py-2 text-[14px] text-ink"
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[13px] font-bold text-ink-secondary mb-1">
-                نص الزر
-              </label>
-              <input
-                type="text"
-                value={currentDraftSlide.ctaLabel}
-                onChange={(e) => handleUpdateField(editingSlideIdx, 'ctaLabel', e.target.value)}
-                placeholder="مثال: اطلب الآن"
-                className="w-full min-h-[44px] bg-paper border border-sand rounded-[8px] px-3.5 py-2 text-[14px] font-bold text-ink"
-              />
-            </div>
-
-            <div>
-              <label className="block text-[13px] font-bold text-ink-secondary mb-1">
-                رابط عند الضغط (اختياري)
-              </label>
-              <input
-                type="text"
-                dir="ltr"
-                value={currentDraftSlide.linkUrl || ''}
-                onChange={(e) => handleUpdateField(editingSlideIdx, 'linkUrl', e.target.value)}
-                placeholder="/offers أو https://..."
-                className="w-full min-h-[44px] bg-paper border border-sand rounded-[8px] px-3.5 py-2 text-[13px] text-ink text-right"
-              />
             </div>
           </div>
 
@@ -547,48 +542,197 @@ export const HeroBannerEditorModal: React.FC<HeroBannerEditorModalProps> = ({
                 </label>
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[12px] font-bold text-ink-secondary mb-1">
-                    رابط الصورة للكمبيوتر *
-                  </label>
-                  <input
-                    type="text"
-                    dir="ltr"
-                    value={currentDraftSlide.image || ''}
-                    onChange={(e) => handleUpdateField(editingSlideIdx, 'image', e.target.value)}
-                    placeholder="https://... أو /hero/burger-combo.png"
-                    className="w-full min-h-[40px] bg-white border border-sand rounded-[8px] px-3 py-1.5 text-[13px] text-ink text-right"
-                  />
+              <div className="space-y-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[12px] font-bold text-ink-secondary mb-1">
+                      رابط الصورة للكمبيوتر (HTTPS) *
+                    </label>
+                    <input
+                      type="text"
+                      dir="ltr"
+                      value={currentDraftSlide.image || ''}
+                      onChange={(e) => {
+                        setPreviewFailedUrl(null);
+                        setDraftSlides((prev) =>
+                          prev.map((slide, i) =>
+                            i === editingSlideIdx
+                              ? { ...slide, image: e.target.value, storagePath: undefined }
+                              : slide
+                          )
+                        );
+                      }}
+                      onBlur={(e) => {
+                        const normalized = normalizeBannerImageUrl(e.target.value);
+                        if (normalized && normalized !== e.target.value) {
+                          handleUpdateField(editingSlideIdx, 'image', normalized);
+                        }
+                      }}
+                      placeholder="https://... أو /hero/default-banner.jpg"
+                      className="w-full min-h-[40px] bg-white border border-sand rounded-[8px] px-3 py-1.5 text-[13px] text-ink text-right"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[12px] font-bold text-ink-secondary mb-1">
+                      رابط صورة الموبايل (اختياري)
+                    </label>
+                    <input
+                      type="text"
+                      dir="ltr"
+                      value={currentDraftSlide.mobileImage || ''}
+                      onChange={(e) =>
+                        setDraftSlides((prev) =>
+                          prev.map((slide, i) =>
+                            i === editingSlideIdx
+                              ? { ...slide, mobileImage: e.target.value, mobileStoragePath: undefined }
+                              : slide
+                          )
+                        )
+                      }
+                      onBlur={(e) => {
+                        const normalized = normalizeBannerImageUrl(e.target.value);
+                        if (normalized && normalized !== e.target.value) {
+                          handleUpdateField(editingSlideIdx, 'mobileImage', normalized);
+                        }
+                      }}
+                      placeholder="https://..."
+                      className="w-full min-h-[40px] bg-white border border-sand rounded-[8px] px-3 py-1.5 text-[13px] text-ink text-right"
+                    />
+                  </div>
                 </div>
-                <div>
-                  <label className="block text-[12px] font-bold text-ink-secondary mb-1">
-                    رابط صورة الموبايل (اختياري)
-                  </label>
-                  <input
-                    type="text"
-                    dir="ltr"
-                    value={currentDraftSlide.mobileImage || ''}
-                    onChange={(e) =>
-                      handleUpdateField(editingSlideIdx, 'mobileImage', e.target.value)
-                    }
-                    placeholder="https://..."
-                    className="w-full min-h-[40px] bg-white border border-sand rounded-[8px] px-3 py-1.5 text-[13px] text-ink text-right"
-                  />
+                {previewFailedUrl &&
+                  previewFailedUrl ===
+                    normalizeBannerImageUrl(currentDraftSlide.image || '') && (
+                    <p className="text-[12px] font-bold text-hibiscus bg-hibiscus-soft/40 border border-hibiscus/30 rounded-[8px] px-3 py-1.5">
+                      الرابط الحالي لم يُحمّل كصورة — تأكد أنه رابط مباشر لصورة (`.jpg` / `.png` / `.webp`) أو رابط مشاركة عام على Google Drive.
+                    </p>
+                  )}
+              </div>
+            )}
+          </div>
+
+          <div>
+            <label className="block text-[13px] font-bold text-ink-secondary mb-1">
+              رابط الانتقال عند الضغط على الصورة (اختياري)
+            </label>
+            <input
+              type="text"
+              dir="ltr"
+              value={currentDraftSlide.linkUrl || ''}
+              onChange={(e) => handleUpdateField(editingSlideIdx, 'linkUrl', e.target.value)}
+              placeholder="/offers أو https://..."
+              className="w-full min-h-[44px] bg-paper border border-sand rounded-[8px] px-3.5 py-2 text-[13px] text-ink text-right"
+            />
+          </div>
+
+          {/* Optional Text Overlay Section */}
+          <div className="p-3.5 rounded-[12px] bg-paper border border-sand space-y-3">
+            <label className="inline-flex items-center gap-2.5 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={Boolean(currentDraftSlide.showOverlayText)}
+                onChange={(e) =>
+                  handleUpdateField(editingSlideIdx, 'showOverlayText', e.target.checked)
+                }
+                className="w-4 h-4 accent-brand"
+              />
+              <span className="text-[13px] font-bold text-ink">
+                إظهار عنوان وزر فوق صورة البانر (اختياري — اتركه مغلقاً لعرض الصورة فقط)
+              </span>
+            </label>
+
+            {currentDraftSlide.showOverlayText && (
+              <div className="space-y-3 pt-2 border-t border-sand/70">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[12px] font-bold text-ink-secondary mb-1">
+                      العنوان الرئيسي
+                    </label>
+                    <input
+                      type="text"
+                      value={currentDraftSlide.titlePrefix}
+                      onChange={(e) =>
+                        handleUpdateField(editingSlideIdx, 'titlePrefix', e.target.value)
+                      }
+                      placeholder="مثال: اطلب أكلك"
+                      className="w-full min-h-[40px] bg-white border border-sand rounded-[8px] px-3 py-1.5 text-[14px] font-bold text-ink"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[12px] font-bold text-ink-secondary mb-1">
+                      الكلمة المميزة
+                    </label>
+                    <input
+                      type="text"
+                      value={currentDraftSlide.highlight}
+                      onChange={(e) =>
+                        handleUpdateField(editingSlideIdx, 'highlight', e.target.value)
+                      }
+                      placeholder="مثال: المفضل !"
+                      className="w-full min-h-[40px] bg-white border border-sand rounded-[8px] px-3 py-1.5 text-[14px] font-bold text-ink"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[12px] font-bold text-ink-secondary mb-1">
+                      النص الفرعي / الوصف
+                    </label>
+                    <input
+                      type="text"
+                      value={currentDraftSlide.subtitle}
+                      onChange={(e) =>
+                        handleUpdateField(editingSlideIdx, 'subtitle', e.target.value)
+                      }
+                      placeholder="وصف مختصر..."
+                      className="w-full min-h-[40px] bg-white border border-sand rounded-[8px] px-3 py-1.5 text-[13px] text-ink"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[12px] font-bold text-ink-secondary mb-1">
+                      نص الزر
+                    </label>
+                    <input
+                      type="text"
+                      value={currentDraftSlide.ctaLabel}
+                      onChange={(e) =>
+                        handleUpdateField(editingSlideIdx, 'ctaLabel', e.target.value)
+                      }
+                      placeholder="مثال: اطلب الآن"
+                      className="w-full min-h-[40px] bg-white border border-sand rounded-[8px] px-3 py-1.5 text-[13px] font-bold text-ink"
+                    />
+                  </div>
                 </div>
               </div>
             )}
           </div>
 
           {saveMessage && (
-            <p
+            <div
               role={saveMessage.isError ? 'alert' : 'status'}
-              className={`text-[13px] font-bold ${
-                saveMessage.isError ? 'text-hibiscus' : 'text-brand'
+              className={`text-[13px] font-bold leading-relaxed ${
+                saveMessage.isError
+                  ? 'p-3 rounded-[10px] bg-hibiscus-soft/40 border border-hibiscus/30 text-hibiscus space-y-2'
+                  : 'text-brand'
               }`}
             >
-              {saveMessage.text}
-            </p>
+              <p>{saveMessage.text}</p>
+              {saveMessage.isError &&
+                saveMessage.text.includes('Image URL') &&
+                imageMode !== 'url' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setImageMode('url');
+                      setSaveMessage(null);
+                    }}
+                    className="min-h-[34px] px-3 py-1 rounded-[8px] bg-white border border-sand text-brand text-[12px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Link2 className="w-3.5 h-3.5" />
+                    <span>استخدام رابط مباشر URL الآن</span>
+                  </button>
+                )}
+            </div>
           )}
 
           <div className="pt-3 border-t border-sand flex flex-wrap items-center justify-between gap-2">

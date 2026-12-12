@@ -226,14 +226,17 @@ export function resolveProductDiscount(
 
   let bestDiscount: DiscountRule | null = null;
   let bestPercent = 0;
+  const prodId = String(product.id || '').trim();
+  const prodStoreId = String(product.storeId || '').trim();
 
   for (const rule of discounts) {
-    if (!rule || rule.storeId !== product.storeId) continue;
+    if (!rule || String(rule.storeId || '').trim() !== prodStoreId) continue;
     if (!isDiscountActiveAt(rule, nowMs)) continue;
 
+    const ruleProdId = String(rule.productId || '').trim();
     const matchesScope =
       rule.scope === 'store' ||
-      (rule.scope === 'product' && Boolean(rule.productId) && rule.productId === product.id);
+      (rule.scope === 'product' && Boolean(ruleProdId) && ruleProdId === prodId);
     if (!matchesScope) continue;
 
     const pct = normalizeDiscountPercentage(rule.percentage);
@@ -297,12 +300,15 @@ export function resolveActiveStoreWideDiscount(
   discounts: ReadonlyArray<DiscountRule> | null | undefined,
   nowMs = Date.now()
 ): DiscountRule | null {
-  if (!storeId || !Array.isArray(discounts)) return null;
+  const cleanStoreId = String(storeId || '').trim();
+  if (!cleanStoreId || !Array.isArray(discounts)) return null;
   let best: DiscountRule | null = null;
   let bestPct = 0;
 
   for (const rule of discounts) {
-    if (!rule || rule.scope !== 'store' || rule.storeId !== storeId) continue;
+    if (!rule || rule.scope !== 'store' || String(rule.storeId || '').trim() !== cleanStoreId) {
+      continue;
+    }
     if (!isDiscountActiveAt(rule, nowMs)) continue;
     const pct = normalizeDiscountPercentage(rule.percentage);
     if (pct >= 1 && pct > bestPct) {
@@ -313,6 +319,96 @@ export function resolveActiveStoreWideDiscount(
   return best;
 }
 
+export interface StoreDiscountSummary {
+  hasDiscount: boolean;
+  maxPercent: number;
+  storeWideDiscount: DiscountRule | null;
+  productDiscountsCount: number;
+  badgeLabel: string | null;
+}
+
+/**
+ * Returns all currently active discounts sorted from highest percentage to lowest.
+ */
+export function getActiveDiscounts(
+  discounts: ReadonlyArray<DiscountRule> | null | undefined,
+  nowMs = Date.now()
+): DiscountRule[] {
+  if (!Array.isArray(discounts) || discounts.length === 0) return [];
+  return discounts
+    .filter((rule) => Boolean(rule) && isDiscountActiveAt(rule, nowMs))
+    .sort((a, b) => normalizeDiscountPercentage(b.percentage) - normalizeDiscountPercentage(a.percentage));
+}
+
+/**
+ * Computes whether a store has any active promotion (either store-wide or product-specific)
+ * along with its display badge label.
+ */
+export function resolveStoreDiscountSummary(
+  storeId: string,
+  discounts: ReadonlyArray<DiscountRule> | null | undefined,
+  nowMs = Date.now()
+): StoreDiscountSummary {
+  const cleanStoreId = String(storeId || '').trim();
+  if (!cleanStoreId || !Array.isArray(discounts) || discounts.length === 0) {
+    return {
+      hasDiscount: false,
+      maxPercent: 0,
+      storeWideDiscount: null,
+      productDiscountsCount: 0,
+      badgeLabel: null,
+    };
+  }
+
+  let storeWideDiscount: DiscountRule | null = null;
+  let storeWideMax = 0;
+  let productMax = 0;
+  let productDiscountsCount = 0;
+
+  for (const rule of discounts) {
+    if (!rule || String(rule.storeId || '').trim() !== cleanStoreId) continue;
+    if (!isDiscountActiveAt(rule, nowMs)) continue;
+    const pct = normalizeDiscountPercentage(rule.percentage);
+    if (pct < 1) continue;
+
+    if (rule.scope === 'store') {
+      if (pct > storeWideMax) {
+        storeWideMax = pct;
+        storeWideDiscount = rule;
+      }
+    } else if (rule.scope === 'product' && rule.productId) {
+      productDiscountsCount += 1;
+      if (pct > productMax) {
+        productMax = pct;
+      }
+    }
+  }
+
+  const maxPercent = Math.max(storeWideMax, productMax);
+  if (maxPercent < 1) {
+    return {
+      hasDiscount: false,
+      maxPercent: 0,
+      storeWideDiscount: null,
+      productDiscountsCount: 0,
+      badgeLabel: null,
+    };
+  }
+
+  const badgeLabel =
+    storeWideDiscount && storeWideMax >= productMax
+      ? `خصم ${storeWideMax}%`
+      : `خصم حتى ${maxPercent}%`;
+
+  return {
+    hasDiscount: true,
+    maxPercent,
+    storeWideDiscount,
+    productDiscountsCount,
+    badgeLabel,
+  };
+}
+
 /**
  * Counts how many active catalog products belong to / benefit from a given discount rule.
  */
@@ -321,16 +417,18 @@ export function countAffectedProductsForDiscount(
   products: ReadonlyArray<DiscountableProductInput>
 ): number {
   if (!Array.isArray(products) || products.length === 0) return 0;
+  const cleanStoreId = String(discount.storeId || '').trim();
+  const cleanProdId = String(discount.productId || '').trim();
   if (discount.scope === 'store') {
     return products.filter(
-      (p) => p.storeId === discount.storeId && p.isAvailable !== false
+      (p) => String(p.storeId || '').trim() === cleanStoreId && p.isAvailable !== false
     ).length;
   }
-  if (!discount.productId) return 0;
+  if (!cleanProdId) return 0;
   return products.some(
     (p) =>
-      p.id === discount.productId &&
-      p.storeId === discount.storeId &&
+      String(p.id || '').trim() === cleanProdId &&
+      String(p.storeId || '').trim() === cleanStoreId &&
       p.isAvailable !== false
   )
     ? 1

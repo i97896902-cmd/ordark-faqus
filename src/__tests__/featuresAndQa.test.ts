@@ -113,8 +113,11 @@ import {
   validateReviewInput,
 } from '../services/reviewService';
 import {
+  formatStorageUploadError,
   moveHeroSlideOrder,
+  normalizeBannerImageUrl,
   sortHeroSlides,
+  uploadBannerImage,
   validateBannerImageFile,
   validateBannerImageUrl,
   validateBannerLinkUrl,
@@ -125,6 +128,12 @@ import {
   formatEgyptWhatsAppPhone,
   renderWhatsAppConfirmationMessage,
 } from '../utils/whatsappMessage';
+import { setDoc } from 'firebase/firestore';
+import {
+  clearMemoryDiscountsForTests,
+  createDiscount,
+  getInstantDiscounts,
+} from '../services/discountService';
 import { computeTodayAdminStats } from '../pages/admin/hooks/useAdminOrders';
 import { isFaqousDeliveryPromoActive } from '../../shared';
 import { HeroSlideConfig, Order, OrderReview } from '../types';
@@ -200,6 +209,7 @@ describe('Orderak QA Suite — Ratings, Dynamic Banners, WhatsApp Confirmation &
     setupBrowserGlobals();
     clearMemoryOrdersForTests();
     clearMemoryReviewsForTests();
+    clearMemoryDiscountsForTests();
   });
 
   it('QA 1–5: creates order, delivers it, validates & stores single review, blocks duplicates, and recalculates store averages', async () => {
@@ -336,7 +346,7 @@ describe('Orderak QA Suite — Ratings, Dynamic Banners, WhatsApp Confirmation &
 
     // 7. Validate Image URLs & Link URLs (no Base64, no javascript:, no // open-redirects)
     expect(validateBannerImageUrl('https://cdn.example.com/banners/main.webp').valid).toBe(true);
-    expect(validateBannerImageUrl('/hero/burger-combo.png').valid).toBe(true);
+    expect(validateBannerImageUrl('/hero/default-banner.jpg').valid).toBe(true);
     expect(validateBannerImageUrl('data:image/png;base64,iVBORw0KGgo=').valid).toBe(false);
     expect(validateBannerImageUrl('http://insecure.example.com/img.png').valid).toBe(false);
     expect(validateBannerImageUrl('//evil.example.com/img.png').valid).toBe(false);
@@ -347,7 +357,7 @@ describe('Orderak QA Suite — Ratings, Dynamic Banners, WhatsApp Confirmation &
     expect(validateBannerLinkUrl('//evil.example.com/phish').valid).toBe(false);
 
     // Strip any accidental Base64 from normalizeHeroSlides
-    const newSlide = createDefaultHeroSlide(5);
+    const newSlide = createDefaultHeroSlide(2);
     const cleaned = normalizeHeroSlides([
       ...DEFAULT_HERO_SLIDES,
       {
@@ -363,7 +373,7 @@ describe('Orderak QA Suite — Ratings, Dynamic Banners, WhatsApp Confirmation &
 
     expect(cleaned).toHaveLength(DEFAULT_HERO_SLIDES.length + 1);
     const added = cleaned[cleaned.length - 1]!;
-    expect(added.image).toBe('/hero/burger-combo.png');
+    expect(added.image).toBe('/hero/default-banner.jpg');
     expect(added.mobileImage).toBe('https://cdn.example.com/mobile-banner.webp');
     expect(added.isActive).toBe(false);
 
@@ -371,7 +381,7 @@ describe('Orderak QA Suite — Ratings, Dynamic Banners, WhatsApp Confirmation &
     const reordered = moveHeroSlideOrder(cleaned, added.id, 'up');
     expect(reordered[reordered.length - 2]?.id).toBe(added.id);
     const sorted = sortHeroSlides(reordered);
-    expect(sorted.map((s) => s.order)).toEqual([1, 2, 3, 4, 5]);
+    expect(sorted.map((s) => s.order)).toEqual(sorted.map((_, i) => i + 1));
 
     await saveHeroSlides(sorted);
     const loadedSlides: HeroSlideConfig[] = getInstantHeroSlides();
@@ -502,5 +512,105 @@ describe('Orderak QA Suite — Ratings, Dynamic Banners, WhatsApp Confirmation &
 
     expect(stats.completedTodayCount).toBe(1);
     expect(stats.todayRevenue).toBe(20); // Delivery fee only from delivered today
+  });
+
+  it('QA 13: translates Firebase Storage errors (storage/unknown, unauthorized, unauthenticated) into clear Arabic messages', async () => {
+    const unknownErr = Object.assign(new Error('Firebase Storage: An unknown error occurred.'), {
+      code: 'storage/unknown',
+      customData: { serverResponse: '{"error":{"code":404,"message":"Not Found."}}' },
+    });
+    const translatedUnknown = formatStorageUploadError(unknownErr);
+    expect(translatedUnknown.message).toContain('Firebase Storage');
+    expect(translatedUnknown.message).toContain('Image URL');
+
+    const unauthErr = Object.assign(new Error('Unauthorized'), { code: 'storage/unauthorized' });
+    expect(formatStorageUploadError(unauthErr).message).toContain('storage.rules');
+
+    const dummyFile = {
+      name: 'banner.webp',
+      size: 1024,
+      type: 'image/webp',
+    } as File;
+    await expect(uploadBannerImage(dummyFile, 'slide-1', 'desktop')).rejects.toThrow(
+      /تسجيل الدخول بحساب المشرف/
+    );
+
+    expect(
+      normalizeBannerImageUrl(
+        'https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz/view?usp=sharing'
+      )
+    ).toBe('https://lh3.googleusercontent.com/d/1AbCdEfGhIjKlMnOpQrStUvWxYz');
+    expect(
+      normalizeBannerImageUrl('https://www.dropbox.com/s/abc123/hero.png?dl=0')
+    ).toBe('https://www.dropbox.com/s/abc123/hero.png?raw=1');
+    expect(
+      normalizeBannerImageUrl('https://github.com/org/repo/blob/main/public/banner.webp')
+    ).toBe('https://raw.githubusercontent.com/org/repo/main/public/banner.webp');
+  });
+
+  it('QA 14–15: normalizes image-only custom and default banners cleanly and blocks ghost local cache on failed Firestore discount writes', async () => {
+    // 14. Both custom HTTPS banners and default banners render purely as images (showOverlayText: false)
+    // unless showOverlayText: true is explicitly opted in, and legacy cutout/data: URLs migrate cleanly.
+    const customSlide = createDefaultHeroSlide(1);
+    const normalizedSlides = normalizeHeroSlides([
+      {
+        ...customSlide,
+        image: 'https://cdn.example.com/banners/ramadan.webp',
+      },
+      {
+        ...DEFAULT_HERO_SLIDES[0]!,
+      },
+      {
+        id: 'legacy-cutout-slide',
+        titlePrefix: 'اطلب أكلك',
+        highlight: 'المفضل',
+        subtitle: '',
+        ctaLabel: '',
+        image: '/hero/burger-combo.png',
+      },
+      {
+        id: 'opt-in-overlay-slide',
+        titlePrefix: 'خصم خاص',
+        highlight: 'اليوم',
+        subtitle: 'عرض محدود',
+        ctaLabel: 'اطلب الآن',
+        image: 'https://cdn.example.com/banners/promo.webp',
+        showOverlayText: true,
+      },
+    ]);
+
+    expect(normalizedSlides[0]?.showOverlayText).toBe(false);
+    expect(normalizedSlides[0]?.titlePrefix).toBe('');
+    expect(normalizedSlides[0]?.highlight).toBe('');
+
+    expect(normalizedSlides[1]?.image).toBe('/hero/default-banner.jpg');
+    expect(normalizedSlides[1]?.showOverlayText).toBe(false);
+
+    expect(normalizedSlides[2]?.image).toBe('/hero/default-banner.jpg');
+    expect(normalizedSlides[2]?.showOverlayText).toBe(false);
+
+    expect(normalizedSlides[3]?.showOverlayText).toBe(true);
+    expect(normalizedSlides[3]?.titlePrefix).toBe('خصم خاص');
+
+    // 15. When Firestore rejects createDiscount with permission-denied, surface clear Arabic error
+    // and ensure memoryDiscounts/localStorage cache is NOT polluted with ghost discounts.
+    const setDocMock = vi.mocked(setDoc);
+    setDocMock.mockRejectedValueOnce(
+      Object.assign(new Error('Missing or insufficient permissions.'), {
+        code: 'permission-denied',
+      })
+    );
+
+    await expect(
+      createDiscount({
+        scope: 'store',
+        storeId: 'store-doner-ali',
+        storeName: 'دونر علي',
+        percentage: 20,
+        isActive: true,
+      })
+    ).rejects.toThrow(/صلاحيات الحساب|تفعيل البريد الإلكتروني/);
+
+    expect(getInstantDiscounts()).toHaveLength(0);
   });
 });

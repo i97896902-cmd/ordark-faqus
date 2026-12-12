@@ -318,6 +318,7 @@ export interface HeroSlideConfig {
   storagePath?: string;
   mobileStoragePath?: string;
   offerCode?: string;
+  showOverlayText?: boolean;
   isActive?: boolean;
   createdAt?: string;
   updatedAt?: string;

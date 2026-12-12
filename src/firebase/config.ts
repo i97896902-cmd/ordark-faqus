@@ -13,16 +13,22 @@ import firebaseAppletConfig from '../../firebase-applet-config.json';
 
 // Public Firebase Web SDK configuration synced with firebase-applet-config.json and optional env overrides
 export const firebaseClientConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || firebaseAppletConfig.apiKey,
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || firebaseAppletConfig.authDomain,
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || firebaseAppletConfig.projectId,
-  storageBucket:
-    import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || firebaseAppletConfig.storageBucket,
-  messagingSenderId:
+  apiKey: (import.meta.env.VITE_FIREBASE_API_KEY || firebaseAppletConfig.apiKey).trim(),
+  authDomain: (
+    import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || firebaseAppletConfig.authDomain
+  ).trim(),
+  projectId: (
+    import.meta.env.VITE_FIREBASE_PROJECT_ID || firebaseAppletConfig.projectId
+  ).trim(),
+  storageBucket: (
+    import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || firebaseAppletConfig.storageBucket
+  ).trim(),
+  messagingSenderId: (
     import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID ||
-    firebaseAppletConfig.messagingSenderId,
-  appId: import.meta.env.VITE_FIREBASE_APP_ID || firebaseAppletConfig.appId,
-  measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID || '',
+    firebaseAppletConfig.messagingSenderId
+  ).trim(),
+  appId: (import.meta.env.VITE_FIREBASE_APP_ID || firebaseAppletConfig.appId).trim(),
+  measurementId: (import.meta.env.VITE_FIREBASE_MEASUREMENT_ID || '').trim(),
 };
 
 const databaseId =

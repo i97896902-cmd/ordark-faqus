@@ -1,11 +1,18 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Bike,
   CheckCircle2,
   Store as StoreIcon,
   Tag,
+  Percent,
+  Package,
+  Calendar,
+  ChevronLeft,
 } from 'lucide-react';
-import { Offer, Store } from '../types';
+import { Offer, Product, Store } from '../types';
+import { useDiscounts } from '../context/DiscountContext';
+import { INITIAL_PRODUCTS } from '../data/initialData';
+import { getAllProducts } from '../services/productService';
 
 interface OffersPageProps {
   offers: Offer[];
@@ -14,18 +21,58 @@ interface OffersPageProps {
   onNavigateToCategory: (category: string) => void;
 }
 
+function formatExpiryDate(iso?: string): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toLocaleDateString('ar-EG', {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
 export const OffersPage: React.FC<OffersPageProps> = ({
   offers,
   stores,
   onSelectStore,
   onNavigateToCategory: _onNavigateToCategory,
 }) => {
+  const { activeDiscounts, getProductPricing, getStoreDiscountSummary } = useDiscounts();
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<string>('all');
+  const [allProducts, setAllProducts] = useState<Product[]>(INITIAL_PRODUCTS);
+
+  useEffect(() => {
+    let mounted = true;
+    getAllProducts()
+      .then((list) => {
+        if (mounted && Array.isArray(list) && list.length > 0) {
+          setAllProducts(list);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   const activeOffers = useMemo(
     () => offers.filter((o) => o.isActive && o.discountType !== 'free_delivery'),
     [offers]
   );
+
+  const storesById = useMemo(
+    () => new Map(stores.map((s) => [s.id, s])),
+    [stores]
+  );
+
+  const productsById = useMemo(
+    () => new Map(allProducts.map((p) => [p.id, p])),
+    [allProducts]
+  );
+
+  const hasAnyActivePromotions = activeOffers.length > 0 || activeDiscounts.length > 0;
 
   const filteredStores =
     selectedCategoryFilter === 'all'
@@ -34,8 +81,8 @@ export const OffersPage: React.FC<OffersPageProps> = ({
 
   return (
     <div className="space-y-8 pb-20">
-      {/* Current Offers Status */}
-      {activeOffers.length === 0 ? (
+      {/* Automatic Active Store & Product Discounts + Legacy Offers */}
+      {!hasAnyActivePromotions ? (
         <section
           aria-labelledby="no-offers-heading"
           className="bg-white rounded-[18px] border border-sand p-7 sm:p-10 text-center space-y-3"
@@ -51,25 +98,154 @@ export const OffersPage: React.FC<OffersPageProps> = ({
           </p>
         </section>
       ) : (
-        <section aria-label="العروض المتاحة" className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {activeOffers.map((offer) => (
-            <div
-              key={offer.id}
-              className="bg-white rounded-[16px] border border-sand p-5 space-y-2"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="px-2.5 py-0.5 rounded-full bg-brand-light text-brand text-[12px] font-bold">
-                  {offer.badgeText || `خصم ${offer.discountPercent}%`}
-                </span>
-                <span dir="ltr" className="font-mono text-[13px] font-bold text-ink">
-                  {offer.code}
-                </span>
+        <div className="space-y-6">
+          {activeDiscounts.length > 0 && (
+            <section aria-labelledby="active-discounts-heading" className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h1
+                    id="active-discounts-heading"
+                    className="text-[22px] sm:text-[26px] font-extrabold text-ink flex items-center gap-2"
+                  >
+                    <Percent className="w-6 h-6 text-hibiscus shrink-0" />
+                    <span>العروض والخصومات المتاحة الآن ({activeDiscounts.length})</span>
+                  </h1>
+                  <p className="text-[13px] sm:text-[14px] text-ink-muted mt-0.5">
+                    تُطبّق هذه الخصومات تلقائياً داخل المنيو وسلة المشتريات دون الحاجة لإدخال كوبون.
+                  </p>
+                </div>
               </div>
-              <h2 className="text-[17px] font-bold text-ink">{offer.title}</h2>
-              <p className="text-[13px] text-ink-muted">{offer.description}</p>
-            </div>
-          ))}
-        </section>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {activeDiscounts.map((discount) => {
+                  const matchedStore = storesById.get(discount.storeId);
+                  const matchedProduct =
+                    discount.scope === 'product' && discount.productId
+                      ? productsById.get(discount.productId)
+                      : undefined;
+                  const resolvedProductPricing = matchedProduct
+                    ? getProductPricing(matchedProduct)
+                    : null;
+                  const expiryLabel = formatExpiryDate(discount.endsAt);
+
+                  return (
+                    <article
+                      key={discount.id}
+                      className="bg-white rounded-[16px] border border-sand hover:border-brand transition-colors p-5 flex flex-col justify-between gap-4"
+                    >
+                      <div className="space-y-3">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <img
+                              src={matchedStore?.logo || '/placeholders/restaurant.svg'}
+                              alt={matchedStore?.arabicName || matchedStore?.name || discount.storeName}
+                              referrerPolicy="no-referrer"
+                              onError={(e) => {
+                                (e.currentTarget as HTMLImageElement).src =
+                                  '/placeholders/restaurant.svg';
+                              }}
+                              className="w-12 h-12 rounded-[10px] object-cover border border-sand shrink-0"
+                            />
+                            <div className="min-w-0">
+                              <div className="text-[13px] font-bold text-brand truncate">
+                                {matchedStore?.arabicName || matchedStore?.name || discount.storeName}
+                              </div>
+                              <h2 className="text-[17px] font-extrabold text-ink leading-snug line-clamp-1">
+                                {discount.title}
+                              </h2>
+                            </div>
+                          </div>
+
+                          <span className="px-3 py-1 rounded-full bg-hibiscus text-white text-[13px] font-extrabold tabular-nums shrink-0">
+                            خصم {discount.percentage}%
+                          </span>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 text-[12px]">
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[8px] bg-paper border border-sand font-bold text-ink">
+                            {discount.scope === 'store' ? (
+                              <>
+                                <StoreIcon className="w-3.5 h-3.5 text-brand" />
+                                <span>خصم شامل على جميع أصناف المطعم</span>
+                              </>
+                            ) : (
+                              <>
+                                <Package className="w-3.5 h-3.5 text-brand" />
+                                <span>
+                                  عرض خاص على: {discount.productName || matchedProduct?.name || 'صنف محدد'}
+                                </span>
+                              </>
+                            )}
+                          </span>
+
+                          {expiryLabel && (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[8px] bg-warning-light text-warning font-bold tabular-nums">
+                              <Calendar className="w-3.5 h-3.5" />
+                              <span>ساري حتى {expiryLabel}</span>
+                            </span>
+                          )}
+                        </div>
+
+                        {matchedProduct && resolvedProductPricing?.hasDiscount ? (
+                          <div className="rounded-[12px] bg-paper border border-sand px-3.5 py-2.5 flex items-center justify-between gap-2 tabular-nums">
+                            <span className="text-[13px] font-bold text-ink truncate">
+                              {matchedProduct.name}
+                            </span>
+                            <div className="flex items-baseline gap-2 shrink-0">
+                              <span className="text-[13px] text-ink-muted line-through">
+                                {resolvedProductPricing.originalPrice} ج.م
+                              </span>
+                              <span className="text-[16px] font-extrabold text-hibiscus">
+                                {resolvedProductPricing.finalPrice} ج.م
+                              </span>
+                            </div>
+                          </div>
+                        ) : (
+                          <p className="text-[13px] text-ink-muted leading-relaxed">
+                            اطلب الآن واستمتع بخصم فوري {discount.percentage}% يُحسب تلقائياً عند إضافة الأصناف للسلة.
+                          </p>
+                        )}
+                      </div>
+
+                      {matchedStore && (
+                        <button
+                          type="button"
+                          onClick={() => onSelectStore(matchedStore)}
+                          className="w-full min-h-[44px] px-4 py-2 rounded-[10px] bg-brand hover:bg-brand-deep text-white text-[14px] font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                        >
+                          <span>اطلب بالخصم من {matchedStore.arabicName || matchedStore.name}</span>
+                          <ChevronLeft className="w-4 h-4" />
+                        </button>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          {activeOffers.length > 0 && (
+            <section aria-label="أكواد العروض المتاحة" className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {activeOffers.map((offer) => (
+                <div
+                  key={offer.id}
+                  className="bg-white rounded-[16px] border border-sand p-5 space-y-2"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="px-2.5 py-0.5 rounded-full bg-brand-light text-brand text-[12px] font-bold">
+                      {offer.badgeText || `خصم ${offer.discountPercent}%`}
+                    </span>
+                    <span dir="ltr" className="font-mono text-[13px] font-bold text-ink">
+                      {offer.code}
+                    </span>
+                  </div>
+                  <h2 className="text-[17px] font-bold text-ink">{offer.title}</h2>
+                  <p className="text-[13px] text-ink-muted">{offer.description}</p>
+                </div>
+              ))}
+            </section>
+          )}
+        </div>
       )}
 
       {/* Delivery Pricing Info Banner */}
@@ -121,7 +297,7 @@ export const OffersPage: React.FC<OffersPageProps> = ({
               <button
                 key={tab.id}
                 onClick={() => setSelectedCategoryFilter(tab.id)}
-                className={`px-4 py-2 rounded-[10px] text-xs font-bold transition-all border shrink-0 ${
+                className={`px-4 py-2 rounded-[10px] text-xs font-bold transition-all border shrink-0 cursor-pointer ${
                   selectedCategoryFilter === tab.id
                     ? 'bg-brand text-white border-brand'
                     : 'bg-white text-ink border-sand hover:border-brand'
@@ -134,32 +310,42 @@ export const OffersPage: React.FC<OffersPageProps> = ({
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-          {filteredStores.map((store) => (
-            <div
-              key={store.id}
-              onClick={() => onSelectStore(store)}
-              className="bg-white rounded-[14px] p-4 border border-sand hover:border-brand transition-all cursor-pointer flex items-center gap-3.5 group"
-            >
-              <img
-                src={store.logo}
-                alt={store.name}
-                className="w-14 h-14 rounded-[8px] object-cover border border-sand transition-transform"
-              />
-              <div className="flex-1 min-w-0">
-                <div className="text-sm font-bold text-ink truncate group-hover:text-brand">
-                  {store.name}
-                </div>
-                <div className="text-[13px] text-ink-muted mt-0.5">
-                  {store.categoryNameAr}
-                </div>
-                <div className="flex items-center gap-2 mt-1">
-                  <span className="text-[12px] font-bold text-brand bg-brand-light px-2 py-0.5 rounded-md">
-                    التوصيل يُحدد بعد تأكيد الطلب
-                  </span>
+          {filteredStores.map((store) => {
+            const discountSummary = getStoreDiscountSummary(store.id);
+            return (
+              <div
+                key={store.id}
+                onClick={() => onSelectStore(store)}
+                className="bg-white rounded-[14px] p-4 border border-sand hover:border-brand transition-all cursor-pointer flex items-center gap-3.5 group"
+              >
+                <img
+                  src={store.logo}
+                  alt={store.name}
+                  className="w-14 h-14 rounded-[8px] object-cover border border-sand transition-transform"
+                />
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-sm font-bold text-ink truncate group-hover:text-brand">
+                      {store.name}
+                    </div>
+                    {discountSummary.badgeLabel && (
+                      <span className="px-2 py-0.5 rounded-full bg-hibiscus text-white text-[11px] font-bold tabular-nums shrink-0">
+                        {discountSummary.badgeLabel}
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-[13px] text-ink-muted mt-0.5">
+                    {store.categoryNameAr}
+                  </div>
+                  <div className="flex items-center gap-2 mt-1">
+                    <span className="text-[12px] font-bold text-brand bg-brand-light px-2 py-0.5 rounded-md">
+                      التوصيل يُحدد بعد التأكيد
+                    </span>
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
     </div>

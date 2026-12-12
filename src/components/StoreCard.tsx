@@ -37,8 +37,8 @@ export function formatDeliveryTimeRange(minutes: number): string {
 
 export const StoreCard: React.FC<StoreCardProps> = ({ store, onClick }) => {
   const { toggleFavoriteStore, isStoreFavorited } = useAuth();
-  const { getStoreWideDiscount } = useDiscounts();
-  const storeDiscount = getStoreWideDiscount(store.id);
+  const { getStoreDiscountSummary } = useDiscounts();
+  const storeDiscountSummary = getStoreDiscountSummary(store.id);
   const favorited = isStoreFavorited(store.id);
   const isStoreOpen = store.isOpen && store.status === 'active';
 
@@ -94,15 +94,15 @@ export const StoreCard: React.FC<StoreCardProps> = ({ store, onClick }) => {
             }`}
           />
 
-          {/* Closed or Active Store-Wide Discount Badge (max 1 tag) */}
+          {/* Closed or Active Discount Badge (store-wide or product-specific) */}
           {!isStoreOpen ? (
             <span className="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-full bg-ink/85 text-paper text-[13px] font-bold">
               مغلق حاليًا
             </span>
           ) : (
-            storeDiscount && (
+            storeDiscountSummary.badgeLabel && (
               <span className="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-full bg-hibiscus text-paper text-[13px] font-bold tabular-nums shadow-xs">
-                خصم {storeDiscount.percentage}%
+                {storeDiscountSummary.badgeLabel}
               </span>
             )
           )}
