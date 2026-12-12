@@ -86,9 +86,11 @@
         },
         "storeId": { "type": "string", "maxLength": 128 },
         "storeName": { "type": "string", "maxLength": 150 },
+        "originalSubtotal": { "type": "number" },
         "subtotal": { "type": "number" },
         "deliveryFee": { "type": "number" },
         "deliveryFeeSetByAdmin": { "type": "boolean" },
+        "promotionSavings": { "type": "number" },
         "discount": { "type": "number" },
         "total": { "type": "number" },
         "paymentMethod": { "type": "string", "enum": ["cash_on_delivery", "wallet"] },
@@ -196,6 +198,28 @@
         "updatedAt": { "type": "string" }
       },
       "required": ["phone", "name", "address", "locationConsentGranted", "ordersCount", "totalSpent", "lastOrderAt"]
+    },
+    "Discount": {
+      "title": "Discount",
+      "description": "Scheduled or active percentage discount scoped to an entire restaurant or a specific product",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 150 },
+        "scope": { "type": "string", "enum": ["store", "product"] },
+        "storeId": { "type": "string", "maxLength": 128 },
+        "storeName": { "type": "string", "maxLength": 150 },
+        "productId": { "type": "string", "maxLength": 128 },
+        "productName": { "type": "string", "maxLength": 150 },
+        "percentage": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "startsAt": { "type": "string", "maxLength": 64 },
+        "endsAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "title", "scope", "storeId", "storeName", "percentage", "isActive", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -222,6 +246,10 @@
     "/offers/{offerId}": {
       "schema": { "$ref": "#/entities/Offer" },
       "description": "Promotional banners and discount coupons"
+    },
+    "/discounts/{discountId}": {
+      "schema": { "$ref": "#/entities/Discount" },
+      "description": "Store-wide and product-specific percentage discounts managed by admin"
     },
     "/settings/{docId}": {
       "schema": { "$ref": "#/entities/PlatformSettings" },

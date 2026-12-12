@@ -13,6 +13,7 @@ import {
   Users,
   Image as ImageIcon,
   Star,
+  Percent,
 } from 'lucide-react';
 import { auth } from '../firebase/config';
 import { useAuth } from '../context/AuthContext';
@@ -39,6 +40,9 @@ const OrdersTab = lazy(() =>
 );
 const CatalogTab = lazy(() =>
   import('./admin/CatalogTab').then((m) => ({ default: m.CatalogTab }))
+);
+const DiscountsTab = lazy(() =>
+  import('./admin/DiscountsTab').then((m) => ({ default: m.DiscountsTab }))
 );
 const OffersTab = lazy(() =>
   import('./admin/OffersTab').then((m) => ({ default: m.OffersTab }))
@@ -71,6 +75,7 @@ const VALID_TABS: AdminTabId[] = [
   'customers',
   'reports',
   'catalog',
+  'discounts',
   'offers',
   'banners',
   'reviews',
@@ -82,6 +87,7 @@ const TAB_SUBTITLES: Record<AdminTabId, string> = {
   customers: 'دليل العملاء',
   reports: 'المبيعات والتقارير',
   catalog: 'إدارة المتاجر والمنيو',
+  discounts: 'إدارة الخصومات',
   offers: 'العروض والكوبونات',
   banners: 'إدارة البانرات والصور',
   reviews: 'إدارة تقييمات العملاء',
@@ -98,6 +104,7 @@ const ADMIN_NAV_ITEMS: {
   { id: 'customers', label: 'العملاء', shortLabel: 'العملاء', icon: Users },
   { id: 'reports', label: 'المبيعات والتقارير', shortLabel: 'المبيعات', icon: BarChart3 },
   { id: 'catalog', label: 'المتاجر والمنيو', shortLabel: 'المتاجر', icon: Store },
+  { id: 'discounts', label: 'إدارة الخصومات', shortLabel: 'الخصومات', icon: Percent },
   { id: 'offers', label: 'العروض', shortLabel: 'العروض', icon: Tag },
   { id: 'banners', label: 'البانرات', shortLabel: 'البانرات', icon: ImageIcon },
   { id: 'reviews', label: 'التقييمات', shortLabel: 'التقييمات', icon: Star },
@@ -485,6 +492,16 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 onNotify={handleNotify}
                 onActivityLogged={refreshActivityLog}
                 onOpenStoreReport={handleOpenStoreReport}
+              />
+            )}
+
+            {activeTab === 'discounts' && (
+              <DiscountsTab
+                stores={stores}
+                orders={ordersHook.orders}
+                actorName={actorName}
+                onNotify={handleNotify}
+                onActivityLogged={refreshActivityLog}
               />
             )}
 

@@ -22,6 +22,7 @@ import { KitchenOrderTicket } from '../components/KitchenOrderTicket';
 import { ConsentGeolocationCard } from '../components/ConsentGeolocationCard';
 import { getSavedGuestContact, saveGuestContact } from '../utils/guestContact';
 import { useInputFocusScroll, useVisualViewport } from '../hooks/useVisualViewport';
+import { roundCurrencyEgp } from '../../shared';
 
 interface CheckoutPageProps {
   onBack: () => void;
@@ -40,8 +41,11 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     storesInCart,
     storeId,
     storeName,
+    originalSubtotal,
     subtotal,
+    promotionSavings,
     discount,
+    appliedDiscountsSummary,
     clearCart,
   } = useCart();
   const { currentUser, userProfile, updateProfileDetails } = useAuth();
@@ -149,22 +153,32 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
       const orderId = `order-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
       const orderNumber = generateOrderNumber();
 
-      const mappedOrderItems = items.map((it) => ({
-        productId: it.product.id,
-        productName: it.product.name,
-        quantity: it.quantity,
-        unitPrice: it.unitPrice,
-        totalPrice: it.totalPrice,
-        storeId: it.store?.id || it.product.storeId,
-        storeName: it.store?.name,
-        selectedOptions: it.selectedOptions,
-        selectedOptionsSummary:
-          it.selectedOptions && it.selectedOptions.length > 0
-            ? it.selectedOptions.map((o) => `${o.groupName}: ${o.itemName}`).join('، ')
-            : undefined,
-        customerNotes: it.customerNotes,
-        product: it.product,
-      }));
+      const mappedOrderItems = items.map((it) => {
+        const lineSavings = it.discountSavingsPerUnit
+          ? roundCurrencyEgp(it.discountSavingsPerUnit * it.quantity)
+          : undefined;
+        return {
+          productId: it.product.id,
+          productName: it.product.name,
+          quantity: it.quantity,
+          originalUnitPrice: it.originalUnitPrice ?? it.unitPrice,
+          unitPrice: it.unitPrice,
+          totalPrice: it.totalPrice,
+          ...(it.discountPercent ? { discountPercent: it.discountPercent } : {}),
+          ...(lineSavings ? { discountAmount: lineSavings } : {}),
+          ...(it.appliedDiscountId ? { appliedDiscountId: it.appliedDiscountId } : {}),
+          ...(it.appliedDiscountTitle ? { appliedDiscountTitle: it.appliedDiscountTitle } : {}),
+          storeId: it.store?.id || it.product.storeId,
+          storeName: it.store?.name,
+          selectedOptions: it.selectedOptions,
+          selectedOptionsSummary:
+            it.selectedOptions && it.selectedOptions.length > 0
+              ? it.selectedOptions.map((o) => `${o.groupName}: ${o.itemName}`).join('، ')
+              : undefined,
+          customerNotes: it.customerNotes,
+          product: it.product,
+        };
+      });
 
       const createdOrder = await createOrder({
         id: orderId,
@@ -177,10 +191,13 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
         storeId,
         storeName: storeName || 'متجر أوردرك',
         items: mappedOrderItems,
+        originalSubtotal,
         subtotal,
         deliveryFee: 0,
         deliveryFeeSetByAdmin: false,
+        promotionSavings,
         discount,
+        appliedDiscountsSummary,
         cashbackAmount: expectedCashback,
         total: remainingToPay,
         paymentMethod: 'cash_on_delivery',
@@ -414,6 +431,13 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
             </span>
           </div>
 
+          {promotionSavings > 0 && (
+            <div className="p-3.5 rounded-[12px] bg-hibiscus-light border border-hibiscus/25 text-[13px] font-bold text-hibiscus flex items-center justify-between gap-2">
+              <span>وفّرت على هذا الطلب بفضل الخصومات النشطة</span>
+              <span className="tabular-nums">-{promotionSavings} ج.م</span>
+            </div>
+          )}
+
           <KitchenOrderTicket
             mode="checkout"
             order={{
@@ -422,16 +446,26 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                 productId: it.product.id,
                 productName: it.product.name,
                 quantity: it.quantity,
+                originalUnitPrice: it.originalUnitPrice,
                 unitPrice: it.unitPrice,
                 totalPrice: it.totalPrice,
+                discountPercent: it.discountPercent,
+                discountAmount: it.discountSavingsPerUnit
+                  ? roundCurrencyEgp(it.discountSavingsPerUnit * it.quantity)
+                  : undefined,
+                appliedDiscountId: it.appliedDiscountId,
+                appliedDiscountTitle: it.appliedDiscountTitle,
                 selectedOptions: it.selectedOptions,
                 customerNotes: it.customerNotes,
                 product: it.product,
               })),
+              originalSubtotal,
               subtotal,
               deliveryFee: 0,
               deliveryFeeSetByAdmin: false,
+              promotionSavings,
               discount,
+              appliedDiscountsSummary,
               total: remainingToPay,
               customerPhone: customerPhone || undefined,
               deliveryAddress: detailedAddress

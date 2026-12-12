@@ -115,6 +115,7 @@ export const COLLECTIONS = {
   STORES: 'stores',
   PRODUCTS: 'products',
   OFFERS: 'offers',
+  DISCOUNTS: 'discounts',
   SETTINGS: 'settings',
   REVIEWS: 'reviews',
   WALLET_TRANSACTIONS: 'wallet_transactions',
@@ -212,4 +213,7 @@ export function convertArabicAndPersianDigits(input: unknown): string {
   }
   return converted;
 }
+
+export * from './discounts';
+
 

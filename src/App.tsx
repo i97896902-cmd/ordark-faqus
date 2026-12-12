@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { APIProvider } from '@vis.gl/react-google-maps';
 import { AuthProvider } from './context/AuthContext';
+import { DiscountProvider } from './context/DiscountContext';
 import { CartProvider } from './context/CartContext';
 import { LocationProvider } from './context/LocationContext';
 import { Navbar } from './components/Navbar';
@@ -177,11 +178,13 @@ export default function App() {
         </div>
       )}
       <AuthProvider>
-        <CartProvider>
-          <LocationProvider>
-            <MainApp />
-          </LocationProvider>
-        </CartProvider>
+        <DiscountProvider>
+          <CartProvider>
+            <LocationProvider>
+              <MainApp />
+            </LocationProvider>
+          </CartProvider>
+        </DiscountProvider>
       </AuthProvider>
     </APIProvider>
   );

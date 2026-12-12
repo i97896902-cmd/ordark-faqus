@@ -7,12 +7,15 @@ import {
   Eye,
   EyeOff,
   KeyRound,
+  Percent,
 } from 'lucide-react';
 import {
   Order,
   Store as StoreType,
 } from '../../types';
 import { AppAnalyticsStats } from '../../services/adminService';
+import { useDiscounts } from '../../context/DiscountContext';
+import { computeDiscountsAnalytics } from '../../../shared';
 import {
   useAdminReports,
   ReportPeriod,
@@ -57,6 +60,11 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
     stores,
     onNotify,
     initialSelectedStoreId
+  );
+  const { discounts, nowMs } = useDiscounts();
+  const discountAnalytics = React.useMemo(
+    () => computeDiscountsAnalytics(discounts, [], orders, nowMs),
+    [discounts, orders, nowMs]
   );
 
   const handleUnlockSubmit = (e: React.FormEvent) => {
@@ -293,6 +301,29 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
           </div>
           <div className="text-[12px] text-ink-muted mt-1">
             إجمالي رسوم التوصيل للطلبات المكتملة
+          </div>
+        </div>
+      </div>
+
+      {/* Discount & Promotions Summary Strip */}
+      <div className="bg-white rounded-[12px] border border-[#E5EAE7] p-4 flex flex-wrap items-center justify-between gap-3 tabular-nums">
+        <div className="flex items-center gap-2.5">
+          <div className="w-9 h-9 rounded-[8px] bg-brand-light text-brand flex items-center justify-center shrink-0">
+            <Percent className="w-4 h-4" />
+          </div>
+          <div>
+            <div className="text-[14px] font-bold text-ink">ملخص تقارير الخصومات والعروض</div>
+            <div className="text-[12px] text-ink-muted">
+              الخصومات النشطة: <strong className="text-[#0B6B4C]">{discountAnalytics.activeDiscountsCount}</strong> ·
+              المجدولة: <strong>{discountAnalytics.scheduledDiscountsCount}</strong> ·
+              المنتهية: <strong>{discountAnalytics.expiredDiscountsCount}</strong>
+            </div>
+          </div>
+        </div>
+        <div className="text-end">
+          <div className="text-[12px] text-ink-muted">إجمالي الخصومات الممنوحة للعملاء</div>
+          <div className="text-[18px] font-bold text-[#C82333] font-mono">
+            {discountAnalytics.totalDiscountValueGranted.toLocaleString('ar-EG')} ج.م
           </div>
         </div>
       </div>

@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { Order, OrderStatus } from '../types';
 import { getOrderDeliveryPin, isOrderPrepaid } from '../services/orderService';
+import { roundCurrencyEgp } from '../../shared';
 
 const STATUS_STAMP_LABELS: Record<
   OrderStatus,
@@ -167,17 +168,27 @@ export const KitchenOrderTicket: React.FC<KitchenOrderTicketProps> = ({
                 : '');
             const noteText = item.customerNotes || item.notes || '';
 
+            const originalLineTotal =
+              typeof item.originalUnitPrice === 'number' && item.originalUnitPrice > item.unitPrice
+                ? roundCurrencyEgp(item.originalUnitPrice * item.quantity)
+                : null;
+
             return (
               <li
                 key={`${itemKey}-${idx}`}
                 className="flex items-start justify-between gap-3 text-[15px] py-1 border-b border-sand/50 last:border-0"
               >
                 <div className="min-w-0">
-                  <div className="font-semibold text-ink">
+                  <div className="font-semibold text-ink flex items-center gap-1.5 flex-wrap">
                     <span className="inline-block min-w-[26px] font-bold text-brand">
                       {item.quantity}×
-                    </span>{' '}
-                    {itemName}
+                    </span>
+                    <span>{itemName}</span>
+                    {typeof item.discountPercent === 'number' && item.discountPercent > 0 && (
+                      <span className="px-1.5 py-0.5 rounded-full bg-hibiscus text-white text-[11px] font-bold tabular-nums">
+                        خصم {item.discountPercent}%
+                      </span>
+                    )}
                   </div>
                   {optionsText && (
                     <div className="text-[13px] text-ink-muted ps-6">{optionsText}</div>
@@ -188,7 +199,14 @@ export const KitchenOrderTicket: React.FC<KitchenOrderTicketProps> = ({
                     </div>
                   )}
                 </div>
-                <span className="font-bold text-ink shrink-0">{item.totalPrice} ج.م</span>
+                <div className="text-end shrink-0 tabular-nums">
+                  <span className="font-bold text-ink block">{item.totalPrice} ج.م</span>
+                  {originalLineTotal !== null && (
+                    <span className="text-[12px] text-ink-muted line-through block">
+                      {originalLineTotal} ج.م
+                    </span>
+                  )}
+                </div>
               </li>
             );
           })}
@@ -199,10 +217,31 @@ export const KitchenOrderTicket: React.FC<KitchenOrderTicketProps> = ({
       {(() => {
         const isFeeConfirmed =
           mode === 'tracking' && order.deliveryFeeSetByAdmin === true;
+        const promoSavings =
+          typeof order.promotionSavings === 'number' && order.promotionSavings > 0
+            ? order.promotionSavings
+            : 0;
+        const originalSub =
+          typeof order.originalSubtotal === 'number' && order.originalSubtotal > order.subtotal
+            ? order.originalSubtotal
+            : roundCurrencyEgp(order.subtotal + promoSavings);
+
         return (
           <div className="pt-3 border-t border-sand space-y-1.5 text-[15px]">
-            <div className="flex items-center justify-between text-ink-muted text-[13px]">
-              <span>المجموع الفرعي</span>
+            {promoSavings > 0 && (
+              <>
+                <div className="flex items-center justify-between text-ink-muted text-[13px] tabular-nums">
+                  <span>الأصناف قبل الخصم</span>
+                  <span className="line-through">{originalSub} ج.م</span>
+                </div>
+                <div className="flex items-center justify-between text-hibiscus font-bold text-[13px] tabular-nums">
+                  <span>توفير العروض والخصومات</span>
+                  <span>-{promoSavings} ج.م</span>
+                </div>
+              </>
+            )}
+            <div className="flex items-center justify-between text-ink-muted text-[13px] tabular-nums">
+              <span>{promoSavings > 0 ? 'صافي المنتجات بعد الخصم' : 'المجموع الفرعي'}</span>
               <span>{order.subtotal} ج.م</span>
             </div>
             <div className="flex items-center justify-between text-ink-muted text-[13px]">
@@ -217,7 +256,7 @@ export const KitchenOrderTicket: React.FC<KitchenOrderTicketProps> = ({
             </div>
             {order.discount > 0 && (
               <div className="flex items-center justify-between text-hibiscus font-semibold text-[13px]">
-                <span>الخصم</span>
+                <span>خصم إضافي</span>
                 <span>-{order.discount} ج.م</span>
               </div>
             )}

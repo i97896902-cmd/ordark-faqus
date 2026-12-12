@@ -75,6 +75,9 @@ function createRulesBackedEnv(rulesText: string): UnifiedTestEnv {
   if (!rulesText.includes('match /reviews/{orderId}')) {
     throw new Error('firestore.rules is missing /reviews/{orderId} rule');
   }
+  if (!rulesText.includes('match /discounts/{discountId}')) {
+    throw new Error('firestore.rules is missing /discounts/{discountId} rule');
+  }
 
   const store = new Map<string, Record<string, unknown>>();
   const keyOf = (col: string, id: string) => `${col}/${id}`;
@@ -115,6 +118,34 @@ function createRulesBackedEnv(rulesText: string): UnifiedTestEnv {
     typeof data.price === 'number' &&
     data.price > 0 &&
     data.price <= 50000;
+
+  const isValidDiscountFields = (data: Record<string, unknown>, discountId: string): boolean =>
+    data.id === discountId &&
+    typeof data.title === 'string' &&
+    data.title.length >= 1 &&
+    data.title.length <= 150 &&
+    (data.scope === 'store' || data.scope === 'product') &&
+    typeof data.storeId === 'string' &&
+    data.storeId.length >= 1 &&
+    data.storeId.length <= 128 &&
+    typeof data.storeName === 'string' &&
+    data.storeName.length >= 1 &&
+    data.storeName.length <= 150 &&
+    (data.scope === 'store' ||
+      (typeof data.productId === 'string' && data.productId.length >= 1 && data.productId.length <= 128)) &&
+    (!('productName' in data) || (typeof data.productName === 'string' && data.productName.length <= 150)) &&
+    typeof data.percentage === 'number' &&
+    data.percentage >= 1 &&
+    data.percentage <= 100 &&
+    typeof data.isActive === 'boolean' &&
+    (!('startsAt' in data) || (typeof data.startsAt === 'string' && data.startsAt.length <= 64)) &&
+    (!('endsAt' in data) || (typeof data.endsAt === 'string' && data.endsAt.length <= 64)) &&
+    typeof data.createdAt === 'string' &&
+    data.createdAt.length >= 10 &&
+    data.createdAt.length <= 64 &&
+    typeof data.updatedAt === 'string' &&
+    data.updatedAt.length >= 10 &&
+    data.updatedAt.length <= 64;
 
   const isValidNewOrder = (
     data: Record<string, unknown>,
@@ -162,9 +193,17 @@ function createRulesBackedEnv(rulesText: string): UnifiedTestEnv {
       data.status === 'new' &&
       data.paymentMethod === 'cash_on_delivery' &&
       data.paymentStatus === 'unpaid' &&
+      (!('originalSubtotal' in data) ||
+        (typeof data.originalSubtotal === 'number' &&
+          data.originalSubtotal >= 0 &&
+          data.originalSubtotal <= 100000)) &&
       typeof data.subtotal === 'number' &&
       data.subtotal >= 0 &&
       data.subtotal <= 100000 &&
+      (!('promotionSavings' in data) ||
+        (typeof data.promotionSavings === 'number' &&
+          data.promotionSavings >= 0 &&
+          data.promotionSavings <= 100000)) &&
       data.deliveryFee === 0 &&
       (!('deliveryFeeSetByAdmin' in data) || data.deliveryFeeSetByAdmin === false) &&
       typeof data.discount === 'number' &&
@@ -316,7 +355,20 @@ function createRulesBackedEnv(rulesText: string): UnifiedTestEnv {
             return true;
           }
 
-          if (diff.some((k) => ['total', 'items', 'subtotal', 'deliveryFee', 'deliveryFeeSetByAdmin', 'discount'].includes(k))) {
+          if (
+            diff.some((k) =>
+              [
+                'total',
+                'items',
+                'originalSubtotal',
+                'subtotal',
+                'deliveryFee',
+                'deliveryFeeSetByAdmin',
+                'promotionSavings',
+                'discount',
+              ].includes(k)
+            )
+          ) {
             return false;
           }
 
@@ -370,6 +422,13 @@ function createRulesBackedEnv(rulesText: string): UnifiedTestEnv {
       case 'settings': {
         if (op === 'read') return true;
         return isAdmin;
+      }
+
+      case 'discounts': {
+        if (op === 'read') return true;
+        if (op === 'create' || op === 'update') return isAdmin && isValidDiscountFields(newData, docId);
+        if (op === 'delete') return isAdmin;
+        return false;
       }
 
       case 'wallet_transactions': {
@@ -1324,6 +1383,149 @@ describe('Firestore Security Rules (@firebase/rules-unit-testing)', () => {
     // Public can no longer read hidden review directly, while Admin & author can
     await assertFails(publicDb.getDoc(publicDb.doc('reviews', 'ord-deliv-2')));
     await assertSucceeds(adminDb.getDoc(adminDb.doc('reviews', 'ord-deliv-2')));
+  });
+
+  it('19. allows public read of /discounts, restricts write/delete to admin, and validates percentage 1..100 & scope fields', async () => {
+    const publicDb = testEnv.unauthenticatedContext().firestore();
+    const customerDb = testEnv.authenticatedContext('cust-1').firestore();
+    const adminDb = testEnv.authenticatedContext('admin-1', { admin: true }).firestore();
+
+    const validStoreDiscount = {
+      id: 'disc-store-20',
+      title: 'خصم 20% على دونر علي',
+      scope: 'store',
+      storeId: 'store-doner-ali',
+      storeName: 'دونر علي',
+      percentage: 20,
+      isActive: true,
+      createdAt: '2026-12-12T10:00:00.000Z',
+      updatedAt: '2026-12-12T10:00:00.000Z',
+    };
+
+    // Customer cannot create a discount
+    await assertFails(
+      customerDb.setDoc(customerDb.doc('discounts', 'disc-store-20'), validStoreDiscount)
+    );
+
+    // Admin cannot create a discount with percentage outside 1..100 or missing productId on product scope
+    await assertFails(
+      adminDb.setDoc(adminDb.doc('discounts', 'disc-invalid-pct'), {
+        ...validStoreDiscount,
+        id: 'disc-invalid-pct',
+        percentage: 150,
+      })
+    );
+    await assertFails(
+      adminDb.setDoc(adminDb.doc('discounts', 'disc-zero-pct'), {
+        ...validStoreDiscount,
+        id: 'disc-zero-pct',
+        percentage: 0,
+      })
+    );
+    await assertFails(
+      adminDb.setDoc(adminDb.doc('discounts', 'disc-missing-prod'), {
+        ...validStoreDiscount,
+        id: 'disc-missing-prod',
+        scope: 'product',
+      })
+    );
+
+    // Admin can create and update valid store-wide and product-specific discounts
+    await assertSucceeds(
+      adminDb.setDoc(adminDb.doc('discounts', 'disc-store-20'), validStoreDiscount)
+    );
+    await assertSucceeds(
+      adminDb.setDoc(adminDb.doc('discounts', 'disc-prod-30'), {
+        id: 'disc-prod-30',
+        title: 'خصم 30% على شاورما دجاج',
+        scope: 'product',
+        storeId: 'store-doner-ali',
+        storeName: 'دونر علي',
+        productId: 'prod-1',
+        productName: 'شاورما دجاج',
+        percentage: 30,
+        isActive: true,
+        createdAt: '2026-12-12T10:00:00.000Z',
+        updatedAt: '2026-12-12T10:00:00.000Z',
+      })
+    );
+
+    // Public and customers can read active discounts
+    await assertSucceeds(publicDb.getDoc(publicDb.doc('discounts', 'disc-store-20')));
+    await assertSucceeds(customerDb.getDoc(customerDb.doc('discounts', 'disc-prod-30')));
+
+    // Customer cannot update or delete discounts
+    await assertFails(
+      customerDb.updateDoc(customerDb.doc('discounts', 'disc-store-20'), {
+        percentage: 99,
+      })
+    );
+    await assertFails(customerDb.deleteDoc(customerDb.doc('discounts', 'disc-store-20')));
+
+    // Admin can delete a discount
+    await assertSucceeds(adminDb.deleteDoc(adminDb.doc('discounts', 'disc-prod-30')));
+  });
+
+  it('20. validates non-negative promotionSavings on order creation and blocks customer from mutating promotionSavings/originalSubtotal', async () => {
+    const customerDb = testEnv.authenticatedContext('cust-1').firestore();
+
+    await assertFails(
+      customerDb.setDoc(customerDb.doc('orders', 'ord-neg-promo'), {
+        id: 'ord-neg-promo',
+        orderNumber: 'ORD-8801',
+        customerId: 'cust-1',
+        customerName: 'كريم أحمد',
+        customerPhone: '01012345678',
+        deliveryAddress: 'فاقوس — المنشية',
+        storeId: 'store-doner-ali',
+        storeName: 'دونر علي',
+        status: 'new',
+        paymentMethod: 'cash_on_delivery',
+        paymentStatus: 'unpaid',
+        originalSubtotal: 200,
+        subtotal: 160,
+        promotionSavings: -40,
+        deliveryFee: 0,
+        discount: 0,
+        total: 160,
+        items: [{ productId: 'p1', quantity: 1 }],
+        createdAt: '2026-12-12T10:00:00.000Z',
+        updatedAt: '2026-12-12T10:00:00.000Z',
+      })
+    );
+
+    await assertSucceeds(
+      customerDb.setDoc(customerDb.doc('orders', 'ord-valid-promo'), {
+        id: 'ord-valid-promo',
+        orderNumber: 'ORD-8802',
+        customerId: 'cust-1',
+        customerName: 'كريم أحمد',
+        customerPhone: '01012345678',
+        deliveryAddress: 'فاقوس — المنشية',
+        storeId: 'store-doner-ali',
+        storeName: 'دونر علي',
+        status: 'new',
+        paymentMethod: 'cash_on_delivery',
+        paymentStatus: 'unpaid',
+        originalSubtotal: 200,
+        subtotal: 160,
+        promotionSavings: 40,
+        deliveryFee: 0,
+        discount: 0,
+        total: 160,
+        items: [{ productId: 'p1', quantity: 1 }],
+        createdAt: '2026-12-12T10:00:00.000Z',
+        updatedAt: '2026-12-12T10:00:00.000Z',
+      })
+    );
+
+    await assertFails(
+      customerDb.updateDoc(customerDb.doc('orders', 'ord-valid-promo'), {
+        status: 'cancelled',
+        promotionSavings: 150,
+        updatedAt: '2026-12-12T10:05:00.000Z',
+      })
+    );
   });
 });
 

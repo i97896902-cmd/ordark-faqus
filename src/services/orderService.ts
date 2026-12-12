@@ -152,8 +152,20 @@ export async function createOrder(
     productId: it.productId || it.product?.id || 'custom-item-1',
     productName: it.productName || it.product?.name || 'منتج أوردرك',
     quantity: Math.max(1, Number(it.quantity) || 1),
+    ...(typeof it.originalUnitPrice === 'number'
+      ? { originalUnitPrice: Math.max(0, Number(it.originalUnitPrice) || 0) }
+      : {}),
     unitPrice: Math.max(0, Number(it.unitPrice) || 0),
     totalPrice: Math.max(0, Number(it.totalPrice) || 0),
+    ...(typeof it.discountPercent === 'number' && it.discountPercent > 0
+      ? { discountPercent: it.discountPercent }
+      : {}),
+    ...(typeof it.discountAmount === 'number' && it.discountAmount > 0
+      ? { discountAmount: it.discountAmount }
+      : {}),
+    ...(it.appliedDiscountId ? { appliedDiscountId: it.appliedDiscountId } : {}),
+    ...(it.appliedDiscountTitle ? { appliedDiscountTitle: it.appliedDiscountTitle } : {}),
+    ...(it.appliedDiscountScope ? { appliedDiscountScope: it.appliedDiscountScope } : {}),
     ...(it.storeId ? { storeId: it.storeId } : {}),
     ...(it.storeName ? { storeName: it.storeName } : {}),
     ...(it.selectedOptions && it.selectedOptions.length > 0
@@ -167,6 +179,11 @@ export async function createOrder(
     ? Math.max(0, Number(orderInput.deliveryFee) || 0)
     : 0;
   const rawSubtotal = Math.max(0, Number(orderInput.subtotal) || 0);
+  const rawOriginalSubtotal =
+    typeof orderInput.originalSubtotal === 'number' && orderInput.originalSubtotal >= rawSubtotal
+      ? orderInput.originalSubtotal
+      : rawSubtotal;
+  const rawPromotionSavings = Math.max(0, Number(orderInput.promotionSavings) || 0);
   const rawDiscount = Math.max(0, Number(orderInput.discount) || 0);
   const rawTotal = orderInput.deliveryFeeSetByAdmin
     ? Math.max(0, rawSubtotal + rawDeliveryFee - rawDiscount)
@@ -188,9 +205,11 @@ export async function createOrder(
           storeId: (orderInput.storeId || 'store-doner-ali').slice(0, 120),
           storeName: (orderInput.storeName || 'متجر أوردرك فاقوس').slice(0, 150),
           items: compactItems,
+          originalSubtotal: rawOriginalSubtotal,
           subtotal: rawSubtotal,
           deliveryFee: rawDeliveryFee,
           deliveryFeeSetByAdmin: Boolean(orderInput.deliveryFeeSetByAdmin),
+          promotionSavings: rawPromotionSavings,
           discount: rawDiscount,
           total: rawTotal,
           paymentMethod: 'cash_on_delivery',
@@ -208,8 +227,10 @@ export async function createOrder(
     customerPhone: validPhone,
     deliveryAddress: formattedAddress,
     items: compactItems,
+    originalSubtotal: rawOriginalSubtotal,
     deliveryFee: rawDeliveryFee,
     deliveryFeeSetByAdmin: Boolean(orderInput.deliveryFeeSetByAdmin),
+    promotionSavings: rawPromotionSavings,
     total: rawTotal,
     paymentMethod: 'cash_on_delivery',
     paymentStatus: 'unpaid',
@@ -243,7 +264,9 @@ export async function createOrder(
       paymentMethod: 'cash_on_delivery',
       paymentStatus: 'unpaid',
       deliveryPinHash,
+      originalSubtotal: Math.max(0, Number(normalized.originalSubtotal) || 0),
       subtotal: Math.max(0, Number(normalized.subtotal) || 0),
+      promotionSavings: Math.max(0, Number(normalized.promotionSavings) || 0),
       deliveryFee: normalized.deliveryFeeSetByAdmin
         ? Math.max(0, Number(normalized.deliveryFee) || 0)
         : 0,

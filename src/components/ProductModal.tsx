@@ -2,8 +2,10 @@ import React, { useState } from 'react';
 import { X, Plus, Minus, ShoppingBag, Check } from 'lucide-react';
 import { Product, Store, ProductOptionItem } from '../types';
 import { useCart } from '../context/CartContext';
+import { useDiscounts } from '../context/DiscountContext';
 import { useDialogAccessibility } from '../hooks/useDialogAccessibility';
 import { useInputFocusScroll, useVisualViewport } from '../hooks/useVisualViewport';
+import { roundCurrencyEgp } from '../../shared';
 
 interface ProductModalProps {
   product: Product | null;
@@ -17,6 +19,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
   onClose,
 }) => {
   const { addToCart, setIsCartDrawerOpen } = useCart();
+  const { getProductPricing } = useDiscounts();
   const isOpen = Boolean(product && store);
   const dialogRef = useDialogAccessibility(isOpen, onClose);
   const { viewportHeight } = useVisualViewport(isOpen);
@@ -64,8 +67,12 @@ export const ProductModal: React.FC<ProductModalProps> = ({
     });
   });
 
-  const unitPrice = product.price + optionsExtraCost;
-  const totalPrice = unitPrice * quantity;
+  const pricing = getProductPricing(product);
+  const originalUnitPrice = roundCurrencyEgp(pricing.originalPrice + optionsExtraCost);
+  const unitPrice = roundCurrencyEgp(pricing.finalPrice + optionsExtraCost);
+  const totalPrice = roundCurrencyEgp(unitPrice * quantity);
+  const totalOriginalPrice = roundCurrencyEgp(originalUnitPrice * quantity);
+  const totalSavings = roundCurrencyEgp(Math.max(0, totalOriginalPrice - totalPrice));
 
   const handleAddToCart = () => {
     const flatOptions: { groupName: string; itemName: string; price: number }[] = [];
@@ -146,6 +153,34 @@ export const ProductModal: React.FC<ProductModalProps> = ({
 
         {/* Scrollable Content with bottom clearance for footer & soft keyboard */}
         <div className="p-4 sm:p-5 pb-20 sm:pb-6 overflow-y-auto space-y-4 sm:space-y-5 flex-1">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-sand/60">
+            <div className="flex items-baseline gap-2 tabular-nums">
+              <span
+                className={`text-[20px] font-bold ${
+                  pricing.hasDiscount ? 'text-hibiscus' : 'text-ink'
+                }`}
+              >
+                {pricing.finalPrice} ج.م
+              </span>
+              {pricing.hasDiscount && (
+                <span className="text-[14px] text-ink-muted line-through">
+                  {pricing.originalPrice} ج.م
+                </span>
+              )}
+            </div>
+            {pricing.hasDiscount && (
+              <div className="flex items-center gap-2">
+                <span className="px-2.5 py-1 rounded-full bg-hibiscus text-white text-[12px] font-bold tabular-nums">
+                  خصم {pricing.discountPercent}%
+                </span>
+                {totalSavings > 0 && (
+                  <span className="text-[12px] font-bold text-brand tabular-nums">
+                    وفرت {totalSavings} ج.م
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
           <p className="text-[15px] text-ink-muted">{product.description}</p>
 
           {product.optionGroups?.map((group) => {
@@ -259,7 +294,14 @@ export const ProductModal: React.FC<ProductModalProps> = ({
               <ShoppingBag className="w-4 h-4 shrink-0" />
               <span className="text-[15px]">أضف للسلة</span>
             </div>
-            <span className="font-bold text-[17px] tabular-nums">{totalPrice} ج.م</span>
+            <div className="flex items-center gap-2 shrink-0 tabular-nums">
+              {totalSavings > 0 && (
+                <span className="text-[12px] text-white/75 line-through font-medium">
+                  {totalOriginalPrice} ج.م
+                </span>
+              )}
+              <span className="font-bold text-[17px]">{totalPrice} ج.م</span>
+            </div>
           </button>
         </div>
       </div>

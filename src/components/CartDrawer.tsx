@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import { useDialogAccessibility } from '../hooks/useDialogAccessibility';
+import { roundCurrencyEgp } from '../../shared';
 
 interface CartDrawerProps {
   onProceedToCheckout: () => void;
@@ -21,7 +22,9 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onProceedToCheckout }) =
     items,
     storesInCart,
     isMultiStore,
+    originalSubtotal,
     subtotal,
+    promotionSavings,
     totalItemsCount,
     isCartDrawerOpen,
     setIsCartDrawerOpen,
@@ -151,19 +154,45 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onProceedToCheckout }) =
                         </div>
 
                         <div className="space-y-2.5">
-                          {storeItems.map((item) => (
-                            <div
-                              key={item.id}
-                              className="p-2.5 bg-white border border-sand rounded-[8px] flex items-center justify-between gap-3"
-                            >
-                              <div className="flex-1 min-w-0">
-                                <h4 className="text-[15px] font-bold text-ink truncate">
-                                  {item.product.name}
-                                </h4>
-                                <div className="text-[15px] font-bold text-brand mt-0.5">
-                                  {item.totalPrice} ج.م
+                          {storeItems.map((item) => {
+                            const originalLineTotal = roundCurrencyEgp(
+                              (item.originalUnitPrice ?? item.unitPrice) * item.quantity
+                            );
+                            const hasItemDiscount =
+                              Boolean(item.discountPercent && item.discountPercent > 0) &&
+                              originalLineTotal > item.totalPrice;
+
+                            return (
+                              <div
+                                key={item.id}
+                                className="p-2.5 bg-white border border-sand rounded-[8px] flex items-center justify-between gap-3"
+                              >
+                                <div className="flex-1 min-w-0">
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    <h4 className="text-[15px] font-bold text-ink truncate">
+                                      {item.product.name}
+                                    </h4>
+                                    {hasItemDiscount && (
+                                      <span className="px-1.5 py-0.5 rounded-full bg-hibiscus text-white text-[11px] font-bold tabular-nums">
+                                        -{item.discountPercent}%
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="flex items-baseline gap-2 mt-0.5 tabular-nums">
+                                    <span
+                                      className={`text-[15px] font-bold ${
+                                        hasItemDiscount ? 'text-hibiscus' : 'text-brand'
+                                      }`}
+                                    >
+                                      {item.totalPrice} ج.م
+                                    </span>
+                                    {hasItemDiscount && (
+                                      <span className="text-[12px] text-ink-muted line-through">
+                                        {originalLineTotal} ج.م
+                                      </span>
+                                    )}
+                                  </div>
                                 </div>
-                              </div>
 
                               <div className="flex items-center bg-paper border border-sand rounded-[8px] p-0.5 shrink-0">
                                 <button
@@ -186,8 +215,9 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onProceedToCheckout }) =
                                   <Plus className="w-3.5 h-3.5" />
                                 </button>
                               </div>
-                            </div>
-                          ))}
+                              </div>
+                            );
+                          })}
                         </div>
                       </div>
                     );
@@ -210,10 +240,25 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onProceedToCheckout }) =
           {items.length > 0 && (
             <div className="p-4 sm:p-5 bg-paper border-t border-sand space-y-3.5 pb-safe">
               <div className="space-y-1.5 text-[15px] text-ink-muted">
-                <div className="flex justify-between">
-                  <span>المجموع الفرعي ({totalItemsCount} عناصر):</span>
-                  <span className="font-bold text-ink tabular-nums">{subtotal} ج.م</span>
-                </div>
+                {promotionSavings > 0 ? (
+                  <>
+                    <div className="flex justify-between">
+                      <span>الأصناف قبل الخصم ({totalItemsCount} عناصر):</span>
+                      <span className="font-semibold text-ink-muted line-through tabular-nums">
+                        {originalSubtotal} ج.م
+                      </span>
+                    </div>
+                    <div className="flex justify-between text-hibiscus font-bold text-[14px]">
+                      <span>توفير الخصومات:</span>
+                      <span className="tabular-nums">-{promotionSavings} ج.م</span>
+                    </div>
+                  </>
+                ) : (
+                  <div className="flex justify-between">
+                    <span>المجموع الفرعي ({totalItemsCount} عناصر):</span>
+                    <span className="font-bold text-ink tabular-nums">{subtotal} ج.م</span>
+                  </div>
+                )}
 
                 <div className="flex justify-between items-center">
                   <span className="flex items-center gap-1">

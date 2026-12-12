@@ -19,10 +19,15 @@ import { createOrderBodySchema, validatePostRequestAndBody } from './_schemas';
 import { SERVER_MESSAGES } from './_messages';
 import {
   COLLECTIONS,
+  DiscountRule,
+  DiscountScope,
+  DiscountSummarySnapshot,
   IDEMPOTENCY_KEY_REGEX,
   OPEN_ORDER_STATUSES,
   ORDER_LIMITS,
   OrderStatus,
+  resolveProductDiscount,
+  roundCurrencyEgp,
   sanitizeUserText,
 } from '../shared';
 import {
@@ -84,8 +89,14 @@ export interface PricingCouponInput {
 export interface VerifiedOrderItem {
   productId: string;
   productName: string;
+  originalUnitPrice: number;
   unitPrice: number;
   totalPrice: number;
+  discountPercent?: number;
+  discountAmount?: number;
+  appliedDiscountId?: string;
+  appliedDiscountTitle?: string;
+  appliedDiscountScope?: DiscountScope;
   quantity: number;
   storeId: string;
   storeName: string;
@@ -93,11 +104,14 @@ export interface VerifiedOrderItem {
 
 export interface CalculateOrderTotalsResult {
   verifiedItems: VerifiedOrderItem[];
+  originalSubtotal: number;
   subtotal: number;
   baseDeliveryFee: number;
   deliveryFee: number;
+  promotionSavings: number;
   discount: number;
   total: number;
+  appliedDiscountsSummary: DiscountSummarySnapshot[];
   appliedCouponCode?: string;
   firstOrderFreeDeliveryApplied?: boolean;
 }
@@ -139,6 +153,7 @@ export function calculateOrderTotals(params: {
   deliveryBaseFee?: unknown;
   items: OrderItemRequest[];
   products: Map<string, PricingProductInput> | Record<string, PricingProductInput>;
+  discounts?: ReadonlyArray<DiscountRule> | null;
   coupon?: PricingCouponInput | null;
   isFirstOrderEligible?: boolean;
   nowMs?: number;
@@ -147,6 +162,7 @@ export function calculateOrderTotals(params: {
     store,
     items,
     products,
+    discounts,
     coupon,
     isFirstOrderEligible: _isFirstOrderEligible = false,
     nowMs = Date.now(),
@@ -169,7 +185,10 @@ export function calculateOrderTotals(params: {
     return products[id];
   };
 
+  let originalSubtotal = 0;
   let subtotal = 0;
+  let promotionSavings = 0;
+  const appliedDiscountsMap = new Map<string, DiscountSummarySnapshot>();
   const verifiedItems: VerifiedOrderItem[] = [];
   const cumulativeQtyByProduct = new Map<string, number>();
 
@@ -209,15 +228,61 @@ export function calculateOrderTotals(params: {
     cumulativeQtyByProduct.set(cleanProdId, accumulatedQty);
 
     const qty = rawQty;
-    const unitPrice = Math.max(0, Number(prod.price) || 0);
-    const lineTotal = unitPrice * qty;
-    subtotal += lineTotal;
+    const resolved = resolveProductDiscount(
+      {
+        id: prod.id || cleanProdId,
+        storeId: prod.storeId,
+        name: prod.name,
+        price: prod.price,
+        isAvailable: prod.isAvailable,
+      },
+      discounts,
+      nowMs
+    );
+
+    const originalUnitPrice = resolved.originalPrice;
+    const unitPrice = resolved.finalPrice;
+    const lineOriginalTotal = roundCurrencyEgp(originalUnitPrice * qty);
+    const lineTotal = roundCurrencyEgp(unitPrice * qty);
+    const lineDiscountAmount = roundCurrencyEgp(Math.max(0, lineOriginalTotal - lineTotal));
+
+    originalSubtotal = roundCurrencyEgp(originalSubtotal + lineOriginalTotal);
+    subtotal = roundCurrencyEgp(subtotal + lineTotal);
+    promotionSavings = roundCurrencyEgp(promotionSavings + lineDiscountAmount);
+
+    if (resolved.appliedDiscount && lineDiscountAmount > 0) {
+      const rule = resolved.appliedDiscount;
+      const existingSnap = appliedDiscountsMap.get(rule.id);
+      if (existingSnap) {
+        existingSnap.savingsAmount = roundCurrencyEgp(
+          existingSnap.savingsAmount + lineDiscountAmount
+        );
+      } else {
+        appliedDiscountsMap.set(rule.id, {
+          discountId: rule.id,
+          title: rule.title,
+          scope: rule.scope,
+          percentage: resolved.discountPercent,
+          savingsAmount: lineDiscountAmount,
+        });
+      }
+    }
 
     verifiedItems.push({
       productId: prod.id || cleanProdId,
       productName: sanitizeUserText(prod.name || 'منتج', 120),
+      originalUnitPrice,
       unitPrice,
       totalPrice: lineTotal,
+      ...(resolved.discountPercent > 0 ? { discountPercent: resolved.discountPercent } : {}),
+      ...(lineDiscountAmount > 0 ? { discountAmount: lineDiscountAmount } : {}),
+      ...(resolved.appliedDiscount
+        ? {
+            appliedDiscountId: resolved.appliedDiscount.id,
+            appliedDiscountTitle: resolved.appliedDiscount.title,
+            appliedDiscountScope: resolved.appliedDiscount.scope,
+          }
+        : {}),
       quantity: qty,
       storeId,
       storeName,
@@ -266,15 +331,18 @@ export function calculateOrderTotals(params: {
   }
 
   const firstOrderFreeDeliveryApplied = false;
-  const total = Math.max(0, subtotal - productDiscount);
+  const total = roundCurrencyEgp(Math.max(0, subtotal - productDiscount));
 
   return {
     verifiedItems,
+    originalSubtotal,
     subtotal,
     baseDeliveryFee,
     deliveryFee,
+    promotionSavings,
     discount,
     total,
+    appliedDiscountsSummary: Array.from(appliedDiscountsMap.values()),
     appliedCouponCode,
     firstOrderFreeDeliveryApplied,
   };
@@ -432,15 +500,24 @@ export default async function handler(
       }
 
       let canUseAdminDb = hasServiceAccountCredentials();
+      const activeDiscounts: DiscountRule[] = [];
       if (canUseAdminDb) {
         try {
           const { adminDb } = getAdminServices();
-          const [storeSnap, settingsSnap, platformSettingsSnap, userPrivateSnap] = await Promise.all([
+          const [storeSnap, settingsSnap, platformSettingsSnap, userPrivateSnap, discountsSnap] = await Promise.all([
             adminDb.collection(COLLECTIONS.STORES).doc(storeId).get(),
             adminDb.collection(COLLECTIONS.SETTINGS).doc('general').get(),
             adminDb.collection(COLLECTIONS.SETTINGS).doc('platform_settings').get(),
             adminDb.collection(COLLECTIONS.USERS_PRIVATE).doc(decoded.uid).get(),
+            adminDb.collection(COLLECTIONS.DISCOUNTS).limit(100).get(),
           ]);
+
+          discountsSnap.forEach((d) => {
+            const data = d.data();
+            if (data) {
+              activeDiscounts.push({ ...(data as DiscountRule), id: d.id });
+            }
+          });
 
           if (storeSnap.exists) {
             storeData = storeSnap.data() || storeData;
@@ -556,6 +633,7 @@ export default async function handler(
           },
           items: body.items,
           products: productsMap,
+          discounts: activeDiscounts,
           coupon: resolvedCoupon,
         });
       } catch (validationErr) {
@@ -616,11 +694,16 @@ export default async function handler(
         storeId,
         storeName: sanitizeUserText(String(storeData.name || 'متجر أوردرك'), 120),
         items: pricing.verifiedItems,
+        originalSubtotal: pricing.originalSubtotal,
         subtotal: pricing.subtotal,
         deliveryFee: 0,
         deliveryFeeSetByAdmin: false,
+        promotionSavings: pricing.promotionSavings,
         discount: pricing.discount,
         total: pricing.total,
+        ...(pricing.appliedDiscountsSummary.length > 0
+          ? { appliedDiscountsSummary: pricing.appliedDiscountsSummary }
+          : {}),
         ...(pricing.appliedCouponCode ? { couponCode: pricing.appliedCouponCode } : {}),
         paymentMethod: 'cash_on_delivery' as const,
         paymentStatus: 'unpaid' as const,

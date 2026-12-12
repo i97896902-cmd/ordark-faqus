@@ -7,8 +7,13 @@ import React, {
   useRef,
   useCallback,
 } from 'react';
-import { Product, CartItem, Store } from '../types';
-import { STORAGE_KEYS } from '../../shared';
+import { Product, CartItem, Store, DiscountSummarySnapshot } from '../types';
+import {
+  STORAGE_KEYS,
+  resolveProductDiscount,
+  roundCurrencyEgp,
+} from '../../shared';
+import { useDiscounts } from './DiscountContext';
 
 export interface AddToCartPayload {
   product: Product;
@@ -46,10 +51,13 @@ interface CartContextType {
   storeName: string;
   storesInCart: CartStoreSummary[];
   isMultiStore: boolean;
+  originalSubtotal: number;
   subtotal: number;
   deliveryFee: number;
+  promotionSavings: number;
   discount: number;
   total: number;
+  appliedDiscountsSummary: DiscountSummarySnapshot[];
   totalItemsCount: number;
   isCartDrawerOpen: boolean;
   setIsCartDrawerOpen: (open: boolean) => void;
@@ -68,7 +76,9 @@ export const CART_STORAGE_KEY = STORAGE_KEYS.CART_ITEMS;
 const LEGACY_CART_STORAGE_KEY = STORAGE_KEYS.LEGACY_CART_ITEMS;
 
 export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [items, setItems] = useState<CartItem[]>(() => {
+  const { discounts, nowMs } = useDiscounts();
+
+  const [rawItems, setRawItems] = useState<CartItem[]>(() => {
     try {
       const currentSaved = localStorage.getItem(CART_STORAGE_KEY);
       if (currentSaved) {
@@ -100,6 +110,36 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, []);
 
+  // Always compute cart line prices dynamically against active discounts so toggling,
+  // editing, starting, or expiring a discount updates the cart immediately.
+  const items: CartItem[] = useMemo(() => {
+    return rawItems.map((item) => {
+      const optionsCost = (item.selectedOptions || []).reduce(
+        (acc, opt) => acc + (Number(opt.price) || 0),
+        0
+      );
+      const resolved = resolveProductDiscount(item.product, discounts, nowMs);
+      const originalUnitPrice = roundCurrencyEgp(resolved.originalPrice + optionsCost);
+      const unitPrice = roundCurrencyEgp(resolved.finalPrice + optionsCost);
+      const totalPrice = roundCurrencyEgp(unitPrice * item.quantity);
+      const discountSavingsPerUnit = roundCurrencyEgp(
+        Math.max(0, originalUnitPrice - unitPrice)
+      );
+
+      return {
+        ...item,
+        originalUnitPrice,
+        unitPrice,
+        totalPrice,
+        discountPercent: resolved.discountPercent > 0 ? resolved.discountPercent : undefined,
+        discountSavingsPerUnit:
+          discountSavingsPerUnit > 0 ? discountSavingsPerUnit : undefined,
+        appliedDiscountId: resolved.appliedDiscount?.id,
+        appliedDiscountTitle: resolved.appliedDiscount?.title,
+      };
+    });
+  }, [rawItems, discounts, nowMs]);
+
   const storesInCart: CartStoreSummary[] = useMemo(() => {
     const storeMap = new Map<string, CartStoreSummary>();
 
@@ -113,7 +153,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const existing = storeMap.get(storeId);
       if (existing) {
         existing.itemsCount += item.quantity;
-        existing.subtotal += item.totalPrice;
+        existing.subtotal = roundCurrencyEgp(existing.subtotal + item.totalPrice);
       } else {
         storeMap.set(storeId, {
           id: storeId,
@@ -148,11 +188,11 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   useEffect(() => {
     try {
-      localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(items));
+      localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(rawItems));
     } catch {
       // ignore storage quota errors
     }
-  }, [items]);
+  }, [rawItems]);
 
   const clearMultiStoreNotification = useCallback(() => {
     if (notificationTimerRef.current) {
@@ -168,8 +208,8 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const safeQty = Math.max(1, Math.min(50, Math.floor(Number(payload.quantity) || 1)));
 
       const isAddingFromNewStore =
-        items.length > 0 &&
-        !items.some((it) => (it.store?.id || it.product.storeId) === store.id);
+        rawItems.length > 0 &&
+        !rawItems.some((it) => (it.store?.id || it.product.storeId) === store.id);
 
       if (isAddingFromNewStore) {
         setMultiStoreNotification(
@@ -188,8 +228,10 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         (acc, opt) => acc + (Number(opt.price) || 0),
         0
       );
-      const unitPrice = Math.max(0, (Number(product.price) || 0) + optionsCost);
-      const totalPrice = unitPrice * safeQty;
+      const resolved = resolveProductDiscount(product, discounts, Date.now());
+      const originalUnitPrice = roundCurrencyEgp(resolved.originalPrice + optionsCost);
+      const unitPrice = roundCurrencyEgp(resolved.finalPrice + optionsCost);
+      const totalPrice = roundCurrencyEgp(unitPrice * safeQty);
 
       const optionsHash = selectedOptions
         .map((o) => `${o.groupName}:${o.itemName}`)
@@ -197,7 +239,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         .join('|');
       const cartItemId = `${store.id}_${product.id}_${optionsHash}`;
 
-      setItems((prev) => {
+      setRawItems((prev) => {
         const existingIdx = prev.findIndex((item) => item.id === cartItemId);
         const existingItem = existingIdx > -1 ? prev[existingIdx] : undefined;
         if (existingIdx > -1 && existingItem) {
@@ -205,8 +247,11 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
           const newQty = Math.min(50, existingItem.quantity + safeQty);
           copy[existingIdx] = {
             ...existingItem,
+            product,
             quantity: newQty,
-            totalPrice: newQty * unitPrice,
+            originalUnitPrice,
+            unitPrice,
+            totalPrice: roundCurrencyEgp(newQty * unitPrice),
             customerNotes: customerNotes || existingItem.customerNotes,
           };
           return copy;
@@ -226,6 +271,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
             quantity: safeQty,
             selectedOptions,
             customerNotes,
+            originalUnitPrice,
             unitPrice,
             totalPrice,
           },
@@ -234,11 +280,11 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       return true;
     },
-    [items]
+    [rawItems, discounts]
   );
 
   const removeFromCart = useCallback((cartItemId: string) => {
-    setItems((prev) => prev.filter((item) => item.id !== cartItemId));
+    setRawItems((prev) => prev.filter((item) => item.id !== cartItemId));
   }, []);
 
   const updateQuantity = useCallback(
@@ -249,13 +295,13 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return;
       }
       const clampedQty = Math.min(50, cleanQty);
-      setItems((prev) =>
+      setRawItems((prev) =>
         prev.map((item) =>
           item.id === cartItemId
             ? {
                 ...item,
                 quantity: clampedQty,
-                totalPrice: item.unitPrice * clampedQty,
+                totalPrice: roundCurrencyEgp(item.unitPrice * clampedQty),
               }
             : item
         )
@@ -265,13 +311,13 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   );
 
   const removeStoreFromCart = useCallback((storeId: string) => {
-    setItems((prev) =>
+    setRawItems((prev) =>
       prev.filter((item) => (item.store?.id || item.product.storeId) !== storeId)
     );
   }, []);
 
   const clearCart = useCallback(() => {
-    setItems([]);
+    setRawItems([]);
     try {
       localStorage.removeItem(CART_STORAGE_KEY);
       localStorage.removeItem(LEGACY_CART_STORAGE_KEY);
@@ -280,10 +326,50 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, []);
 
-  const subtotal = useMemo(
-    () => items.reduce((acc, item) => acc + item.totalPrice, 0),
+  const originalSubtotal = useMemo(
+    () =>
+      roundCurrencyEgp(
+        items.reduce(
+          (acc, item) => acc + (item.originalUnitPrice ?? item.unitPrice) * item.quantity,
+          0
+        )
+      ),
     [items]
   );
+
+  const subtotal = useMemo(
+    () => roundCurrencyEgp(items.reduce((acc, item) => acc + item.totalPrice, 0)),
+    [items]
+  );
+
+  const promotionSavings = useMemo(
+    () => roundCurrencyEgp(Math.max(0, originalSubtotal - subtotal)),
+    [originalSubtotal, subtotal]
+  );
+
+  const appliedDiscountsSummary: DiscountSummarySnapshot[] = useMemo(() => {
+    const map = new Map<string, DiscountSummarySnapshot>();
+    for (const item of items) {
+      if (!item.appliedDiscountId || !item.discountSavingsPerUnit) continue;
+      const lineSavings = roundCurrencyEgp(item.discountSavingsPerUnit * item.quantity);
+      if (lineSavings <= 0) continue;
+      const rule = discounts.find((d) => d.id === item.appliedDiscountId);
+      const existing = map.get(item.appliedDiscountId);
+      if (existing) {
+        existing.savingsAmount = roundCurrencyEgp(existing.savingsAmount + lineSavings);
+      } else {
+        map.set(item.appliedDiscountId, {
+          discountId: item.appliedDiscountId,
+          title: item.appliedDiscountTitle || rule?.title || 'خصم',
+          scope: rule?.scope || 'product',
+          percentage: item.discountPercent || rule?.percentage || 0,
+          savingsAmount: lineSavings,
+        });
+      }
+    }
+    return Array.from(map.values());
+  }, [items, discounts]);
+
   const totalItemsCount = useMemo(
     () => items.reduce((acc, item) => acc + item.quantity, 0),
     [items]
@@ -303,10 +389,13 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         storeName: currentStore?.name || 'متجر أوردرك',
         storesInCart,
         isMultiStore,
+        originalSubtotal,
         subtotal,
         deliveryFee,
+        promotionSavings,
         discount,
         total,
+        appliedDiscountsSummary,
         totalItemsCount,
         isCartDrawerOpen,
         setIsCartDrawerOpen,

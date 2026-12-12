@@ -1,6 +1,7 @@
 import React from 'react';
 import { Plus } from 'lucide-react';
 import { Product } from '../types';
+import { useDiscounts } from '../context/DiscountContext';
 
 interface ProductCardProps {
   product: Product;
@@ -8,16 +9,14 @@ interface ProductCardProps {
 }
 
 export const ProductCard: React.FC<ProductCardProps> = ({ product, onSelect }) => {
+  const { getProductPricing } = useDiscounts();
+  const pricing = getProductPricing(product);
+
   const hasOptions = Boolean(product.optionGroups && product.optionGroups.length > 0);
-  const hasDiscount =
-    typeof product.originalPrice === 'number' && product.originalPrice > product.price;
-  const discountPercent = hasDiscount
-    ? Math.round(
-        (((product.originalPrice as number) - product.price) /
-          (product.originalPrice as number)) *
-          100
-      )
-    : 0;
+  const hasDiscount = pricing.hasDiscount && pricing.discountPercent > 0;
+  const discountPercent = pricing.discountPercent;
+  const finalPrice = pricing.finalPrice;
+  const originalPrice = pricing.originalPrice;
 
   return (
     <article
@@ -29,7 +28,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onSelect }) =
         type="button"
         onClick={() => onSelect(product)}
         aria-label={`عرض تفاصيل ${product.name}`}
-        className="w-full text-start flex flex-col gap-1.5 focus:outline-none"
+        className="w-full text-start flex flex-col gap-1.5 focus:outline-none cursor-pointer"
       >
         {/* Product Header */}
         <div className="flex items-start justify-between gap-2 w-full">
@@ -37,15 +36,16 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onSelect }) =
             {product.name}
           </h4>
           <div className="flex items-center gap-1.5 shrink-0">
-            {!product.isAvailable && (
+            {!product.isAvailable ? (
               <span className="px-2 py-0.5 rounded-full bg-sand/70 text-ink-muted text-[12px] font-bold">
                 نفد حالياً
               </span>
-            )}
-            {hasDiscount && (
-              <span className="px-2 py-0.5 rounded-full bg-hibiscus text-white text-[13px] font-semibold">
-                -{discountPercent}%
-              </span>
+            ) : (
+              hasDiscount && (
+                <span className="px-2.5 py-0.5 rounded-full bg-hibiscus text-white text-[12px] font-bold tabular-nums">
+                  خصم {discountPercent}%
+                </span>
+              )
             )}
           </div>
         </div>
@@ -59,18 +59,18 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onSelect }) =
 
       {/* Price & Add to Cart Button (>= 44px height) */}
       <div className="pt-2.5 border-t border-sand flex items-center justify-between gap-2">
-        <div className="flex items-baseline gap-1.5">
+        <div className="flex items-baseline gap-1.5 flex-wrap tabular-nums">
           <span
             className={`text-[17px] font-bold ${
               hasDiscount ? 'text-hibiscus' : 'text-ink'
             }`}
           >
-            {product.price}
+            {finalPrice}
           </span>
           <span className="text-[13px] font-medium text-ink-muted">ج.م</span>
           {hasDiscount && (
             <span className="text-[13px] text-ink-muted line-through ms-1">
-              {product.originalPrice} ج.م
+              {originalPrice} ج.م
             </span>
           )}
         </div>
@@ -82,7 +82,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onSelect }) =
           aria-label={
             hasOptions ? `اختيار إضافات ${product.name}` : `أضف ${product.name} للسلة`
           }
-          className="min-h-[44px] px-4 bg-brand active:bg-brand-deep text-white text-[13px] font-semibold rounded-[8px] flex items-center justify-center gap-1.5 transition-colors disabled:opacity-40"
+          className="min-h-[44px] px-4 bg-brand active:bg-brand-deep text-white text-[13px] font-semibold rounded-[8px] flex items-center justify-center gap-1.5 transition-colors disabled:opacity-40 shrink-0 cursor-pointer"
         >
           <Plus className="w-4 h-4 shrink-0" />
           <span>{hasOptions ? 'اختر الحجم' : 'أضف للسلة'}</span>

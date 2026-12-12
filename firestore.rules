@@ -86,6 +86,24 @@ service cloud.firestore {
       );
     }
 
+    function isValidDiscountFields(data, discountId) {
+      return ('id' in data) && data.id == discountId &&
+        ('title' in data) && data.title is string && data.title.size() >= 1 && data.title.size() <= 150 &&
+        ('scope' in data) && data.scope in ['store', 'product'] &&
+        ('storeId' in data) && data.storeId is string && data.storeId.size() >= 1 && data.storeId.size() <= 128 &&
+        ('storeName' in data) && data.storeName is string && data.storeName.size() >= 1 && data.storeName.size() <= 150 &&
+        (data.scope == 'store' || (
+          ('productId' in data) && data.productId is string && data.productId.size() >= 1 && data.productId.size() <= 128
+        )) &&
+        (!('productName' in data) || (data.productName is string && data.productName.size() <= 150)) &&
+        ('percentage' in data) && data.percentage is number && data.percentage >= 1 && data.percentage <= 100 &&
+        ('isActive' in data) && data.isActive is bool &&
+        (!('startsAt' in data) || (data.startsAt is string && data.startsAt.size() <= 64)) &&
+        (!('endsAt' in data) || (data.endsAt is string && data.endsAt.size() <= 64)) &&
+        ('createdAt' in data) && data.createdAt is string && data.createdAt.size() >= 10 && data.createdAt.size() <= 64 &&
+        ('updatedAt' in data) && data.updatedAt is string && data.updatedAt.size() >= 10 && data.updatedAt.size() <= 64;
+    }
+
     // Validated creation of a new Cash-on-Delivery order by a customer or guest
     function isValidNewOrder(data, orderId) {
       return ('id' in data) && data.id == orderId &&
@@ -100,7 +118,9 @@ service cloud.firestore {
         ('status' in data) && data.status == 'new' &&
         ('paymentMethod' in data) && data.paymentMethod == 'cash_on_delivery' &&
         ('paymentStatus' in data) && data.paymentStatus == 'unpaid' &&
+        (!('originalSubtotal' in data) || (data.originalSubtotal is number && data.originalSubtotal >= 0 && data.originalSubtotal <= 100000)) &&
         ('subtotal' in data) && data.subtotal is number && data.subtotal >= 0 && data.subtotal <= 100000 &&
+        (!('promotionSavings' in data) || (data.promotionSavings is number && data.promotionSavings >= 0 && data.promotionSavings <= 100000)) &&
         ('deliveryFee' in data) && data.deliveryFee == 0 &&
         (!('deliveryFeeSetByAdmin' in data) || data.deliveryFeeSetByAdmin == false) &&
         ('total' in data) && data.total is number && data.total >= 0 && data.total <= 100000 &&
@@ -149,9 +169,11 @@ service cloud.firestore {
       return !request.resource.data.diff(resource.data).affectedKeys().hasAny([
         'total',
         'items',
+        'originalSubtotal',
         'subtotal',
         'deliveryFee',
         'deliveryFeeSetByAdmin',
+        'promotionSavings',
         'discount'
       ]);
     }
@@ -353,6 +375,13 @@ service cloud.firestore {
       allow get: if true;
       allow list: if hasBoundedQueryLimit();
       allow create, update: if isAdmin() && isValidOfferFields(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /discounts/{discountId} {
+      allow get: if true;
+      allow list: if hasBoundedQueryLimit();
+      allow create, update: if isAdmin() && isValidDiscountFields(request.resource.data, discountId);
       allow delete: if isAdmin();
     }
 

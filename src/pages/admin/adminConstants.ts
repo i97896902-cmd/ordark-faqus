@@ -27,6 +27,7 @@ export type AdminTabId =
   | 'orders'
   | 'customers'
   | 'catalog'
+  | 'discounts'
   | 'offers'
   | 'banners'
   | 'reviews'

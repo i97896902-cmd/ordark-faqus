@@ -2,6 +2,7 @@ import React from 'react';
 import { Heart, Star, Bike } from 'lucide-react';
 import { Store } from '../types';
 import { useAuth } from '../context/AuthContext';
+import { useDiscounts } from '../context/DiscountContext';
 import { buildRouteUrl, isPlainLeftClick } from '../utils/navigation';
 
 interface StoreCardProps {
@@ -36,6 +37,8 @@ export function formatDeliveryTimeRange(minutes: number): string {
 
 export const StoreCard: React.FC<StoreCardProps> = ({ store, onClick }) => {
   const { toggleFavoriteStore, isStoreFavorited } = useAuth();
+  const { getStoreWideDiscount } = useDiscounts();
+  const storeDiscount = getStoreWideDiscount(store.id);
   const favorited = isStoreFavorited(store.id);
   const isStoreOpen = store.isOpen && store.status === 'active';
 
@@ -91,11 +94,17 @@ export const StoreCard: React.FC<StoreCardProps> = ({ store, onClick }) => {
             }`}
           />
 
-          {/* Closed Store Badge */}
-          {!isStoreOpen && (
+          {/* Closed or Active Store-Wide Discount Badge (max 1 tag) */}
+          {!isStoreOpen ? (
             <span className="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-full bg-ink/85 text-paper text-[13px] font-bold">
               مغلق حاليًا
             </span>
+          ) : (
+            storeDiscount && (
+              <span className="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-full bg-hibiscus text-paper text-[13px] font-bold tabular-nums shadow-xs">
+                خصم {storeDiscount.percentage}%
+              </span>
+            )
           )}
 
           {/* White Rating Pill at Bottom-Right of Image */}

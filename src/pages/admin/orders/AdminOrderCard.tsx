@@ -503,32 +503,62 @@ export const AdminOrderCard: React.FC<AdminOrderCardProps> = ({
               </div>
 
               <div className="divide-y divide-[#EFF2F0] text-[13px]">
-                {ord.items.map((it, idx) => (
-                  <div key={idx} className="py-2 flex items-start justify-between gap-2">
-                    <div>
-                      <span className="font-bold text-[#0B6B4C] font-mono">
-                        {it.quantity}×{' '}
-                      </span>
-                      <span className="font-semibold text-[#17231E]">{it.productName}</span>
-                      {it.selectedOptionsSummary && (
-                        <div className="text-[13px] text-[#5C6D65]">
-                          ({it.selectedOptionsSummary})
-                        </div>
-                      )}
-                      {it.customerNotes && (
-                        <div className="text-[13px] text-[#B45309]">
-                          ملاحظة: {it.customerNotes}
-                        </div>
-                      )}
+                {ord.items.map((it, idx) => {
+                  const origLine =
+                    typeof it.originalUnitPrice === 'number' && it.originalUnitPrice > it.unitPrice
+                      ? Math.round(it.originalUnitPrice * it.quantity * 100) / 100
+                      : null;
+                  return (
+                    <div key={idx} className="py-2 flex items-start justify-between gap-2">
+                      <div>
+                        <span className="font-bold text-[#0B6B4C] font-mono">
+                          {it.quantity}×{' '}
+                        </span>
+                        <span className="font-semibold text-[#17231E]">{it.productName}</span>
+                        {typeof it.discountPercent === 'number' && it.discountPercent > 0 && (
+                          <span className="ms-1.5 px-1.5 py-0.5 rounded-full bg-[#FDF0F1] text-[#C82333] text-[11px] font-bold">
+                            خصم {it.discountPercent}%
+                          </span>
+                        )}
+                        {it.selectedOptionsSummary && (
+                          <div className="text-[13px] text-[#5C6D65]">
+                            ({it.selectedOptionsSummary})
+                          </div>
+                        )}
+                        {it.customerNotes && (
+                          <div className="text-[13px] text-[#B45309]">
+                            ملاحظة: {it.customerNotes}
+                          </div>
+                        )}
+                      </div>
+                      <div className="text-end shrink-0 font-mono tabular-nums">
+                        <span className="font-bold text-[#17231E] block">{it.totalPrice} ج.م</span>
+                        {origLine !== null && (
+                          <span className="text-[11px] text-[#7B8B83] line-through block">
+                            {origLine} ج.م
+                          </span>
+                        )}
+                      </div>
                     </div>
-                    <span className="font-bold text-[#17231E] font-mono tabular-nums shrink-0">
-                      {it.totalPrice} ج.م
-                    </span>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
 
               <div className="pt-2 border-t border-[#EFF2F0] text-[13px] space-y-1">
+                {typeof ord.promotionSavings === 'number' && ord.promotionSavings > 0 && (
+                  <>
+                    <div className="flex justify-between text-[#5C6D65]">
+                      <span>الأصناف قبل الخصم:</span>
+                      <span className="font-mono tabular-nums line-through">
+                        {ord.originalSubtotal ?? ord.subtotal + ord.promotionSavings} ج.م
+                      </span>
+                    </div>
+                    <div className="flex justify-between text-[#C82333] font-bold">
+                      <span>توفير الخصومات:</span>
+                      <span className="font-mono tabular-nums">-{ord.promotionSavings} ج.م</span>
+                    </div>
+                  </>
+                )}
                 <div className="flex justify-between text-[#5C6D65]">
                   <span>المجموع الفرعي:</span>
                   <span className="font-bold text-[#17231E] font-mono tabular-nums">
@@ -543,7 +573,7 @@ export const AdminOrderCard: React.FC<AdminOrderCardProps> = ({
                 </div>
                 {ord.discount > 0 && (
                   <div className="flex justify-between text-[#0B6B4C] font-bold">
-                    <span>الخصم:</span>
+                    <span>خصم إضافي:</span>
                     <span className="font-mono tabular-nums">-{ord.discount} ج.م</span>
                   </div>
                 )}

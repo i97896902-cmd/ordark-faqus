@@ -1,3 +1,18 @@
+import type {
+  DiscountLifecycleStatus,
+  DiscountRule,
+  DiscountScope,
+  DiscountSummarySnapshot,
+} from '../../shared/discounts';
+
+export type {
+  DiscountLifecycleStatus,
+  DiscountRule,
+  DiscountScope,
+  DiscountSummarySnapshot,
+};
+export type Discount = DiscountRule;
+
 export type UserRole = 'customer' | 'admin';
 
 export interface Address {
@@ -123,8 +138,13 @@ export interface CartItem {
     price: number;
   }[];
   customerNotes?: string;
+  originalUnitPrice?: number;
   unitPrice: number;
   totalPrice: number;
+  discountPercent?: number;
+  discountSavingsPerUnit?: number;
+  appliedDiscountId?: string;
+  appliedDiscountTitle?: string;
 }
 
 export type PaymentMethod = 'cash_on_delivery';
@@ -212,8 +232,14 @@ export interface Order {
     productId: string;
     productName: string;
     quantity: number;
+    originalUnitPrice?: number;
     unitPrice: number;
     totalPrice: number;
+    discountPercent?: number;
+    discountAmount?: number;
+    appliedDiscountId?: string;
+    appliedDiscountTitle?: string;
+    appliedDiscountScope?: DiscountScope;
     storeId?: string;
     storeName?: string;
     selectedOptionsSummary?: string;
@@ -226,11 +252,14 @@ export interface Order {
     }[];
     notes?: string;
   }[];
+  originalSubtotal?: number;
   subtotal: number;
   deliveryFee: number;
   deliveryFeeSetByAdmin?: boolean;
+  promotionSavings?: number;
   discount: number;
   total: number;
+  appliedDiscountsSummary?: DiscountSummarySnapshot[];
   couponCode?: string;
   paymentMethod: PaymentMethod;
   paymentStatus: PaymentStatus;

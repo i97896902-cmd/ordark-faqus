@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   Info,
   AlertCircle,
+  Tag,
 } from 'lucide-react';
 import { Store, Product, OrderReview } from '../types';
 import { getProductsByStore, getInstantProductsByStore } from '../services/productService';
@@ -20,6 +21,7 @@ import { ProductCard } from '../components/ProductCard';
 import { ProductModal } from '../components/ProductModal';
 import { StoreReviewsSection } from '../components/StoreReviewsSection';
 import { useAuth } from '../context/AuthContext';
+import { useDiscounts } from '../context/DiscountContext';
 
 interface StoreDetailPageProps {
   store: Store;
@@ -28,6 +30,8 @@ interface StoreDetailPageProps {
 
 export const StoreDetailPage: React.FC<StoreDetailPageProps> = ({ store, onBack }) => {
   const { isStoreFavorited, toggleFavoriteStore } = useAuth();
+  const { getStoreWideDiscount, getProductPricing } = useDiscounts();
+  const storeWideDiscount = getStoreWideDiscount(store.id);
   const [products, setProducts] = useState<Product[]>(() => getInstantProductsByStore(store.id));
   const [loading, setLoading] = useState<boolean>(() => getInstantProductsByStore(store.id).length === 0);
   const [searchQuery, setSearchQuery] = useState('');
@@ -83,6 +87,22 @@ export const StoreDetailPage: React.FC<StoreDetailPageProps> = ({ store, onBack 
     reviewStats.reviewCount > 0 ? reviewStats.averageRating : store.ratingScore;
   const effectiveRatingCount =
     reviewStats.reviewCount > 0 ? reviewStats.reviewCount : store.ratingCount;
+
+  const discountHighlight = useMemo(() => {
+    let discountedCount = 0;
+    let maxPercent = storeWideDiscount?.percentage || 0;
+    for (const p of products) {
+      if (p.isAvailable === false) continue;
+      const pricing = getProductPricing(p);
+      if (pricing.hasDiscount && pricing.discountPercent > 0) {
+        discountedCount += 1;
+        if (pricing.discountPercent > maxPercent) {
+          maxPercent = pricing.discountPercent;
+        }
+      }
+    }
+    return { discountedCount, maxPercent };
+  }, [products, getProductPricing, storeWideDiscount]);
 
   // Extract unique categories from store products
   const productCategories = useMemo(() => {
@@ -300,6 +320,32 @@ export const StoreDetailPage: React.FC<StoreDetailPageProps> = ({ store, onBack 
           </div>
         </div>
       </div>
+
+      {(storeWideDiscount || discountHighlight.discountedCount > 0) && (
+        <div
+          role="status"
+          className="rounded-[14px] bg-hibiscus-light border border-hibiscus/25 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-ink"
+        >
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-[10px] bg-hibiscus text-white flex items-center justify-center shrink-0">
+              <Tag className="w-4 h-4" />
+            </div>
+            <div>
+              <div className="text-[14px] font-bold text-ink">
+                {storeWideDiscount
+                  ? `خصم ${storeWideDiscount.percentage}% على جميع الأصناف المتاحة في ${store.name}`
+                  : `تخفيضات نشطة حتى ${discountHighlight.maxPercent}% داخل القائمة`}
+              </div>
+              <div className="text-[12px] text-ink-muted">
+                تُطبق الأسعار المخفضة تلقائياً في القائمة وسلة المشتريات ({discountHighlight.discountedCount} صنف مخفض)
+              </div>
+            </div>
+          </div>
+          <span className="px-3 py-1 rounded-full bg-hibiscus text-white text-[12px] font-bold tabular-nums">
+            خصم حتى {discountHighlight.maxPercent}%
+          </span>
+        </div>
+      )}
 
       {/* Product Search & Categories Navigation */}
       <div className="sticky top-14 sm:top-16 z-30 bg-paper pt-2.5 pb-2.5 space-y-3 border-b border-sand">
