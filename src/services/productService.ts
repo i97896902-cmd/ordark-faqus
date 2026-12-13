@@ -39,23 +39,47 @@ function isLegacyDemoProduct(prod: Partial<Product>): boolean {
   return false;
 }
 
+// Corrected section labels for the 1890 menu. Kept here so rows stored in
+// Firestore with the old wording render with the corrected names.
+const CATEGORY_LABEL_FIXES: Record<string, string> = {
+  'بابا': 'بايا',
+  'الكالزوني': 'الكاليزوني',
+};
+
+function fixCategoryLabel(category: string): string {
+  return CATEGORY_LABEL_FIXES[category] ?? category;
+}
+
+function fixDescriptionCategory(description: string, oldCategory: string): string {
+  const newCategory = CATEGORY_LABEL_FIXES[oldCategory];
+  if (!newCategory) return description;
+  const suffix = ` - ${oldCategory}`;
+  return description.endsWith(suffix)
+    ? `${description.slice(0, description.length - suffix.length)} - ${newCategory}`
+    : description;
+}
+
 function normalizeProductText(prod: Product): Product {
   const normalizedName = prod.name
     ? prod.name
         .replace(/السايحة/g, 'الذائبة')
         .replace(/نعناع فريش/g, 'بالنعناع الطازج')
     : prod.name;
-  const normalizedDesc = prod.description
+  const rawDesc = prod.description
     ? prod.description
         .replace(/ساندوتشين صاج مقطعين قطع/g, 'ساندوتشان صاج مقطعان')
         .replace(/السايحة/g, 'الذائبة')
         .replace(/عصير مانجو فريش/g, 'عصير مانجو طازج')
     : prod.description;
+  const normalizedDesc = rawDesc
+    ? fixDescriptionCategory(rawDesc, prod.category || '')
+    : rawDesc;
 
   return {
     ...prod,
     name: normalizedName,
     description: normalizedDesc,
+    category: prod.category ? fixCategoryLabel(prod.category) : prod.category,
     image: '',
   };
 }
