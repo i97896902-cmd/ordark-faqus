@@ -33,8 +33,8 @@ const FAQS: FAQItem[] = [
   },
   {
     category: 'الدفع والأموال',
-    q: 'ما هي طرق الدفع المتاحة في أوردرك فاقوس؟',
-    a: 'جميع الطلبات في منصة أوردرك فاقوس تُدفع كاش عند الاستلام فقط عند استلام طلبك.',
+    q: 'ما هي طرق الدفع المتاحة في اوردارك؟',
+    a: 'جميع الطلبات في منصة اوردارك تُدفع كاش عند الاستلام فقط عند استلام طلبك.',
   },
   {
     category: 'خدمة هاتلي',
@@ -44,7 +44,7 @@ const FAQS: FAQItem[] = [
   {
     category: 'الشكاوى والضمان',
     q: 'ماذا أفعل إذا كان الطلب ينقصه صنف أو غير مطابق؟',
-    a: `خدمة عملاء أوردرك معك دائماً! يمكنك إرسال شكوى فورية من هذه الصفحة أو التواصل مباشرة مع ${COMPLAINTS_CONTACT.fullName} (${COMPLAINTS_CONTACT.role}) على رقم الشكاوى ${COMPLAINTS_CONTACT.phone} (اتصال أو واتساب) وسنقوم فوراً بالتواصل مع المتجر وإرسال الصنف الناقص أو تعويضك.`,
+    a: `خدمة عملاء اوردارك معك دائماً! يمكنك إرسال شكوى فورية من هذه الصفحة أو التواصل مباشرة مع ${COMPLAINTS_CONTACT.fullName} (${COMPLAINTS_CONTACT.role}) على رقم الشكاوى ${COMPLAINTS_CONTACT.phone} (اتصال أو واتساب) وسنقوم فوراً بالتواصل مع المتجر وإرسال الصنف الناقص أو تعويضك.`,
   },
 ];
 
@@ -59,7 +59,7 @@ export const HelpSupportPage: React.FC = () => {
   >([
     {
       sender: 'bot',
-      text: 'أهلاً بك في الدعم الفني المباشر لمنصة أوردرك فاقوس 🇪🇬! كيف أستطيع مساعدتك بخصوص طلبك اليوم؟',
+      text: 'أهلاً بك في الدعم الفني المباشر لمنصة اوردارك 🇪🇬! كيف أستطيع مساعدتك بخصوص طلبك اليوم؟',
       time: 'الآن',
     },
   ]);
@@ -85,7 +85,7 @@ export const HelpSupportPage: React.FC = () => {
 
     // Realistic smart response
     setTimeout(() => {
-      let reply = 'شكراً لتواصلك مع أوردرك فاقوس. لقد تم تسجيل استفسارك وجارٍ متابعته مع فريق العمليات والتوصيل.';
+      let reply = 'شكراً لتواصلك مع اوردارك. لقد تم تسجيل استفسارك وجارٍ متابعته مع فريق العمليات والتوصيل.';
 
       const lower = userText.toLowerCase();
       if (lower.includes('تأخر') || lower.includes('تاخر') || lower.includes('فين الطلب') || lower.includes('أوردر')) {
@@ -93,7 +93,7 @@ export const HelpSupportPage: React.FC = () => {
       } else if (lower.includes('شكو') || lower.includes('مشكلة') || lower.includes('رقم') || lower.includes('تواصل') || lower.includes('نجيب')) {
         reply = `رقم الشكاوى المباشر تابع لـ ${COMPLAINTS_CONTACT.fullName}: ${COMPLAINTS_CONTACT.phone} (متاح اتصال مباشر أو واتساب).`;
       } else if (lower.includes('كاش') || lower.includes('فودافون') || lower.includes('انستاباي') || lower.includes('دفع')) {
-        reply = 'طريقة الدفع المتاحة في أوردرك فاقوس هي الدفع كاش عند الاستلام فقط.';
+        reply = 'طريقة الدفع المتاحة في اوردارك هي الدفع كاش عند الاستلام فقط.';
       } else if (lower.includes('كوبون') || lower.includes('خصم') || lower.includes('كود') || lower.includes('توصيل') || lower.includes('عرض')) {
         reply = 'لا يوجد عروض أو خصومات متاحة الآن. يتم تحديد سعر التوصيل بواسطة الإدارة حسب موقعك بعد تأكيد الطلب.';
       } else if (lower.includes('شغل') || lower.includes('متجر') || lower.includes('انضم')) {
@@ -122,13 +122,13 @@ export const HelpSupportPage: React.FC = () => {
         <div className="relative z-10 space-y-2">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold bg-warning-light text-ink">
             <Headphones className="w-3.5 h-3.5" />
-            مركز مساعدة أوردرك فاقوس 24/7
+            مركز مساعدة اوردارك 24/7
           </div>
           <h1 className="text-2xl sm:text-3xl font-bold text-white">
             كيف يمكننا مساعدتك اليوم؟
           </h1>
           <p className="text-xs sm:text-sm text-paper max-w-xl">
-            فريق خدمة عملاء أوردرك في خدمتك على مدار الساعة لضمان أفضل تجربة توصيل في فاقوس ومحافظة الشرقية.
+            فريق خدمة عملاء اوردارك في خدمتك على مدار الساعة لضمان أفضل تجربة توصيل في فاقوس ومحافظة الشرقية.
           </p>
         </div>
       </div>
@@ -174,7 +174,7 @@ export const HelpSupportPage: React.FC = () => {
             <ShieldCheck className="w-6 h-6" />
           </div>
           <div>
-            <div className="text-xs font-bold text-ink">ضمان أوردرك الذهبي</div>
+            <div className="text-xs font-bold text-ink">ضمان اوردارك الذهبي</div>
             <div className="text-[13px] text-ink-muted">تعويض فوري لأي أوردر متأخر أو ناقص</div>
             <div className="text-xs text-warning font-bold mt-1">100% رضا مضمون</div>
           </div>
@@ -194,7 +194,7 @@ export const HelpSupportPage: React.FC = () => {
                 م
               </div>
               <div>
-                <div className="text-xs font-bold">مريم - خدمة عملاء أوردرك فاقوس</div>
+                <div className="text-xs font-bold">مريم - خدمة عملاء اوردارك</div>
                 <div className="text-[13px] text-paper flex items-center gap-1">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
                   متصلة الآن للمساعدة
@@ -274,7 +274,7 @@ export const HelpSupportPage: React.FC = () => {
               <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
                 <a
                   href={`${COMPLAINTS_CONTACT.whatsappUrl}?text=${encodeURIComponent(
-                    `مرحباً ${COMPLAINTS_CONTACT.fullName}، أود متابعة شكوى بخصوص أوردرك فاقوس`
+                    `مرحباً ${COMPLAINTS_CONTACT.fullName}، أود متابعة شكوى بخصوص اوردارك`
                   )}`}
                   target="_blank"
                   rel="noopener noreferrer"
@@ -355,7 +355,7 @@ export const HelpSupportPage: React.FC = () => {
       <div className="space-y-4 pt-4">
         <div className="flex items-center gap-2">
           <HelpCircle className="w-5 h-5 text-brand" />
-          <h2 className="text-lg font-bold text-ink">الأسئلة الأكثر شيوعاً حول أوردرك فاقوس</h2>
+          <h2 className="text-lg font-bold text-ink">الأسئلة الأكثر شيوعاً حول اوردارك</h2>
         </div>
 
         <div className="bg-white rounded-[14px] border border-sand divide-y divide-sand overflow-hidden ">

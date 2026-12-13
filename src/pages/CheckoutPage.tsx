@@ -189,7 +189,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
         deliveryAddress: fullAddress,
         deliveryCoordinates: gpsLocation?.consentGranted ? gpsLocation : undefined,
         storeId,
-        storeName: storeName || 'متجر أوردرك',
+        storeName: storeName || 'متجر اوردارك',
         items: mappedOrderItems,
         originalSubtotal,
         subtotal,
@@ -441,7 +441,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
           <KitchenOrderTicket
             mode="checkout"
             order={{
-              storeName: storeName || 'متجر أوردرك فاقوس',
+              storeName: storeName || 'متجر اوردارك',
               items: items.map((it) => ({
                 productId: it.product.id,
                 productName: it.product.name,

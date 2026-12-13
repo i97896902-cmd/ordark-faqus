@@ -35,7 +35,7 @@ export const StoreReviewsSection: React.FC<StoreReviewsSectionProps> = ({
             <span>تقييمات عملاء {storeName}</span>
           </h2>
           <p className="text-[13px] text-ink-muted mt-0.5">
-            تقييمات حقيقية موثقة من عملاء استلموا طلباتهم فعلياً عبر أوردرك
+            تقييمات حقيقية موثقة من عملاء استلموا طلباتهم فعلياً عبر اوردارك
           </p>
         </div>
 

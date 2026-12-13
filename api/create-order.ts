@@ -168,7 +168,7 @@ export function calculateOrderTotals(params: {
     nowMs = Date.now(),
   } = params;
   const storeId = store.id.trim();
-  const storeName = sanitizeUserText(store.name || 'متجر أوردرك', 120);
+  const storeName = sanitizeUserText(store.name || 'متجر اوردارك', 120);
 
   if (
     !Array.isArray(items) ||
@@ -452,7 +452,7 @@ export default async function handler(
         (storeId === 'errand-faqous-special'
           ? {
               id: 'errand-faqous-special',
-              name: 'خدمة هاتلي ومرسول أوردرك',
+              name: 'خدمة هاتلي ومرسول اوردارك',
               deliveryFee: 15,
               minOrder: 0,
               status: 'active',
@@ -627,7 +627,7 @@ export default async function handler(
           deliveryBaseFee: settingsData.deliveryBaseFee,
           store: {
             id: storeId,
-            name: String(storeData.name || 'متجر أوردرك'),
+            name: String(storeData.name || 'متجر اوردارك'),
             deliveryFee: storeData.deliveryFee,
             minOrder: storeData.minOrder,
           },
@@ -692,7 +692,7 @@ export default async function handler(
         deliveryAddress: cleanAddress,
         ...(safeDeliveryCoords ? { deliveryCoordinates: safeDeliveryCoords } : {}),
         storeId,
-        storeName: sanitizeUserText(String(storeData.name || 'متجر أوردرك'), 120),
+        storeName: sanitizeUserText(String(storeData.name || 'متجر اوردارك'), 120),
         items: pricing.verifiedItems,
         originalSubtotal: pricing.originalSubtotal,
         subtotal: pricing.subtotal,

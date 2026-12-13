@@ -109,7 +109,7 @@ export const ORDER_STATUS_VISUAL_META: Record<OrderStatus, StatusVisualMeta> = {
   delivered: {
     label: 'تم توصيل الطلب بنجاح',
     shortLabel: 'تم التسليم',
-    description: 'تم تسليم طلبك بنجاح! نتمنى لك تجربة رائعة مع أوردرك فاقوس',
+    description: 'تم تسليم طلبك بنجاح! نتمنى لك تجربة رائعة مع اوردارك',
     icon: PackageCheck,
     badgeBg: 'bg-brand-light text-brand border-brand',
     iconBg: 'bg-brand',

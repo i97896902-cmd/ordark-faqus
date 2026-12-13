@@ -26,10 +26,10 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: '/',
-          name: 'أوردرك فاقوس - Orderak',
-          short_name: 'أوردرك',
+          name: 'اوردارك',
+          short_name: 'اوردارك',
           description:
-            'منصة أوردرك فاقوس لتوصيل الطعام، الوجبات، ومقاضي السوبر ماركت بسرعة فائقة.',
+            'منصة اوردارك لتوصيل الطعام، الوجبات، ومقاضي السوبر ماركت بسرعة فائقة.',
           theme_color: '#064e3b',
           background_color: '#064e3b',
           display: 'standalone',

@@ -188,7 +188,7 @@ export function useAuthModalController(onClose: () => void) {
     setSubmitting(true);
     try {
       await updateProfileDetails({
-        displayName: displayName.trim() || userProfile?.displayName || 'عميل أوردرك',
+        displayName: displayName.trim() || userProfile?.displayName || 'عميل اوردارك',
         phoneNumber: phoneNumber.trim() || userProfile?.phoneNumber || '',
       });
       setSuccessMsg('تم حفظ بيانات التواصل');

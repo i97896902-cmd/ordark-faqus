@@ -1,4 +1,4 @@
-# أوردرك فاقوس (Orderak Faqous)
+# اوردارك (Orderak)
 
 منصة توصيل الطلبات والمطاعم والسوبر ماركت في مدينة فاقوس (React 19 + Vite + Firebase Firestore + دوال Vercel Serverless + PWA).
 

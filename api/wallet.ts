@@ -111,7 +111,7 @@ export default async function handler(
             type: 'welcome_bonus',
             amount: 50,
             balanceAfter: newBalance,
-            description: 'رصيد ترحيبي هدية من أوردرك فاقوس',
+            description: 'رصيد ترحيبي هدية من اوردارك',
             createdAt: nowIso,
           });
           return { granted: true, balance: newBalance };

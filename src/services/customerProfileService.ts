@@ -191,7 +191,7 @@ export function mergeCustomerProfiles(
     byPhone.set(phone, {
       ...prof,
       phone,
-      name: sanitizeUserText(prof.name, 120) || 'عميل أوردرك',
+      name: sanitizeUserText(prof.name, 120) || 'عميل اوردارك',
       address: sanitizeUserText(prof.address, 400) || 'فاقوس',
       gpsLocation: sanitizeGpsLocation(prof.gpsLocation),
       locationConsentGranted: Boolean(prof.locationConsentGranted && sanitizeGpsLocation(prof.gpsLocation)),
@@ -257,8 +257,8 @@ export function mergeCustomerProfiles(
 
     const resolvedName =
       orderIsNewerOrEqual
-        ? sanitizeUserText(latestOrder.customerName, 120) || existing?.name || 'عميل أوردرك'
-        : existing?.name || sanitizeUserText(latestOrder.customerName, 120) || 'عميل أوردرك';
+        ? sanitizeUserText(latestOrder.customerName, 120) || existing?.name || 'عميل اوردارك'
+        : existing?.name || sanitizeUserText(latestOrder.customerName, 120) || 'عميل اوردارك';
 
     const resolvedAddress =
       orderIsNewerOrEqual
@@ -309,7 +309,7 @@ export async function upsertCustomerProfileFromOrder(
   if (!isValidCustomerPhoneKey(phone)) return null;
 
   const nowIso = new Date().toISOString();
-  const safeName = sanitizeUserText(order.customerName, 120) || 'عميل أوردرك';
+  const safeName = sanitizeUserText(order.customerName, 120) || 'عميل اوردارك';
   const safeAddress = formatOrderDeliveryAddress(order.deliveryAddress);
   const safeGps = sanitizeGpsLocation(order.deliveryCoordinates);
   const isValidOrderForSpend = order.status !== 'cancelled' && order.status !== 'rejected';

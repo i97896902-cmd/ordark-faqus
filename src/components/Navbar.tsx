@@ -97,7 +97,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 e.preventDefault();
                 onNavigate('home');
               }}
-              aria-label="الصفحة الرئيسية — أوردرك فاقوس"
+              aria-label="الصفحة الرئيسية — اوردارك"
               className="flex items-center gap-2 text-start shrink-0 min-h-[44px] active:scale-[.98] transition-transform duration-120"
             >
               <OrderakLogo size="md" />
@@ -484,7 +484,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             >
               <div className="flex items-center gap-2.5 text-brand">
                 <Coins className="w-4 h-4" />
-                <span className="text-[13px] font-bold">رصيد محفظة أوردرك</span>
+                <span className="text-[13px] font-bold">رصيد محفظة اوردارك</span>
               </div>
               <span className="text-[15px] font-extrabold text-brand">
                 {userProfile.walletBalance ?? 0} ج.م

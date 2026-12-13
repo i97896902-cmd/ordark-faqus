@@ -99,9 +99,9 @@ export default async function handler(req: NextReq, res: NextRes) {
         orderId: payload.orderId,
         orderNumber: String(orderData.orderNumber || payload.orderId),
         storeId,
-        storeName: String(orderData.storeName || 'متجر أوردرك'),
+        storeName: String(orderData.storeName || 'متجر اوردارك'),
         customerId: uid,
-        customerDisplayName: sanitizeUserText(orderData.customerName, 80) || 'عميل أوردرك',
+        customerDisplayName: sanitizeUserText(orderData.customerName, 80) || 'عميل اوردارك',
         rating: payload.rating,
         ...(payload.productRating !== undefined ? { productRating: payload.productRating } : {}),
         ...(payload.deliveryRating !== undefined

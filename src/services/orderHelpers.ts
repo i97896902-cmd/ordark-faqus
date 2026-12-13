@@ -377,11 +377,11 @@ export function normalizeOrder(raw: Partial<Order>, fallback?: Partial<Order>): 
     id: merged.id || base.id || `order-${Date.now()}`,
     orderNumber: merged.orderNumber || base.orderNumber || 'ORDK-2026-1001',
     customerId: merged.customerId || base.customerId || '',
-    customerName: merged.customerName || base.customerName || 'عميل أوردرك',
+    customerName: merged.customerName || base.customerName || 'عميل اوردارك',
     customerPhone: merged.customerPhone || base.customerPhone || '',
     deliveryAddress: merged.deliveryAddress || base.deliveryAddress || 'فاقوس',
     storeId: merged.storeId || base.storeId || 'store-doner-ali',
-    storeName: merged.storeName || base.storeName || 'متجر أوردرك فاقوس',
+    storeName: merged.storeName || base.storeName || 'متجر اوردارك',
     items: safeItems,
     subtotal: typeof merged.subtotal === 'number' ? merged.subtotal : Number(base.subtotal) || 0,
     deliveryFee:

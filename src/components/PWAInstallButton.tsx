@@ -20,9 +20,9 @@ export const PWAInstallButton: React.FC<{ variant?: 'navbar' | 'banner' }> = ({
       return (
         <div className="bg-gradient-to-r from-brand-deep to-brand-deep text-white px-4 py-2.5 rounded-[14px] flex items-center justify-between gap-3  border border-brand">
           <div className="flex items-center gap-3">
-            <img src="/pwa-192x192.png" alt="أوردرك" className="w-9 h-9 rounded-[8px] " />
+            <img src="/pwa-192x192.png" alt="اوردارك" className="w-9 h-9 rounded-[8px] " />
             <div className="text-start">
-              <div className="text-xs font-bold">تثبيت تطبيق أوردرك على هاتفك</div>
+              <div className="text-xs font-bold">تثبيت تطبيق اوردارك على هاتفك</div>
               <div className="text-[13px] text-paper">لتجربة أسرع ووصول فوري لطلباتك</div>
             </div>
           </div>
@@ -41,7 +41,7 @@ export const PWAInstallButton: React.FC<{ variant?: 'navbar' | 'banner' }> = ({
       <button
         onClick={install}
         className="flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] bg-gradient-to-r from-brand-deep to-brand-deep hover:from-brand-deep hover:to-brand-deep text-white text-xs font-bold  transition-all active:scale-95"
-        title="تثبيت تطبيق أوردرك على جهازك"
+        title="تثبيت تطبيق اوردارك على جهازك"
       >
         <img src="/icon.svg" alt="" className="w-4 h-4 rounded-full" />
         <span>تثبيت التطبيق</span>
@@ -66,9 +66,9 @@ export const PWAInstallButton: React.FC<{ variant?: 'navbar' | 'banner' }> = ({
             <div className="w-full max-w-sm rounded-[14px] bg-white p-6  border border-brand text-start space-y-4">
               <div className="flex items-center justify-between border-b border-sand pb-3">
                 <div className="flex items-center gap-2.5">
-                  <img src="/pwa-192x192.png" alt="أوردرك" className="w-10 h-10 rounded-[14px] " />
+                  <img src="/pwa-192x192.png" alt="اوردارك" className="w-10 h-10 rounded-[14px] " />
                   <div>
-                    <h3 className="text-sm font-bold text-ink">تثبيت تطبيق أوردرك فاقوس</h3>
+                    <h3 className="text-sm font-bold text-ink">تثبيت تطبيق اوردارك</h3>
                     <p className="text-[13px] text-ink-muted">على أجهزة iPhone و iPad</p>
                   </div>
                 </div>
@@ -102,7 +102,7 @@ export const PWAInstallButton: React.FC<{ variant?: 'navbar' | 'banner' }> = ({
                 <div className="flex items-start gap-3 p-3 bg-brand-light rounded-[14px] border border-brand text-brand font-bold">
                   <CheckCircle2 className="w-5 h-5 text-brand shrink-0 mt-0.5" />
                   <span>
-                    سيظهر أيقونة وشعار «أوردرك» مباشرة على شاشة هاتفك مع تجربة تطبيق كاملة وسريعة.
+                    سيظهر أيقونة وشعار «اوردارك» مباشرة على شاشة هاتفك مع تجربة تطبيق كاملة وسريعة.
                   </span>
                 </div>
               </div>

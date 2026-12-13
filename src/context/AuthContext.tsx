@@ -116,7 +116,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         extraDetails?.displayName ||
         firebaseUser.displayName ||
         savedGuest.name ||
-        (isEffectiveAdmin ? 'إدارة أوردرك' : 'عميل أوردرك'),
+        (isEffectiveAdmin ? 'إدارة اوردارك' : 'عميل اوردارك'),
       photoURL: firebaseUser.photoURL || undefined,
       phoneNumber:
         extraDetails?.phoneNumber ||
@@ -179,7 +179,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             extraDetails?.displayName ||
             data.displayName ||
             firebaseUser.displayName ||
-            'عميل أوردرك',
+            'عميل اوردارك',
           phoneNumber:
             extraDetails?.phoneNumber ||
             data.phoneNumber ||
@@ -410,7 +410,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       ...(userProfile || {
         uid: currentUser.uid,
         email: currentUser.email || '',
-        displayName: currentUser.displayName || 'عميل أوردرك',
+        displayName: currentUser.displayName || 'عميل اوردارك',
         phoneNumber: currentUser.phoneNumber || '',
         role: fallbackRole,
       }),

@@ -114,7 +114,7 @@ const ADMIN_NAV_ITEMS: {
 const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
   vodafoneCashNumber: '01034034220',
   instaPayAccount: 'orderak.faqous@instapay',
-  walletRecipientName: 'إدارة أوردرك فاقوس',
+  walletRecipientName: 'إدارة اوردارك',
 };
 
 const INITIAL_APP_ANALYTICS: AppAnalyticsStats = {
@@ -310,7 +310,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               </div>
               <div className="min-w-0">
                 <h1 className="text-[18px] sm:text-[19px] font-extrabold text-ink leading-tight truncate">
-                  أوردرك فاقوس
+                  اوردارك
                 </h1>
                 <p className="text-[13px] font-medium text-[#6C7C74] truncate">
                   {TAB_SUBTITLES[activeTab]}

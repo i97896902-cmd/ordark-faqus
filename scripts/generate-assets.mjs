@@ -82,7 +82,7 @@ async function generateAssets() {
       <rect x="14" y="14" width="272" height="272" rx="14" fill="#FFFFFF" stroke="#DDE3DC" stroke-width="2"/>
       <circle cx="150" cy="135" r="40" fill="#E6F2EE" stroke="#0B6B4C" stroke-width="2.5"/>
       <path d="M135 135h30m-15-15v30" stroke="#0B6B4C" stroke-width="3" stroke-linecap="round"/>
-      <text x="150" y="208" text-anchor="middle" fill="#4A5A53" font-family="sans-serif" font-size="15" font-weight="600">أوردرك فاقوس</text>
+      <text x="150" y="208" text-anchor="middle" fill="#4A5A53" font-family="sans-serif" font-size="15" font-weight="600">اوردارك</text>
     </svg>`,
   };
 

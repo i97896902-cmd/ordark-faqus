@@ -38,7 +38,7 @@ export function formatEgyptWhatsAppPhone(phone: string | undefined | null): stri
 
 export function buildOrderProductsSummary(order: Pick<Order, 'items'>): string {
   const items = Array.isArray(order.items) ? order.items : [];
-  if (items.length === 0) return 'طلب من أوردرك';
+  if (items.length === 0) return 'طلب من اوردارك';
   return items
     .map((it) => {
       const qty = Math.max(1, Number(it.quantity) || 1);

@@ -494,7 +494,7 @@ export function computeDiscountsAnalytics(
 
         const prodId = it.productId || it.product?.id || it.productName || 'unknown';
         const prodName = it.productName || it.product?.name || 'منتج';
-        const storeName = it.storeName || ord.storeName || 'متجر أوردرك';
+        const storeName = it.storeName || ord.storeName || 'متجر اوردارك';
         const existingProd = topProductsMap.get(prodId);
         if (existingProd) {
           existingProd.quantitySold += qty;

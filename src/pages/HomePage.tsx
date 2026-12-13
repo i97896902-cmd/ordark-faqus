@@ -589,7 +589,7 @@ export const HomePage: React.FC<HomePageProps> = ({
 
       {/* Features Strip */}
       <section
-        aria-label="مميزات منصة أوردرك فاقوس"
+        aria-label="مميزات منصة اوردارك"
         className="relative rounded-[20px] bg-mint-soft px-4 py-5 lg:px-8 lg:py-6 overflow-hidden"
       >
         <div className="relative z-10 grid grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-0">

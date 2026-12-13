@@ -159,7 +159,7 @@ export function useAdminReports(
         } else {
           entry = {
             id: key,
-            name: o.storeName || 'متجر أوردرك',
+            name: o.storeName || 'متجر اوردارك',
             category: 'مطعم',
             isOpen: true,
             deliveryFee: o.deliveryFee || 15,

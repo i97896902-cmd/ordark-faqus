@@ -265,7 +265,7 @@ export const HeroBanners: React.FC<HeroBannersProps> = ({
   const displaySrc = hasFailed ? '/hero/default-banner.jpg' : activeSlide.image;
   const altText =
     `${activeSlide.titlePrefix} ${activeSlide.highlight}`.trim() ||
-    `بانر أوردرك الرئيسي ${currentIndex + 1}`;
+    `بانر اوردارك الرئيسي ${currentIndex + 1}`;
 
   const handleBannerAction = () => {
     if (activeSlide.linkUrl) {

@@ -145,7 +145,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     items.forEach((item) => {
       const storeId = item.store?.id || item.product.storeId || 'default-store';
-      const storeName = item.store?.name || 'متجر أوردرك';
+      const storeName = item.store?.name || 'متجر اوردارك';
       const deliveryFee = item.store?.deliveryFee ?? 15;
       const minOrder = item.store?.minOrder ?? 30;
       const logo = item.store?.logo;
@@ -386,7 +386,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         items,
         currentStore,
         storeId: currentStore?.id || 'default-store',
-        storeName: currentStore?.name || 'متجر أوردرك',
+        storeName: currentStore?.name || 'متجر اوردارك',
         storesInCart,
         isMultiStore,
         originalSubtotal,

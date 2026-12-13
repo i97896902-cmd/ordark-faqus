@@ -28,7 +28,7 @@ export const KNOWN_PAGES = new Set([
 ]);
 
 const BASE_DOCUMENT_TITLE =
-  'أوردرك فاقوس | توصيل المطاعم والسوبر ماركت في فاقوس والشرقية';
+  'اوردارك | توصيل المطاعم والسوبر ماركت في فاقوس والشرقية';
 
 function safeDecode(value: string): string {
   try {
@@ -233,33 +233,33 @@ export function getPageDocumentTitle(
 ): string {
   switch (route.page) {
     case 'store_detail':
-      return storeName ? `${storeName} | أوردرك فاقوس` : 'تفاصيل المتجر | أوردرك فاقوس';
+      return storeName ? `${storeName} | اوردارك` : 'تفاصيل المتجر | اوردارك';
     case 'categories':
-      return 'تصفح الأقسام | أوردرك فاقوس';
+      return 'تصفح الأقسام | اوردارك';
     case 'offers':
-      return 'العروض والخصومات | أوردرك فاقوس';
+      return 'العروض والخصومات | اوردارك';
     case 'about':
-      return 'من نحن | أوردرك فاقوس';
+      return 'من نحن | اوردارك';
     case 'checkout':
-      return 'إتمام الطلب | أوردرك فاقوس';
+      return 'إتمام الطلب | اوردارك';
     case 'order_tracking':
       return orderNumber
-        ? `تتبع الطلب ${orderNumber} | أوردرك فاقوس`
-        : 'تتبع الطلب | أوردرك فاقوس';
+        ? `تتبع الطلب ${orderNumber} | اوردارك`
+        : 'تتبع الطلب | اوردارك';
     case 'profile':
-      return 'حسابي | أوردرك فاقوس';
+      return 'حسابي | اوردارك';
     case 'favorites':
-      return 'المتاجر المفضلة | أوردرك فاقوس';
+      return 'المتاجر المفضلة | اوردارك';
     case 'orders':
-      return 'طلباتي | أوردرك فاقوس';
+      return 'طلباتي | اوردارك';
     case 'custom_order':
-      return 'طلب خاص وتوصيل سريع | أوردرك فاقوس';
+      return 'طلب خاص وتوصيل سريع | اوردارك';
     case 'admin_dashboard':
-      return 'لوحة تحكم الإدارة | أوردرك فاقوس';
+      return 'لوحة تحكم الإدارة | اوردارك';
     case 'support':
-      return 'المساعدة والدعم | أوردرك فاقوس';
+      return 'المساعدة والدعم | اوردارك';
     case 'join_partner':
-      return 'انضم كشريك | أوردرك فاقوس';
+      return 'انضم كشريك | اوردارك';
     case 'home':
     default:
       return BASE_DOCUMENT_TITLE;

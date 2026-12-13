@@ -55,7 +55,7 @@ export function buildCustomersExcelCsv(customers: CustomerProfileRecord[]): stri
       : 'عنوان يدوي بدون GPS';
 
     const cells: unknown[] = [
-      customer.name || 'عميل أوردرك',
+      customer.name || 'عميل اوردارك',
       customer.phone,
       customer.address || 'غير محدد',
       hasGps ? customer.gpsLocation!.lat.toFixed(6) : '',
@@ -153,7 +153,7 @@ export function buildOrdersExcelCsv(orders: Order[]): string {
     const cells: unknown[] = [
       order.orderNumber || order.id,
       formatArabicOrderDate(order.createdAt),
-      order.customerName || 'عميل أوردرك',
+      order.customerName || 'عميل اوردارك',
       order.customerPhone || '—',
       formatOrderAddressForExport(order.deliveryAddress),
       order.storeName || '—',

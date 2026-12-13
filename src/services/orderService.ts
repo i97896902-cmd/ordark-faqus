@@ -98,7 +98,7 @@ export async function createOrder(
   const safeCustomerName =
     (orderInput.customerName || '').trim().length >= 2
       ? (orderInput.customerName || '').trim().slice(0, 120)
-      : 'عميل أوردرك';
+      : 'عميل اوردارك';
 
   const idempotencyKey =
     orderInput.idempotencyKey || generateClientIdempotencyKey('order');
@@ -150,7 +150,7 @@ export async function createOrder(
 
   const compactItems = (orderInput.items || []).map((it) => ({
     productId: it.productId || it.product?.id || 'custom-item-1',
-    productName: it.productName || it.product?.name || 'منتج أوردرك',
+    productName: it.productName || it.product?.name || 'منتج اوردارك',
     quantity: Math.max(1, Number(it.quantity) || 1),
     ...(typeof it.originalUnitPrice === 'number'
       ? { originalUnitPrice: Math.max(0, Number(it.originalUnitPrice) || 0) }
@@ -203,7 +203,7 @@ export async function createOrder(
           customerPhone: validPhone,
           deliveryAddress: formattedAddress,
           storeId: (orderInput.storeId || 'store-doner-ali').slice(0, 120),
-          storeName: (orderInput.storeName || 'متجر أوردرك فاقوس').slice(0, 150),
+          storeName: (orderInput.storeName || 'متجر اوردارك').slice(0, 150),
           items: compactItems,
           originalSubtotal: rawOriginalSubtotal,
           subtotal: rawSubtotal,
@@ -259,7 +259,7 @@ export async function createOrder(
       customerPhone: validPhone,
       deliveryAddress: formattedAddress,
       storeId: (normalized.storeId || 'store-doner-ali').slice(0, 120),
-      storeName: (normalized.storeName || 'متجر أوردرك فاقوس').slice(0, 150),
+      storeName: (normalized.storeName || 'متجر اوردارك').slice(0, 150),
       status: 'new',
       paymentMethod: 'cash_on_delivery',
       paymentStatus: 'unpaid',

@@ -45,7 +45,7 @@ interface SettingsTabProps {
   onNotify: (message: string, type?: 'success' | 'error') => void;
 }
 
-const PROJECT_CONFIRM_PHRASE = 'أوردرك فاقوس';
+const PROJECT_CONFIRM_PHRASE = 'اوردارك';
 
 export const SettingsTab: React.FC<SettingsTabProps> = ({
   initialSettings,

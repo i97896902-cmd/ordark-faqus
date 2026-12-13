@@ -24,7 +24,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({
       <div className="flex items-center justify-between gap-4">
         <div>
           <h1 className="text-[28px] lg:text-[36px] font-extrabold text-ink">
-            من نحن — أوردرك فاقوس
+            من نحن — اوردارك
           </h1>
           <p className="text-[15px] text-ink-soft mt-1">
             منصة توصيل الطلبات والمطاعم والسوبر ماركت الأولى لأهل فاقوس والشرقية
@@ -53,7 +53,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({
           رسالتنا في فاقوس
         </h2>
         <p className="text-[15px] text-ink leading-relaxed max-w-[70ch]">
-          انطلقت منصة «أوردرك فاقوس» لتسهيل طلب الطعام ومقاضي السوبر ماركت والحلويات
+          انطلقت منصة «اوردارك» لتسهيل طلب الطعام ومقاضي السوبر ماركت والحلويات
           من أشهر المتاجر المحلية في مدينة فاقوس وقرى المركز، مع متابعة حية لحالة
           الطلب خطوة بخطوة منذ قبوله في المتجر وحتى وصوله لباب بيتك.
         </p>
@@ -128,7 +128,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({
             <span>هل لديك متجر في فاقوس أو تحتاج طلباً خاصاً؟</span>
           </h2>
           <p className="text-[14px] text-ink-soft">
-            انضم لشركاء النجاح في أوردرك فاقوس أو أرسل طلباً خاصاً من أي مكان في أي وقت.
+            انضم لشركاء النجاح في اوردارك أو أرسل طلباً خاصاً من أي مكان في أي وقت.
           </p>
         </div>
 

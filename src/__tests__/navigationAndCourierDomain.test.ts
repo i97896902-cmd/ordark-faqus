@@ -183,6 +183,6 @@ describe('Browser Navigation & Routing Utilities', () => {
       'iY Restaurant & Cafe'
     );
     expect(getPageDocumentTitle({ page: 'offers' })).toContain('العروض');
-    expect(getPageDocumentTitle({ page: 'home' })).toContain('أوردرك فاقوس');
+    expect(getPageDocumentTitle({ page: 'home' })).toContain('اوردارك');
   });
 });

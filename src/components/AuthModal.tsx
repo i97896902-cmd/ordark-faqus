@@ -43,12 +43,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         <div className="p-5 bg-brand-deep text-white flex items-center justify-between border-b border-sand">
           <div>
             <h2 id="auth-modal-title" className="text-[20px] font-bold">
-              {ctrl.currentUser ? 'إعدادات الحساب' : 'تسجيل الدخول إلى أوردرك'}
+              {ctrl.currentUser ? 'إعدادات الحساب' : 'تسجيل الدخول إلى اوردارك'}
             </h2>
             <p className="text-[13px] text-paper/80 mt-1">
               {ctrl.currentUser
                 ? 'بيانات حسابك الموثق للتوصيل في فاقوس'
-                : 'سجّل دخولك لطلب وتتبّع أوردرك خطوة بخطوة'}
+                : 'سجّل دخولك لطلب وتتبّع اوردارك خطوة بخطوة'}
             </p>
           </div>
           <button

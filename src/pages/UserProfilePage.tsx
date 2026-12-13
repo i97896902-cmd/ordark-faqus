@@ -178,7 +178,7 @@ export const UserProfilePage: React.FC<UserProfilePageProps> = ({
           </div>
           <div className="space-y-1">
             <div className="flex items-center justify-center sm:justify-start gap-2 flex-wrap">
-              <h2 className="text-xl sm:text-2xl font-bold">{userProfile?.displayName || 'عميل أوردرك'}</h2>
+              <h2 className="text-xl sm:text-2xl font-bold">{userProfile?.displayName || 'عميل اوردارك'}</h2>
               <span className="text-[13px] bg-warning-light text-warning px-2.5 py-0.5 rounded-full font-bold">
                 {roleBadgeLabel}
               </span>

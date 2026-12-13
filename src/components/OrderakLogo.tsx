@@ -81,16 +81,7 @@ export const OrderakLogo: React.FC<OrderakLogoProps> = ({
               fontFamily: "'Cairo', 'Tajawal', sans-serif",
             }}
           >
-            أوردرك
-          </span>
-          <span
-            className="text-[13px] font-bold px-1.5 py-0.2 rounded-md"
-            style={{
-              backgroundColor: isWhite ? 'rgba(255,255,255,0.2)' : '#e0f3e8',
-              color: isWhite ? '#ffffff' : '#0c4a34',
-            }}
-          >
-            فاقوس
+            اوردارك
           </span>
         </div>
 

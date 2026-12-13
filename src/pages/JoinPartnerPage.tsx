@@ -32,13 +32,13 @@ export const JoinPartnerPage: React.FC = () => {
         <div className="relative z-10 space-y-3">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold bg-warning-light text-ink">
             <Zap className="w-3.5 h-3.5" />
-            انضم لشبكة متاجر أوردرك فاقوس 🇪🇬
+            انضم لشبكة متاجر اوردارك 🇪🇬
           </div>
           <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold text-white leading-tight">
-            شريك نجاح أوردرك في فاقوس
+            شريك نجاح اوردارك في فاقوس
           </h1>
           <p className="text-xs sm:text-sm text-paper max-w-2xl leading-relaxed">
-            إذا كنت صاحب مطعم أو سوبر ماركت أو كافيه وتريد زيادة مبيعاتك وأرباحك والوصول لآلاف العملاء في فاقوس، أوردرك هي وجهتك الأولى.
+            إذا كنت صاحب مطعم أو سوبر ماركت أو كافيه وتريد زيادة مبيعاتك وأرباحك والوصول لآلاف العملاء في فاقوس، اوردارك هي وجهتك الأولى.
           </p>
         </div>
       </div>
@@ -52,7 +52,7 @@ export const JoinPartnerPage: React.FC = () => {
             </div>
             <h3 className="text-xs font-bold text-ink">مضاعفة مبيعاتك في فاقوس</h3>
             <p className="text-[13px] text-ink-muted leading-relaxed">
-              الوصول لعشرات الآلاف من عملاء فاقوس ومحافظة الشرقية بسهولة عبر تطبيق وموقع أوردرك.
+              الوصول لعشرات الآلاف من عملاء فاقوس ومحافظة الشرقية بسهولة عبر تطبيق وموقع اوردارك.
             </p>
           </div>
 
@@ -92,7 +92,7 @@ export const JoinPartnerPage: React.FC = () => {
               <CheckCircle2 className="w-12 h-12 text-brand mx-auto" />
               <h3 className="text-base font-bold text-brand">تم إرسال طلب انضمام متجرك بنجاح!</h3>
               <p className="text-xs text-brand max-w-md mx-auto leading-relaxed">
-                شكراً لاختيارك أوردرك فاقوس. سيقوم مسؤول الشراكات بالتواصل معك على رقم الهاتف المرفق لتجهيز المنيو وتفعيل المتجر فوراً.
+                شكراً لاختيارك اوردارك. سيقوم مسؤول الشراكات بالتواصل معك على رقم الهاتف المرفق لتجهيز المنيو وتفعيل المتجر فوراً.
               </p>
               <button
                 type="button"

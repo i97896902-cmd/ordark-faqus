@@ -272,7 +272,7 @@ function buildDefaultPlatformSettings(): PlatformSettings {
     orangeCashNumber: '',
     etisalatCashNumber: '',
     wePayNumber: '',
-    walletRecipientName: 'إدارة أوردرك فاقوس',
+    walletRecipientName: 'إدارة اوردارك',
     walletInstructions:
       'يرجى تحويل المبلغ بدقة مع كتابة رقم المرجع أو رفع صورة التحويل لسرعة اعتماد الطلب.',
     complaintsContactName: COMPLAINTS_CONTACT.fullName,
@@ -613,7 +613,7 @@ export async function confirmOrderAndSetDeliveryFee(
 export async function exportDatabaseBackup(): Promise<string> {
   const backup: Record<string, unknown> = {
     exportedAt: new Date().toISOString(),
-    platform: 'أوردرك فاقوس (Orderak Faqous)',
+    platform: 'اوردارك (Orderak Faqous)',
     collections: {},
   };
 
