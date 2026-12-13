@@ -43,7 +43,7 @@ function isLegacyDemoProduct(prod: Partial<Product>): boolean {
 // Firestore with the old wording render with the corrected names.
 const CATEGORY_LABEL_FIXES: Record<string, string> = {
   'بابا': 'بايا',
-  'الكالزوني': 'الكاليزوني',
+  'الكالزوني': 'كاليزوني',
 };
 
 function fixCategoryLabel(category: string): string {
