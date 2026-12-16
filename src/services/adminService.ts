@@ -863,12 +863,3 @@ export function subscribeAppAnalytics(
   );
 }
 
-export async function measureDatabaseLatency(): Promise<number> {
-  const start = performance.now();
-  try {
-    await getDoc(doc(db, 'settings', 'platform_settings'));
-  } catch {
-    // ignore
-  }
-  return Math.max(12, Math.round(performance.now() - start));
-}

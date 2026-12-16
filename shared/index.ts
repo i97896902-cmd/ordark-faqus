@@ -1,7 +1,6 @@
 export type UserRole = 'customer' | 'admin';
 
 export type PaymentMethod = 'cash_on_delivery';
-export type PaymentMethodType = PaymentMethod;
 
 export type PaymentStatus =
   | 'unpaid'
@@ -76,28 +75,6 @@ export function isFaqousDeliveryPromoActive(nowMs = Date.now()): boolean {
   return Number.isFinite(expiresMs) && nowMs <= expiresMs;
 }
 
-export function getEffectiveDeliveryFee(
-  storeFee: number | undefined,
-  adminGlobalFee?: number | null,
-  nowMs = Date.now()
-): number {
-  if (
-    adminGlobalFee !== undefined &&
-    adminGlobalFee !== null &&
-    Number.isFinite(Number(adminGlobalFee)) &&
-    Number(adminGlobalFee) >= 0
-  ) {
-    return Number(adminGlobalFee);
-  }
-  if (isFaqousDeliveryPromoActive(nowMs)) {
-    return FAQOUS_DELIVERY_PROMO.feeEgp;
-  }
-  const parsedStore = Number(storeFee);
-  return Number.isFinite(parsedStore) && parsedStore >= 0
-    ? parsedStore
-    : ORDER_LIMITS.DEFAULT_DELIVERY_FEE_EGP;
-}
-
 export const OPEN_ORDER_STATUSES: ReadonlyArray<OrderStatus> = [
   'new',
   'under_review',
@@ -143,25 +120,6 @@ export const STORAGE_KEYS = {
   ADMIN_LAST_TAB: 'orderak_admin_last_tab_v1',
   ADMIN_ACTIVITY_LOG: 'orderak_admin_activity_log_v1',
   SELECTED_LOCATION: 'orderak_selected_location_v1',
-} as const;
-
-export const ERROR_CODES = {
-  VALIDATION_ERROR: 'VALIDATION_ERROR',
-  UNAUTHORIZED: 'UNAUTHORIZED',
-  FORBIDDEN: 'FORBIDDEN',
-  NOT_FOUND: 'NOT_FOUND',
-  RATE_LIMITED: 'RATE_LIMITED',
-  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
-  UNSUPPORTED_MEDIA_TYPE: 'UNSUPPORTED_MEDIA_TYPE',
-  METHOD_NOT_ALLOWED: 'METHOD_NOT_ALLOWED',
-  ORIGIN_BLOCKED: 'ORIGIN_BLOCKED',
-  APP_CHECK_FAILED: 'APP_CHECK_FAILED',
-  MAX_OPEN_ORDERS_REACHED: 'MAX_OPEN_ORDERS_REACHED',
-  ORDER_TOTAL_EXCEEDS_MAX: 'ORDER_TOTAL_EXCEEDS_MAX',
-  ORDER_BELOW_MIN_ORDER: 'ORDER_BELOW_MIN_ORDER',
-  PHONE_NOT_VERIFIED: 'PHONE_NOT_VERIFIED',
-  PHONE_ALREADY_BOUND: 'PHONE_ALREADY_BOUND',
-  COUPON_ALREADY_USED: 'COUPON_ALREADY_USED',
 } as const;
 
 export const EGYPT_PHONE_REGEX = /^01[0125][0-9]{8}$/;

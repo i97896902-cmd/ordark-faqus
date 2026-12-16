@@ -45,6 +45,7 @@ export const StoreDetailPage: React.FC<StoreDetailPageProps> = ({
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [storeReviews, setStoreReviews] = useState<OrderReview[]>([]);
   const [reviewsLoading, setReviewsLoading] = useState<boolean>(true);
+  const [reviewsLoadError, setReviewsLoadError] = useState<string | null>(null);
 
   const isFavorited = isStoreFavorited(store.id);
 
@@ -77,10 +78,18 @@ export const StoreDetailPage: React.FC<StoreDetailPageProps> = ({
 
   useEffect(() => {
     setReviewsLoading(true);
-    const unsub = subscribeStoreReviews(store.id, (list) => {
-      setStoreReviews(list);
-      setReviewsLoading(false);
-    });
+    setReviewsLoadError(null);
+    const unsub = subscribeStoreReviews(
+      store.id,
+      (list) => {
+        setStoreReviews(list);
+        setReviewsLoading(false);
+      },
+      (message) => {
+        setReviewsLoadError(message);
+        setReviewsLoading(false);
+      }
+    );
     return () => unsub();
   }, [store.id]);
 
@@ -447,6 +456,7 @@ export const StoreDetailPage: React.FC<StoreDetailPageProps> = ({
         reviews={storeReviews}
         stats={reviewStats}
         loading={reviewsLoading}
+        loadError={reviewsLoadError}
       />
 
       {/* Product Customization Modal */}

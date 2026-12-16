@@ -3,7 +3,6 @@ import {
   deleteDoc,
   deleteField,
   doc,
-  getDocs,
   increment,
   limit,
   onSnapshot,
@@ -18,6 +17,7 @@ import { logFirestoreWarning, OperationType, stripUndefinedDeep } from '../fireb
 import { CustomerGpsLocation, CustomerProfileRecord, Order } from '../types';
 import { COLLECTIONS, EGYPT_PHONE_REGEX, sanitizeUserText } from '../../shared';
 import { isEgyptBoundingCoords } from '../utils/browserGeolocation';
+import { normalizeEgyptianPhone } from './orderHelpers';
 
 const PROFILES_STORAGE_KEY = 'orderak_customer_profiles_v1';
 const ERASED_PHONES_STORAGE_KEY = 'orderak_erased_customer_phones_v1';
@@ -29,27 +29,9 @@ interface ErasedPhoneRecord {
   erasedAt: string;
 }
 
-export function normalizeCustomerPhone(input: string): string {
-  const arabicDigits = '٠١٢٣٤٥٦٧٨٩';
-  const persianDigits = '۰۱۲۳۴۵۶۷۸۹';
-  let converted = '';
-  for (const ch of String(input || '')) {
-    const arIdx = arabicDigits.indexOf(ch);
-    const faIdx = persianDigits.indexOf(ch);
-    if (arIdx !== -1) converted += String(arIdx);
-    else if (faIdx !== -1) converted += String(faIdx);
-    else converted += ch;
-  }
-  let digits = converted.replace(/\D/g, '');
-  if (digits.startsWith('0020')) {
-    digits = '0' + digits.slice(4);
-  } else if (digits.startsWith('20') && digits.length === 12) {
-    digits = '0' + digits.slice(2);
-  } else if (digits.length === 10 && /^1[0125]\d{8}$/.test(digits)) {
-    digits = '0' + digits;
-  }
-  return digits;
-}
+// The CRM key and the order's phone number must normalise identically, so this is the
+// same function the order flow uses rather than a second copy of it.
+export const normalizeCustomerPhone = normalizeEgyptianPhone;
 
 export function isValidCustomerPhoneKey(phone: string): boolean {
   return EGYPT_PHONE_REGEX.test(phone);
@@ -381,35 +363,6 @@ export async function upsertCustomerProfileFromOrder(
   }
 
   return mergedProfile;
-}
-
-export function getLocalCustomerProfiles(): CustomerProfileRecord[] {
-  return readLocalProfiles();
-}
-
-export async function fetchAllCustomerProfiles(): Promise<CustomerProfileRecord[]> {
-  const admin = await isCurrentUserAdmin();
-  if (!admin) return [];
-
-  try {
-    const q = query(collection(db, COLLECTIONS.CUSTOMER_PROFILES), limit(100));
-    const snap = await getDocs(q);
-    const list: CustomerProfileRecord[] = snap.docs
-      .map((d) => ({
-        ...(d.data() as CustomerProfileRecord),
-        phone: normalizeCustomerPhone(d.id || (d.data() as CustomerProfileRecord).phone || ''),
-      }))
-      .filter((p) => isValidCustomerPhoneKey(p.phone));
-
-    if (list.length > 0) {
-      const mergedLocal = mergeCustomerProfiles([...readLocalProfiles(), ...list], [], readErasedCustomerRegistry());
-      writeLocalProfiles(mergedLocal);
-    }
-    return list;
-  } catch (error) {
-    logFirestoreWarning(error, OperationType.LIST, COLLECTIONS.CUSTOMER_PROFILES);
-    return readLocalProfiles();
-  }
 }
 
 export function subscribeAdminCustomerProfiles(

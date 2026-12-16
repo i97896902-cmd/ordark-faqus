@@ -149,8 +149,6 @@ export interface CartItem {
 
 export type PaymentMethod = 'cash_on_delivery';
 
-export type PaymentMethodType = PaymentMethod;
-
 export type PaymentStatus =
   | 'unpaid'          // غير مدفوع
   | 'under_review'    // قيد المراجعة
@@ -339,19 +337,6 @@ export interface PlatformSettings {
   platformOpen?: boolean;
   heroSlides?: HeroSlideConfig[];
   updatedAt?: string;
-}
-
-export interface PartnerApplication {
-  id: string;
-  type: 'store';
-  name: string;
-  phone: string;
-  area: string;
-  storeCategory?: StoreCategory;
-  commercialRegistration?: string;
-  notes?: string;
-  status: 'pending' | 'approved' | 'rejected';
-  createdAt: string;
 }
 
 export interface Offer {

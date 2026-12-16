@@ -167,17 +167,6 @@ export async function createStore(store: Omit<Store, 'id'>): Promise<string> {
   return newId;
 }
 
-export async function deleteStore(storeId: string): Promise<void> {
-  const current = getInstantStores().filter((s) => s.id !== storeId);
-  saveLocalStores(current);
-
-  try {
-    await deleteDoc(doc(db, COLLECTION_NAME, storeId));
-  } catch (error) {
-    logFirestoreWarning(error, OperationType.DELETE, `${COLLECTION_NAME}/${storeId}`);
-  }
-}
-
 export async function setStoreStatus(storeId: string, status: StoreStatus): Promise<void> {
   const current = getInstantStores().map((s) => (s.id === storeId ? { ...s, status } : s));
   saveLocalStores(current);

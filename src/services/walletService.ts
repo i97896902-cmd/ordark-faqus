@@ -1,19 +1,7 @@
-import {
-  collection,
-  doc,
-  getDoc,
-  getDocs,
-  onSnapshot,
-  query,
-  where,
-  orderBy,
-  limit,
-} from 'firebase/firestore';
+import { doc, getDoc } from 'firebase/firestore';
 import { auth, db } from '../firebase/config';
-import { WalletTransaction, Order, UserProfile } from '../types';
-import { apiRequest, generateClientIdempotencyKey } from '../lib/apiClient';
-
-const WALLET_TX_COLLECTION = 'wallet_transactions';
+import { Order, UserProfile } from '../types';
+import { apiRequest } from '../lib/apiClient';
 
 export const CASHBACK_PERCENTAGE = 0.05;
 export const MAX_CASHBACK_PER_ORDER = 25;
@@ -120,85 +108,3 @@ export async function awardOrderCashback(
   return { rewarded: false, cashbackAmount: 0, newBalance: 0 };
 }
 
-export async function topUpUserWallet(
-  userId: string,
-  amount: number,
-  reason: string,
-  idempotencyKey?: string
-): Promise<{ success: boolean; newBalance: number }> {
-  if (!userId || amount <= 0 || !auth.currentUser) {
-    return { success: false, newBalance: 0 };
-  }
-
-  const resolvedIdempotencyKey =
-    idempotencyKey && idempotencyKey.trim()
-      ? idempotencyKey.trim()
-      : generateClientIdempotencyKey(`wallet_${userId}`);
-
-  try {
-    const data = await apiRequest<{ balance?: number }>('/api/wallet', {
-      method: 'POST',
-      idempotencyKey: resolvedIdempotencyKey,
-      body: {
-        action: 'topup',
-        targetUserId: userId,
-        amount,
-        description: reason,
-        idempotencyKey: resolvedIdempotencyKey,
-      },
-    });
-    playWalletChime();
-    return { success: true, newBalance: Number(data.balance) || 0 };
-  } catch {
-    // Server endpoint is the sole writer for wallet balances
-  }
-
-  return { success: false, newBalance: 0 };
-}
-
-export async function getUserWalletTransactions(userId: string): Promise<WalletTransaction[]> {
-  if (!userId || userId === 'guest') return [];
-  try {
-    const q = query(
-      collection(db, WALLET_TX_COLLECTION),
-      where('userId', '==', userId),
-      orderBy('createdAt', 'desc'),
-      limit(30)
-    );
-    const snap = await getDocs(q);
-    return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<WalletTransaction, 'id'>) }));
-  } catch {
-    return [];
-  }
-}
-
-export function subscribeUserWalletTransactions(
-  userId: string,
-  onUpdate: (txs: WalletTransaction[]) => void
-): () => void {
-  if (!userId || userId === 'guest') {
-    onUpdate([]);
-    return () => {};
-  }
-
-  const q = query(
-    collection(db, WALLET_TX_COLLECTION),
-    where('userId', '==', userId),
-    orderBy('createdAt', 'desc'),
-    limit(30)
-  );
-
-  return onSnapshot(
-    q,
-    (snap) => {
-      const list = snap.docs.map((d) => ({
-        id: d.id,
-        ...(d.data() as Omit<WalletTransaction, 'id'>),
-      }));
-      onUpdate(list);
-    },
-    () => {
-      onUpdate([]);
-    }
-  );
-}

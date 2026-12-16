@@ -1,15 +1,5 @@
-import {
-  collection,
-  getDocs,
-  doc,
-  setDoc,
-  updateDoc,
-  deleteDoc,
-  query,
-  limit,
-} from 'firebase/firestore';
+import { collection, getDocs, query, limit } from 'firebase/firestore';
 import { db } from '../firebase/config';
-import { logFirestoreWarning, OperationType, stripUndefinedDeep } from '../firebase/errors';
 import { Offer } from '../types';
 
 const COLLECTION_NAME = 'offers';
@@ -39,43 +29,6 @@ export async function getOffers(): Promise<Offer[]> {
     return memoryOffers;
   } catch {
     return memoryOffers;
-  }
-}
-
-export async function createOffer(offer: Omit<Offer, 'id'>): Promise<Offer> {
-  const newId = `offer-${Date.now()}`;
-  const fullOffer: Offer = stripUndefinedDeep({
-    ...offer,
-    id: newId,
-  });
-
-  memoryOffers = [fullOffer, ...memoryOffers.filter((o) => o.id !== newId)];
-
-  try {
-    await setDoc(doc(db, COLLECTION_NAME, newId), fullOffer);
-  } catch (error) {
-    logFirestoreWarning(error, OperationType.CREATE, `${COLLECTION_NAME}/${newId}`);
-  }
-  return fullOffer;
-}
-
-export async function deleteOffer(offerId: string): Promise<void> {
-  memoryOffers = memoryOffers.filter((o) => o.id !== offerId);
-
-  try {
-    await deleteDoc(doc(db, COLLECTION_NAME, offerId));
-  } catch (error) {
-    logFirestoreWarning(error, OperationType.DELETE, `${COLLECTION_NAME}/${offerId}`);
-  }
-}
-
-export async function toggleOfferStatus(offerId: string, isActive: boolean): Promise<void> {
-  memoryOffers = memoryOffers.map((o) => (o.id === offerId ? { ...o, isActive } : o));
-
-  try {
-    await updateDoc(doc(db, COLLECTION_NAME, offerId), { isActive });
-  } catch (error) {
-    logFirestoreWarning(error, OperationType.UPDATE, `${COLLECTION_NAME}/${offerId}`);
   }
 }
 

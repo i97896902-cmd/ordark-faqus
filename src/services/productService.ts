@@ -241,21 +241,3 @@ export async function deleteProduct(productId: string): Promise<void> {
   }
 }
 
-export async function deleteProductsByStore(storeId: string): Promise<number> {
-  try {
-    const q = query(
-      collection(db, COLLECTION_NAME),
-      where('storeId', '==', storeId),
-      limit(50)
-    );
-    const snap = await getDocs(q);
-    let count = 0;
-    for (const docSnap of snap.docs) {
-      await deleteDoc(doc(db, COLLECTION_NAME, docSnap.id));
-      count++;
-    }
-    return count;
-  } catch {
-    return 0;
-  }
-}

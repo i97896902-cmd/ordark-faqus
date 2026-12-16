@@ -14,6 +14,7 @@ import {
 import { auth, db, isCurrentUserAdmin } from '../firebase/config';
 import { logFirestoreWarning, OperationType, stripUndefinedDeep } from '../firebase/errors';
 import { apiRequest } from '../lib/apiClient';
+import { AR_MESSAGES } from '../i18n/ar';
 import { Order, OrderReview } from '../types';
 import { COLLECTIONS, sanitizeUserText } from '../../shared';
 import { getInstantStores, saveLocalStores, updateStore } from './storeService';
@@ -305,9 +306,17 @@ export async function getStoreReviews(storeId: string): Promise<OrderReview[]> {
   }
 }
 
+/**
+ * Subscribes to one store's visible reviews.
+ *
+ * A failed read must not look like a store with no reviews: `onLoadError` is
+ * called so the page can say the list could not be loaded, and whatever was
+ * already cached stays on screen.
+ */
 export function subscribeStoreReviews(
   storeId: string,
-  onUpdate: (reviews: OrderReview[]) => void
+  onUpdate: (reviews: OrderReview[]) => void,
+  onLoadError?: (message: string) => void
 ): Unsubscribe {
   const cleanStoreId = String(storeId || '').trim();
   if (!cleanStoreId) {
@@ -321,6 +330,11 @@ export function subscribeStoreReviews(
       (r) => r.storeId === cleanStoreId && !r.isHidden
     );
     onUpdate(sortReviewsNewestFirst(cached));
+  };
+  const reportLoadFailure = (error: unknown) => {
+    logFirestoreWarning(error, OperationType.LIST, `${COLLECTIONS.REVIEWS}?storeId=${cleanStoreId}`);
+    emitCached();
+    onLoadError?.(AR_MESSAGES.reviews.loadFailed);
   };
 
   let unsubSnapshot: Unsubscribe = () => {};
@@ -341,12 +355,12 @@ export function subscribeStoreReviews(
         });
         onUpdate(sortReviewsNewestFirst(list));
       },
-      () => {
-        emitCached();
+      (error) => {
+        reportLoadFailure(error);
       }
     );
-  } catch {
-    emitCached();
+  } catch (error) {
+    reportLoadFailure(error);
   }
 
   const handleUpdated = () => emitCached();
@@ -360,23 +374,6 @@ export function subscribeStoreReviews(
       window.removeEventListener(REVIEWS_UPDATED_EVENT, handleUpdated);
     }
   };
-}
-
-export async function getAllReviewsAdmin(): Promise<OrderReview[]> {
-  loadPersistedReviews();
-  try {
-    const q = query(collection(db, COLLECTIONS.REVIEWS), limit(100));
-    const snap = await getDocs(q);
-    const list = snap.docs.map((d) => {
-      const norm = normalizeReviewDoc(d.id, d.data() as Partial<OrderReview>);
-      saveReviewInMemory(norm);
-      return norm;
-    });
-    return sortReviewsNewestFirst(list);
-  } catch (error) {
-    logFirestoreWarning(error, OperationType.LIST, COLLECTIONS.REVIEWS);
-    return sortReviewsNewestFirst(Array.from(memoryReviews.values()));
-  }
 }
 
 export function subscribeAllReviewsAdmin(

@@ -1,5 +1,13 @@
 import React from 'react';
-import { Star, MessageSquare, CheckCircle2, Truck, Utensils, ThumbsUp } from 'lucide-react';
+import {
+  Star,
+  MessageSquare,
+  CheckCircle2,
+  Truck,
+  Utensils,
+  ThumbsUp,
+  AlertTriangle,
+} from 'lucide-react';
 import { OrderReview } from '../types';
 import { StoreRatingStats } from '../services/reviewService';
 
@@ -8,6 +16,8 @@ interface StoreReviewsSectionProps {
   reviews: OrderReview[];
   stats: StoreRatingStats;
   loading?: boolean;
+  /** Set when the reviews read failed, so an empty list is not shown as "no reviews". */
+  loadError?: string | null;
 }
 
 const STAR_LEVELS = [5, 4, 3, 2, 1] as const;
@@ -17,14 +27,26 @@ export const StoreReviewsSection: React.FC<StoreReviewsSectionProps> = ({
   reviews,
   stats,
   loading = false,
+  loadError = null,
 }) => {
   const visibleReviews = reviews.filter((r) => !r.isHidden);
+  const showLoadError = Boolean(loadError) && visibleReviews.length === 0;
 
   return (
     <section
       aria-labelledby="store-reviews-heading"
       className="bg-surface rounded-[14px] border border-sand p-4 sm:p-6 space-y-5"
     >
+      {showLoadError && (
+        <div
+          role="status"
+          className="flex items-start gap-2 rounded-[10px] border border-warning bg-warning-light px-3 py-2 text-[13px] font-bold text-ink"
+        >
+          <AlertTriangle className="w-4 h-4 shrink-0 text-warning mt-0.5" />
+          <span>{loadError}</span>
+        </div>
+      )}
+
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-sand">
         <div>
           <h2

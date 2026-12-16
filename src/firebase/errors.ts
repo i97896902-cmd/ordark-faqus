@@ -59,16 +59,6 @@ export function logFirestoreWarning(
   console.warn('Firestore Warning (handled with fallback):', JSON.stringify(errInfo));
 }
 
-export function handleFirestoreError(
-  error: unknown,
-  operationType: OperationType,
-  path: string | null
-): never {
-  const errInfo = buildFirestoreErrorInfo(error, operationType, path);
-  console.error('Firestore Error:', JSON.stringify(errInfo, null, 2));
-  throw new Error(JSON.stringify(errInfo));
-}
-
 /**
  * Recursively removes keys with `undefined` values from objects and arrays
  * so Firestore setDoc / updateDoc never throws "Unsupported field value: undefined".
