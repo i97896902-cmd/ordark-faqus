@@ -22,7 +22,6 @@ import {
   walletActionBodySchema,
   validatePostRequestAndBody,
 } from '../../api/_schemas';
-import createOrderHandler from '../../api/create-order';
 
 vi.mock('../../api/_admin', async () => {
   const actual = await vi.importActual<typeof import('../../api/_admin')>('../../api/_admin');
@@ -397,64 +396,26 @@ describe('QA Suite 4: Order Lifecycle, Memory PIN Isolation & Serverless Order E
     expect(norm.statusHistory?.some((h) => h.status === 'preparing')).toBe(true);
   });
 
-  it('creates an order end-to-end via /api/create-order for Doner Ali and Tagen B-Laban with coupon', async () => {
-    let statusCode = 200;
-    let bodyOut: {
-      ok?: boolean;
-      order?: {
-        subtotal: number;
-        deliveryFee: number;
-        discount: number;
-        total: number;
-        deliveryPin: string;
-        storeName: string;
-      };
-    } = {};
+  it('prices an order for Tagen B-Laban through the server pricing function with a coupon', async () => {
+    // The HTTP contract of /api/create-order (200 only when the order was really
+    // stored, 503 when it was not) is covered by orderWriteFailure.test.ts. This
+    // test keeps the pricing and coupon arithmetic it was written for.
+    const { calculateOrderTotals } = await import('../../api/create-order');
+    const { INITIAL_PRODUCTS } = await import('../data/initialData');
 
-    const req = {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        authorization: 'Bearer qa-token',
-        origin: 'http://localhost:3000',
-        host: 'localhost:3000',
-      },
-      socket: { remoteAddress: '127.0.0.1' },
-      body: {
-        storeId: 'store-tagen-blaban',
-        items: [
-          { productId: 'tagen-blaban-18', quantity: 2 }, // قشطوطة برو ماكس (90 * 2 = 180 EGP)
-        ],
-        couponCode: 'FAQOUS25', // 25% of 180 = 45, capped at 40 EGP
-        customerName: 'إبراهيم محمد',
-        customerPhone: '01068020434',
-        deliveryAddress: 'فاقوس - المنشية الجديدة بجوار برج أبو العمرو',
-        paymentMethod: 'cash_on_delivery',
-      },
-    } as unknown as IncomingMessage & { body: Record<string, unknown> };
+    const product = INITIAL_PRODUCTS.find((p) => p.id === 'tagen-blaban-18')!;
+    expect(product.price).toBe(90);
 
-    const res = {
-      setHeader: vi.fn(),
-      status(code: number) {
-        statusCode = code;
-        return this;
-      },
-      json(payload: unknown) {
-        bodyOut = payload as typeof bodyOut;
-      },
-    } as unknown as ServerResponse & {
-      status: (code: number) => typeof res;
-      json: (body: unknown) => void;
-    };
+    const result = calculateOrderTotals({
+      store: { id: 'store-tagen-blaban', name: 'تاجن بلبن', minOrder: 0 },
+      items: [{ productId: 'tagen-blaban-18', quantity: 2 }],
+      products: new Map([['tagen-blaban-18', { ...product, storeId: 'store-tagen-blaban' }]]),
+      coupon: { code: 'FAQOUS25', discountType: 'percentage', discountPercent: 25, maxDiscount: 40, minOrder: 100, isActive: true },
+    });
 
-    await createOrderHandler(req as never, res);
-
-    expect(statusCode).toBe(200);
-    expect(bodyOut.ok).toBe(true);
-    expect(bodyOut.order?.subtotal).toBe(180);
-    expect(bodyOut.order?.deliveryFee).toBe(0);
-    expect(bodyOut.order?.discount).toBe(40);
-    expect(bodyOut.order?.total).toBe(180 - 40);
-    expect(bodyOut.order?.deliveryPin).toMatch(/^\d{4}$/);
+    expect(result.subtotal).toBe(180);
+    expect(result.deliveryFee).toBe(0);
+    expect(result.discount).toBe(40);
+    expect(result.total).toBe(180 - 40);
   });
 });

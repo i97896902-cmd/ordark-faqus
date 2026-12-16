@@ -75,8 +75,36 @@ function createMockFirestore() {
                       });
                     }
                   }
-                  return { empty: docs.length === 0, docs };
+                  return {
+                    empty: docs.length === 0,
+                    docs,
+                    size: docs.length,
+                    forEach: (
+                      cb: (doc: { id: string; data: () => Record<string, unknown> }) => void
+                    ) => docs.forEach(cb),
+                  };
                 },
+              };
+            },
+          };
+        },
+        // Collection-level query used for the discounts read in /api/create-order.
+        limit() {
+          return {
+            async get() {
+              const docs: Array<{ id: string; data: () => Record<string, unknown> }> = [];
+              for (const [k, v] of mockFirestoreDocs.entries()) {
+                if (k.startsWith(`${colName}/`)) {
+                  docs.push({ id: k.slice(colName.length + 1), data: () => ({ ...v }) });
+                }
+              }
+              return {
+                empty: docs.length === 0,
+                docs,
+                size: docs.length,
+                forEach: (
+                  cb: (doc: { id: string; data: () => Record<string, unknown> }) => void
+                ) => docs.forEach(cb),
               };
             },
           };
@@ -226,6 +254,10 @@ describe('Round 2 Security Audit — Part 1.1: /api/create-order Server Protecti
   });
 
   it('enforces FIRST50 coupon strictly ONCE per user even with different idempotency keys', async () => {
+    // Runs on the Firestore path: that is where the one-time redemption is recorded
+    // (coupon_redemptions). The in-memory fallback this test used to rely on was
+    // removed with the stateless order path.
+    mockHasServiceAccount = true;
     // 1st order with FIRST50 (doner-ali-1 = 160 * 2 = 320 EGP >= 200 EGP) -> succeeds with 50 EGP discount
     const call1 = createMockReqRes({
       body: {
@@ -310,6 +342,8 @@ describe('Round 2 Security Audit — Part 1.1: /api/create-order Server Protecti
   });
 
   it('deduplicates concurrent requests with the same idempotencyKey via mutex lock', async () => {
+    // A replay can only be recognised if the first order was really stored.
+    mockHasServiceAccount = true;
     const payload = {
       storeId: 'store-doner-ali',
       items: [{ productId: 'doner-ali-16', quantity: 1 }], // 110 EGP

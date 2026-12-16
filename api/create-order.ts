@@ -348,23 +348,18 @@ export function calculateOrderTotals(params: {
   };
 }
 
-// In-flight mutex and fallback stores to prevent race conditions and enforce
-// idempotency and phone binding even when Admin DB is unavailable.
+// In-flight mutex so two requests from one user cannot interleave, plus a cache
+// of idempotent replays for the life of this instance. The order itself is only
+// ever stored in Firestore: there is no in-memory order store.
 const inFlightUserLocks = new Map<string, Promise<unknown>>();
 const memoryIdempotencyCache = new Map<
   string,
   { order: Record<string, unknown>; deliveryPin: string }
 >();
-const memoryCouponRedemptions = new Set<string>();
-const memoryPhoneBindings = new Map<string, string>();
-let memoryOrderSeq = 1000;
 
 export function resetCreateOrderMemoryState(): void {
   inFlightUserLocks.clear();
   memoryIdempotencyCache.clear();
-  memoryCouponRedemptions.clear();
-  memoryPhoneBindings.clear();
-  memoryOrderSeq = 1000;
 }
 
 async function withUserOrderLock<T>(lockKey: string, fn: () => Promise<T>): Promise<T> {
@@ -439,7 +434,7 @@ export default async function handler(
         return res.status(200).json({
           ok: true,
           idempotentReplay: true,
-          persistedOnServer: false,
+          persistedOnServer: true,
           order: {
             ...cached.order,
             deliveryPin: cached.deliveryPin,
@@ -604,7 +599,11 @@ export default async function handler(
               }
             }
           }
-        } catch {
+        } catch (dbErr) {
+          logStructured('WARN', 'CREATE_ORDER_DB_READ_FAILED', {
+            requestId,
+            reason: dbErr instanceof Error ? dbErr.message.slice(0, 120) : 'unknown',
+          });
           canUseAdminDb = false;
         }
       }
@@ -904,51 +903,19 @@ export default async function handler(
           if (txMsg === 'COUPON_ALREADY_USED' || txMsg === 'PHONE_ALREADY_BOUND') {
             throw txErr;
           }
-          // Fall through to stateless server response if Admin SDK lacks Firestore credentials
+          // Anything else means the order was not written. Do not invent one.
+          logStructured('ERROR', 'ORDER_WRITE_FAILED', {
+            requestId,
+            ip: clientIp,
+            reason: txMsg.slice(0, 120) || 'unknown',
+          });
+          throw new Error('ORDER_NOT_PERSISTED');
         }
       }
 
-      // Enforce phone binding, one-time FIRST50 redemption, and idempotency in fallback mode
-      const existingBoundUid = memoryPhoneBindings.get(cleanPhone);
-      if (existingBoundUid && existingBoundUid !== decoded.uid) {
-        throw new Error('PHONE_ALREADY_BOUND');
-      }
+      // No Admin SDK credentials, so the server has no way to store the order.
+      throw new Error('ORDER_NOT_PERSISTED');
 
-      const redemptionKey = pricing.appliedCouponCode
-        ? `${decoded.uid}_${pricing.appliedCouponCode}`
-        : '';
-      if (
-        pricing.appliedCouponCode === 'FIRST50' &&
-        redemptionKey &&
-        memoryCouponRedemptions.has(redemptionKey)
-      ) {
-        throw new Error('COUPON_ALREADY_USED');
-      }
-
-      memoryOrderSeq += 1;
-      const fallbackOrderNumber = `ORDK-${year}-${memoryOrderSeq}`;
-      const verifiedOrderDoc = buildOrderDocument(fallbackOrderNumber);
-
-      memoryPhoneBindings.set(cleanPhone, decoded.uid);
-      if (redemptionKey) {
-        memoryCouponRedemptions.add(redemptionKey);
-      }
-      if (idemCacheKey) {
-        memoryIdempotencyCache.set(idemCacheKey, {
-          order: verifiedOrderDoc,
-          deliveryPin: plainPin,
-        });
-      }
-
-      return res.status(200).json({
-        ok: true,
-        idempotentReplay: false,
-        persistedOnServer: false,
-        order: {
-          ...verifiedOrderDoc,
-          deliveryPin: plainPin,
-        },
-      });
     });
   } catch (err) {
     const errMsg = err instanceof Error ? err.message : 'UNKNOWN_ERROR';
@@ -957,6 +924,12 @@ export default async function handler(
     }
     if (errMsg === 'PHONE_ALREADY_BOUND') {
       return res.status(400).json({ error: SERVER_MESSAGES.PHONE_ALREADY_BOUND });
+    }
+    if (errMsg === 'ORDER_NOT_PERSISTED') {
+      // The order was not stored. Tell the client so it can retry or fall back
+      // to its own rules-validated write instead of believing it was placed.
+      logStructured('ERROR', 'ORDER_NOT_PERSISTED', { requestId, ip: clientIp, storeId: body.storeId });
+      return res.status(503).json({ error: SERVER_MESSAGES.INTERNAL_ORDER_ERROR });
     }
     const isUnauth = errMsg.startsWith('UNAUTHORIZED');
     logStructured('ERROR', 'CREATE_ORDER_ERROR', {
