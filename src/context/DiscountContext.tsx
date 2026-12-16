@@ -7,7 +7,12 @@ import React, {
   useCallback,
 } from 'react';
 import { Discount } from '../types';
-import { getInstantDiscounts, subscribeDiscounts } from '../services/discountService';
+import {
+  DiscountsLoadState,
+  getDiscountsLoadState,
+  getInstantDiscounts,
+  subscribeDiscounts,
+} from '../services/discountService';
 import {
   getActiveDiscounts,
   resolveProductDiscount,
@@ -23,6 +28,12 @@ interface DiscountContextType {
   activeDiscounts: Discount[];
   nowMs: number;
   loading: boolean;
+  /**
+   * Whether the list above came from a real read of the discounts collection, and the
+   * reason it could not be read if it did not. Without this the UI cannot tell
+   * "this store has no offers" from "we could not load the offers at all".
+   */
+  discountsLoadState: DiscountsLoadState;
   getProductPricing: (product: Product) => ResolvedProductDiscount;
   getStoreWideDiscount: (storeId: string) => Discount | null;
   getStoreDiscountSummary: (storeId: string) => StoreDiscountSummary;
@@ -44,6 +55,7 @@ const DiscountContext = createContext<DiscountContextType>({
   activeDiscounts: [],
   nowMs: Date.now(),
   loading: false,
+  discountsLoadState: { hasLoadedFromRemote: false, error: null },
   getProductPricing: fallbackPricing,
   getStoreWideDiscount: () => null,
   getStoreDiscountSummary: () => emptyStoreDiscountSummary,
@@ -53,13 +65,19 @@ export const DiscountProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [discounts, setDiscounts] = useState<Discount[]>(() => getInstantDiscounts());
   const [loading, setLoading] = useState<boolean>(true);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [discountsLoadState, setDiscountsLoadState] = useState<DiscountsLoadState>(() =>
+    getDiscountsLoadState()
+  );
 
   useEffect(() => {
-    const unsub = subscribeDiscounts((list) => {
-      setDiscounts(list);
-      setNowMs(Date.now());
-      setLoading(false);
-    });
+    const unsub = subscribeDiscounts(
+      (list) => {
+        setDiscounts(list);
+        setNowMs(Date.now());
+        setLoading(false);
+      },
+      setDiscountsLoadState
+    );
     return () => unsub();
   }, []);
 
@@ -132,6 +150,7 @@ export const DiscountProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       activeDiscounts,
       nowMs,
       loading,
+      discountsLoadState,
       getProductPricing,
       getStoreWideDiscount,
       getStoreDiscountSummary,
@@ -141,6 +160,7 @@ export const DiscountProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       activeDiscounts,
       nowMs,
       loading,
+      discountsLoadState,
       getProductPricing,
       getStoreWideDiscount,
       getStoreDiscountSummary,

@@ -11,6 +11,7 @@ import {
   Calendar,
   TrendingUp,
   AlertCircle,
+  RotateCcw,
   X,
 } from 'lucide-react';
 import {
@@ -99,7 +100,7 @@ export const DiscountsTab: React.FC<DiscountsTabProps> = ({
   onNotify,
   onActivityLogged,
 }) => {
-  const { discounts, nowMs } = useDiscounts();
+  const { discounts, nowMs, discountsLoadState } = useDiscounts();
   const [products, setProducts] = useState<Product[]>(INITIAL_PRODUCTS);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
 
@@ -671,6 +672,38 @@ export const DiscountsTab: React.FC<DiscountsTabProps> = ({
         ))}
       </div>
 
+      {/* Load failure banner: a failed read is not an empty list */}
+      {discountsLoadState.error && (
+        <div
+          role="alert"
+          className="rounded-[12px] bg-[#FDF0F1] border border-[#F3D1D5] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+        >
+          <div className="flex items-start gap-2.5">
+            <AlertCircle className="w-5 h-5 text-[#C82333] shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <div className="text-[14px] font-bold text-[#C82333]">
+                تعذّر تحميل قائمة الخصومات من قاعدة البيانات
+              </div>
+              <p className="text-[13px] text-[#7A2A32] leading-relaxed">
+                {discountsLoadState.error} هذه مشكلة في قراءة البيانات، وليست حذفاً لها.
+                {!discountsLoadState.hasLoadedFromRemote &&
+                  ' القائمة المعروضة الآن تعرض فقط الخصومات التي أُنشئت من هذا المتصفح.'}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              if (typeof window !== 'undefined') window.location.reload();
+            }}
+            className="min-h-[40px] px-3.5 py-1.5 rounded-[8px] bg-[#C82333] hover:bg-[#a81c2a] text-white text-[13px] font-bold inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+          >
+            <RotateCcw className="w-4 h-4" />
+            <span>إعادة المحاولة</span>
+          </button>
+        </div>
+      )}
+
       {/* Discounts List */}
       {filteredStats.length === 0 ? (
         <div className="bg-white rounded-[14px] border border-[#E5EAE7] p-10 text-center space-y-3">
@@ -678,7 +711,11 @@ export const DiscountsTab: React.FC<DiscountsTabProps> = ({
             <Percent className="w-6 h-6" />
           </div>
           <div className="space-y-1">
-            <h3 className="text-[16px] font-bold text-ink">لا توجد خصومات في هذا القسم حالياً</h3>
+            <h3 className="text-[16px] font-bold text-ink">
+              {discountsLoadState.error
+                ? 'قائمة الخصومات غير متاحة الآن'
+                : 'لا توجد خصومات في هذا القسم حالياً'}
+            </h3>
             <p className="text-[13px] text-ink-muted">
               اضغط على «إنشاء خصم جديد» لإضافة عرض على مطعم بالكامل أو على منتج محدد.
             </p>

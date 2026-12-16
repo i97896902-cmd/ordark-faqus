@@ -38,6 +38,25 @@ export interface SaveDiscountInput {
 
 const memoryDiscounts = new Map<string, Discount>();
 let hasLoadedCache = false;
+// True only after a read of the discounts collection actually succeeded. Until then the
+// in-memory map holds nothing but this session's own writes, so it must never be treated
+// as the real list, and must never be persisted over the last good cache.
+let hasRemoteSnapshot = false;
+let lastLoadError: string | null = null;
+
+export interface DiscountsLoadState {
+  hasLoadedFromRemote: boolean;
+  error: string | null;
+}
+
+/**
+ * Whether the discounts list is backed by a real read of the collection, or only by what
+ * this browser happens to have cached / written. A failed read is NOT "there are no
+ * discounts", and the UI needs to be able to tell the two apart.
+ */
+export function getDiscountsLoadState(): DiscountsLoadState {
+  return { hasLoadedFromRemote: hasRemoteSnapshot, error: lastLoadError };
+}
 
 function loadCacheOnce(): void {
   if (hasLoadedCache) return;
@@ -61,6 +80,10 @@ function loadCacheOnce(): void {
 
 function persistCache(): void {
   if (typeof window === 'undefined') return;
+  // Never overwrite the last good cache with a list we only know locally. If no remote
+  // snapshot has landed yet, the map holds just this session's writes, and persisting it
+  // would erase every discount this browser had cached.
+  if (!hasRemoteSnapshot) return;
   try {
     const arr = sortDiscounts(Array.from(memoryDiscounts.values())).slice(0, 100);
     window.localStorage.setItem(DISCOUNTS_CACHE_KEY, JSON.stringify(arr));
@@ -87,6 +110,8 @@ function sortDiscounts(list: Discount[]): Discount[] {
 export function clearMemoryDiscountsForTests(): void {
   memoryDiscounts.clear();
   hasLoadedCache = false;
+  hasRemoteSnapshot = false;
+  lastLoadError = null;
   if (typeof window !== 'undefined') {
     try {
       window.localStorage.removeItem(DISCOUNTS_CACHE_KEY);
@@ -187,16 +212,45 @@ export async function getDiscounts(): Promise<Discount[]> {
         setTimeout(() => reject(new Error('Firestore discounts fetch timeout')), 5000)
       ),
     ]);
-    memoryDiscounts.clear();
+    const next = new Map<string, Discount>();
     snap.forEach((d) => {
       const data = d.data() as Partial<Discount>;
-      memoryDiscounts.set(d.id, { ...(data as Discount), id: d.id });
+      next.set(d.id, { ...(data as Discount), id: d.id });
     });
+    memoryDiscounts.clear();
+    next.forEach((discount, id) => memoryDiscounts.set(id, discount));
+    hasRemoteSnapshot = true;
+    lastLoadError = null;
     persistCache();
     return sortDiscounts(Array.from(memoryDiscounts.values()));
-  } catch {
+  } catch (err) {
+    lastLoadError = mapDiscountLoadError(err);
     return getInstantDiscounts();
   }
+}
+
+function mapDiscountLoadError(err: unknown): string {
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code?: unknown }).code || '')
+      : '';
+  const msg = err instanceof Error ? err.message : String(err || '');
+  const combined = `${code} ${msg}`.toLowerCase();
+
+  if (
+    code === 'resource-exhausted' ||
+    combined.includes('quota') ||
+    combined.includes('resource_exhausted')
+  ) {
+    return 'قاعدة البيانات تجاوزت حصة القراءة اليومية، فتعذّر تحميل الخصومات. البيانات المحفوظة لم تُحذف — أعد تحميل الصفحة بعد تجديد الحصة أو بعد تفعيل الفاتورة.';
+  }
+  if (code === 'permission-denied' || combined.includes('missing or insufficient permissions')) {
+    return 'صلاحيات الحساب لا تسمح بقراءة الخصومات حالياً.';
+  }
+  if (code === 'unavailable' || combined.includes('network') || combined.includes('offline')) {
+    return 'تعذر الاتصال بقاعدة البيانات لتحميل الخصومات. تحقق من الإنترنت وأعد المحاولة.';
+  }
+  return 'تعذر تحميل قائمة الخصومات من قاعدة البيانات. القائمة المعروضة قد تكون ناقصة.';
 }
 
 function mapDiscountWriteError(err: unknown): Error {
@@ -221,7 +275,10 @@ function mapDiscountWriteError(err: unknown): Error {
   return err instanceof Error ? err : new Error('تعذر حفظ بيانات الخصم.');
 }
 
-export function subscribeDiscounts(onUpdate: (discounts: Discount[]) => void): Unsubscribe {
+export function subscribeDiscounts(
+  onUpdate: (discounts: Discount[]) => void,
+  onLoadState?: (state: DiscountsLoadState) => void
+): Unsubscribe {
   loadCacheOnce();
   const initial = getInstantDiscounts();
   if (initial.length > 0) {
@@ -240,24 +297,44 @@ export function subscribeDiscounts(onUpdate: (discounts: Discount[]) => void): U
       q,
       (snapshot) => {
         retryAttempt = 0;
-        memoryDiscounts.clear();
+        const next = new Map<string, Discount>();
         snapshot.forEach((d) => {
           const data = d.data() as Partial<Discount>;
-          memoryDiscounts.set(d.id, { ...(data as Discount), id: d.id });
+          next.set(d.id, { ...(data as Discount), id: d.id });
         });
+        memoryDiscounts.clear();
+        next.forEach((discount, id) => memoryDiscounts.set(id, discount));
+        hasRemoteSnapshot = true;
+        lastLoadError = null;
         persistCache();
         onUpdate(sortDiscounts(Array.from(memoryDiscounts.values())));
+        onLoadState?.(getDiscountsLoadState());
       },
       (error) => {
         logFirestoreWarning(error, OperationType.LIST, COLLECTIONS.DISCOUNTS);
+        lastLoadError = mapDiscountLoadError(error);
+        // Keep the last list we actually knew about. A failed read is not an empty list,
+        // and reporting one as empty is what makes saved discounts look deleted.
         onUpdate(getInstantDiscounts());
+        onLoadState?.(getDiscountsLoadState());
+
+        // Do not retry a quota-exhausted database: every retry is another refused read,
+        // and every open tab would add more of them. Wait for the quota to reset instead.
+        const errorCode =
+          typeof error === 'object' && error !== null && 'code' in error
+            ? String((error as { code?: unknown }).code || '')
+            : '';
+        if (errorCode === 'resource-exhausted') return;
+
         if (!isDisposed && retryAttempt < 5 && typeof window !== 'undefined') {
           retryAttempt += 1;
           if (retryTimer) clearTimeout(retryTimer);
+          // Back off instead of hammering the database every 5 seconds.
+          const delay = Math.min(5000 * 2 ** (retryAttempt - 1), 60000);
           retryTimer = setTimeout(() => {
             activeUnsub();
             attachSnapshot();
-          }, 5000);
+          }, delay);
         }
       }
     );
