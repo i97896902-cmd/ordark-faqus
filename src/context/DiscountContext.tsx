@@ -55,7 +55,7 @@ const DiscountContext = createContext<DiscountContextType>({
   activeDiscounts: [],
   nowMs: Date.now(),
   loading: false,
-  discountsLoadState: { hasLoadedFromRemote: false, error: null },
+  discountsLoadState: { hasLoadedFromRemote: false, error: null, usingSeededFallback: false },
   getProductPricing: fallbackPricing,
   getStoreWideDiscount: () => null,
   getStoreDiscountSummary: () => emptyStoreDiscountSummary,

@@ -27,6 +27,7 @@ import { INITIAL_PRODUCTS } from '../../data/initialData';
 import {
   createDiscount,
   deleteDiscount,
+  isSeededFallbackDiscount,
   SaveDiscountInput,
   toggleDiscountStatus,
   updateDiscount,
@@ -686,8 +687,10 @@ export const DiscountsTab: React.FC<DiscountsTabProps> = ({
               </div>
               <p className="text-[13px] text-[#7A2A32] leading-relaxed">
                 {discountsLoadState.error} هذه مشكلة في قراءة البيانات، وليست حذفاً لها.
-                {!discountsLoadState.hasLoadedFromRemote &&
-                  ' القائمة المعروضة الآن تعرض فقط الخصومات التي أُنشئت من هذا المتصفح.'}
+                {discountsLoadState.usingSeededFallback
+                  ? ' القائمة المعروضة الآن هي حملة احتياطية مكتوبة داخل الكود (وليست سجلات محفوظة)، وتُعرض للعملاء فقط حتى تعود القراءة من قاعدة البيانات. لا يمكن تعديلها أو حذفها من هنا.'
+                  : !discountsLoadState.hasLoadedFromRemote &&
+                    ' القائمة المعروضة الآن تعرض فقط الخصومات التي أُنشئت من هذا المتصفح.'}
               </p>
             </div>
           </div>
@@ -734,7 +737,8 @@ export const DiscountsTab: React.FC<DiscountsTabProps> = ({
           {filteredStats.map(
             ({ discount, status, affectedProductsCount, ordersCount, totalSavingsGranted }) => {
               const meta = STATUS_META[status];
-              const isBusy = busyId === discount.id;
+              const isSeeded = isSeededFallbackDiscount(discount.id);
+              const isBusy = busyId === discount.id || isSeeded;
               return (
                 <article
                   key={discount.id}
@@ -748,6 +752,11 @@ export const DiscountsTab: React.FC<DiscountsTabProps> = ({
                       <span className={`px-2.5 py-0.5 rounded-full text-[12px] font-bold ${meta.className}`}>
                         {meta.label}
                       </span>
+                      {isSeeded && (
+                        <span className="px-2.5 py-0.5 rounded-full bg-[#FEF6E6] border border-[#E59E1B]/40 text-[#B45309] text-[12px] font-bold">
+                          بيانات احتياطية (كود)
+                        </span>
+                      )}
                       <span className="px-2.5 py-0.5 rounded-full bg-[#F3F5F4] text-ink text-[12px] font-bold inline-flex items-center gap-1">
                         {discount.scope === 'store' ? (
                           <>

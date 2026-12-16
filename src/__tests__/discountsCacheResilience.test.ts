@@ -207,3 +207,86 @@ describe('discounts cache resilience', () => {
     expect(firestoreMock.onSnapshot).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('seeded fallback campaign', () => {
+  const EXPECTED_STORE_IDS = [
+    'store-1890',
+    'store-chef-osama',
+    'store-bonbon',
+    'store-doner-ali',
+    'store-snax-lab',
+  ];
+
+  it('serves the seeded campaign when the collection cannot be read and nothing is cached', async () => {
+    const service = await loadService();
+    service.clearMemoryDiscountsForTests();
+
+    firestoreMock.getDocs.mockRejectedValue(
+      Object.assign(new Error('Quota limit exceeded'), { code: 'resource-exhausted' })
+    );
+
+    const list = await service.getDiscounts();
+
+    expect(list).toHaveLength(5);
+    expect(list.map((d) => d.storeId).sort()).toEqual([...EXPECTED_STORE_IDS].sort());
+    for (const discount of list) {
+      expect(discount.percentage).toBe(10);
+      expect(discount.title).toBe('عروض اوردرك');
+      expect(discount.scope).toBe('store');
+      expect(discount.isActive).toBe(true);
+      expect(discount.endsAt).toBeUndefined();
+      expect(service.isSeededFallbackDiscount(discount.id)).toBe(true);
+    }
+    expect(service.getDiscountsLoadState().usingSeededFallback).toBe(true);
+  });
+
+  it('never persists the seeded campaign as the stored collection', async () => {
+    const service = await loadService();
+    service.clearMemoryDiscountsForTests();
+
+    firestoreMock.getDocs.mockRejectedValue(
+      Object.assign(new Error('Quota limit exceeded'), { code: 'resource-exhausted' })
+    );
+    await service.getDiscounts();
+
+    expect(storageData.has(CACHE_KEY)).toBe(false);
+  });
+
+  it('refuses to edit, toggle or delete a seeded fallback id', async () => {
+    const service = await loadService();
+    service.clearMemoryDiscountsForTests();
+    const seedId = 'disc-seed-orodak-1890';
+
+    await expect(
+      service.updateDiscount(seedId, {
+        scope: 'store',
+        storeId: 'store-1890',
+        storeName: '1890',
+        percentage: 20,
+        isActive: true,
+      })
+    ).rejects.toThrow();
+
+    await expect(service.toggleDiscountStatus(seedId, false)).rejects.toThrow();
+    await expect(service.deleteDiscount(seedId)).rejects.toThrow();
+
+    expect(firestoreMock.setDoc).not.toHaveBeenCalled();
+    expect(firestoreMock.updateDoc).not.toHaveBeenCalled();
+    expect(firestoreMock.deleteDoc).not.toHaveBeenCalled();
+  });
+
+  it('does not serve seeds while a real list is known', async () => {
+    storageData.set(CACHE_KEY, JSON.stringify([OLD_DISCOUNT]));
+    const service = await loadService();
+    service.clearMemoryDiscountsForTests();
+    storageData.set(CACHE_KEY, JSON.stringify([OLD_DISCOUNT]));
+
+    firestoreMock.getDocs.mockRejectedValue(
+      Object.assign(new Error('Quota limit exceeded'), { code: 'resource-exhausted' })
+    );
+
+    const list = await service.getDiscounts();
+    expect(list.map((d) => d.id)).toEqual([OLD_DISCOUNT.id]);
+    expect(service.getDiscountsLoadState().usingSeededFallback).toBe(false);
+  });
+});

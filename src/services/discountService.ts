@@ -13,6 +13,7 @@ import {
 import { db } from '../firebase/config';
 import { logFirestoreWarning, OperationType, stripUndefinedDeep } from '../firebase/errors';
 import { Discount, DiscountScope } from '../types';
+import { INITIAL_DISCOUNTS } from '../data/initialData';
 import {
   COLLECTIONS,
   normalizeDiscountPercentage,
@@ -47,6 +48,15 @@ let lastLoadError: string | null = null;
 export interface DiscountsLoadState {
   hasLoadedFromRemote: boolean;
   error: string | null;
+  /** True when the list on screen is the seeded campaign, not real records. */
+  usingSeededFallback: boolean;
+}
+
+const SEEDED_FALLBACK_IDS = new Set(INITIAL_DISCOUNTS.map((d) => d.id));
+
+/** Whether an id belongs to the seeded fallback campaign rather than a stored discount. */
+export function isSeededFallbackDiscount(discountId: string): boolean {
+  return SEEDED_FALLBACK_IDS.has(discountId);
 }
 
 /**
@@ -55,7 +65,22 @@ export interface DiscountsLoadState {
  * discounts", and the UI needs to be able to tell the two apart.
  */
 export function getDiscountsLoadState(): DiscountsLoadState {
-  return { hasLoadedFromRemote: hasRemoteSnapshot, error: lastLoadError };
+  return {
+    hasLoadedFromRemote: hasRemoteSnapshot,
+    error: lastLoadError,
+    usingSeededFallback: lastLoadError !== null && memoryDiscounts.size === 0,
+  };
+}
+
+/**
+ * What to show when the collection cannot be read: the last list this browser actually saw,
+ * or, if it has never seen one, the seeded campaign. Served only after a failed read, and
+ * never persisted anywhere, so it can never be mistaken for the stored collection.
+ */
+export function getFallbackDiscounts(): Discount[] {
+  const cached = getInstantDiscounts();
+  if (cached.length > 0) return cached;
+  return INITIAL_DISCOUNTS.map((discount) => ({ ...discount }));
 }
 
 function loadCacheOnce(): void {
@@ -225,7 +250,7 @@ export async function getDiscounts(): Promise<Discount[]> {
     return sortDiscounts(Array.from(memoryDiscounts.values()));
   } catch (err) {
     lastLoadError = mapDiscountLoadError(err);
-    return getInstantDiscounts();
+    return getFallbackDiscounts();
   }
 }
 
@@ -313,9 +338,10 @@ export function subscribeDiscounts(
       (error) => {
         logFirestoreWarning(error, OperationType.LIST, COLLECTIONS.DISCOUNTS);
         lastLoadError = mapDiscountLoadError(error);
-        // Keep the last list we actually knew about. A failed read is not an empty list,
-        // and reporting one as empty is what makes saved discounts look deleted.
-        onUpdate(getInstantDiscounts());
+        // Keep the last list we actually knew about, or the seeded campaign if this
+        // browser has never read one. A failed read is not an empty list, and reporting
+        // one as empty is what makes saved discounts look deleted.
+        onUpdate(getFallbackDiscounts());
         onLoadState?.(getDiscountsLoadState());
 
         // Do not retry a quota-exhausted database: every retry is another refused read,
@@ -388,11 +414,20 @@ export async function createDiscount(input: SaveDiscountInput): Promise<Discount
   return discount;
 }
 
+function assertNotSeededFallback(discountId: string): void {
+  if (isSeededFallbackDiscount(discountId)) {
+    throw new Error(
+      'هذا الخصم من البيانات الاحتياطية داخل الكود وليس خصماً محفوظاً، فلا يمكن تعديله أو حذفه من هنا. أعد المحاولة بعد عودة القراءة من قاعدة البيانات.'
+    );
+  }
+}
+
 export async function updateDiscount(
   discountId: string,
   input: SaveDiscountInput
 ): Promise<Discount> {
   loadCacheOnce();
+  assertNotSeededFallback(discountId);
   const existing = memoryDiscounts.get(discountId);
   const validated = validateDiscountInput(input);
   const nowIso = new Date().toISOString();
@@ -421,6 +456,7 @@ export async function toggleDiscountStatus(
   isActive: boolean
 ): Promise<void> {
   loadCacheOnce();
+  assertNotSeededFallback(discountId);
   const nowIso = new Date().toISOString();
   const existing = memoryDiscounts.get(discountId);
 
@@ -446,6 +482,7 @@ export async function toggleDiscountStatus(
 
 export async function deleteDiscount(discountId: string): Promise<void> {
   loadCacheOnce();
+  assertNotSeededFallback(discountId);
   try {
     await deleteDoc(doc(db, COLLECTIONS.DISCOUNTS, discountId));
   } catch (err) {

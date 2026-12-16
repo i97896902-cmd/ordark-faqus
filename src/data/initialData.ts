@@ -1,4 +1,4 @@
-import { Store, Product, Offer } from '../types';
+import { Store, Product, Offer, Discount } from '../types';
 
 function makeProducts(
   storeId: string,
@@ -4539,6 +4539,73 @@ export const INITIAL_PRODUCTS: Product[] = [
   ...CHEF_OSAMA_PRODUCTS,
   ...PIZZA_1980_PRODUCTS,
   ...TARABIK_PRODUCTS,
+];
+
+/**
+ * Seeded fallback campaign.
+ *
+ * These are NOT records of the discounts collection and are never written to Firestore or to
+ * the browser cache. They exist so the public offers page can still show the running campaign
+ * when the database cannot be read (offline, permissions, or the Firestore read quota). The
+ * discount service serves them only after a read has actually failed, and every write path
+ * refuses an id from this list.
+ */
+export const INITIAL_DISCOUNTS: Discount[] = [
+  {
+    id: 'disc-seed-orodak-1890',
+    title: 'عروض اوردرك',
+    scope: 'store',
+    storeId: 'store-1890',
+    storeName: '1890',
+    percentage: 10,
+    isActive: true,
+    createdAt: '2026-12-16T20:30:00.000Z',
+    updatedAt: '2026-12-16T20:30:00.000Z',
+  },
+  {
+    id: 'disc-seed-orodak-chef-osama',
+    title: 'عروض اوردرك',
+    scope: 'store',
+    storeId: 'store-chef-osama',
+    storeName: 'مشويات الشيف أسامة',
+    percentage: 10,
+    isActive: true,
+    createdAt: '2026-12-16T20:30:00.000Z',
+    updatedAt: '2026-12-16T20:30:00.000Z',
+  },
+  {
+    id: 'disc-seed-orodak-bonbon',
+    title: 'عروض اوردرك',
+    scope: 'store',
+    storeId: 'store-bonbon',
+    storeName: 'بونبون',
+    percentage: 10,
+    isActive: true,
+    createdAt: '2026-12-16T20:30:00.000Z',
+    updatedAt: '2026-12-16T20:30:00.000Z',
+  },
+  {
+    id: 'disc-seed-orodak-doner-ali',
+    title: 'عروض اوردرك',
+    scope: 'store',
+    storeId: 'store-doner-ali',
+    storeName: 'دونر علي',
+    percentage: 10,
+    isActive: true,
+    createdAt: '2026-12-16T20:30:00.000Z',
+    updatedAt: '2026-12-16T20:30:00.000Z',
+  },
+  {
+    id: 'disc-seed-orodak-snax-lab',
+    title: 'عروض اوردرك',
+    scope: 'store',
+    storeId: 'store-snax-lab',
+    storeName: 'سناكس لاب',
+    percentage: 10,
+    isActive: true,
+    createdAt: '2026-12-16T20:30:00.000Z',
+    updatedAt: '2026-12-16T20:30:00.000Z',
+  },
 ];
 
 export const INITIAL_OFFERS: Offer[] = [
