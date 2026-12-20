@@ -214,6 +214,6 @@ export function convertArabicAndPersianDigits(input: unknown): string {
   return converted;
 }
 
-export * from './discounts';
+export * from './discounts.js';
 
 

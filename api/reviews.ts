@@ -10,10 +10,10 @@ import {
   getRequestId,
   writeAuditLog,
   logStructured,
-} from './_admin';
-import { createReviewBodySchema, validatePostRequestAndBody } from './_schemas';
-import { SERVER_MESSAGES } from './_messages';
-import { COLLECTIONS, sanitizeUserText } from '../shared';
+} from './_admin.js';
+import { createReviewBodySchema, validatePostRequestAndBody } from './_schemas.js';
+import { SERVER_MESSAGES } from './_messages.js';
+import { COLLECTIONS, sanitizeUserText } from '../shared/index.js';
 
 type NextReq = IncomingMessage & { body?: unknown };
 type NextRes = ServerResponse & {

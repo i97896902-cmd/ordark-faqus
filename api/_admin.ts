@@ -4,13 +4,13 @@ import { getAuth, DecodedIdToken } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getAppCheck } from 'firebase-admin/app-check';
 import crypto from 'crypto';
-import { COLLECTIONS } from '../shared';
+import { COLLECTIONS } from '../shared/index.js';
 import {
   logStructured,
   SecurityEventType,
   generateRequestId,
   writeAuditLog,
-} from './_logger';
+} from './_logger.js';
 
 export { generateRequestId, writeAuditLog, logStructured };
 

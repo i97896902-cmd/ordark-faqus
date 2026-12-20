@@ -14,9 +14,9 @@ import {
   getRequestId,
   writeAuditLog,
   logStructured,
-} from './_admin';
-import { createOrderBodySchema, validatePostRequestAndBody } from './_schemas';
-import { SERVER_MESSAGES } from './_messages';
+} from './_admin.js';
+import { createOrderBodySchema, validatePostRequestAndBody } from './_schemas.js';
+import { SERVER_MESSAGES } from './_messages.js';
 import {
   COLLECTIONS,
   DiscountRule,
@@ -29,12 +29,12 @@ import {
   resolveProductDiscount,
   roundCurrencyEgp,
   sanitizeUserText,
-} from '../shared';
+} from '../shared/index.js';
 import {
   INITIAL_STORES,
   INITIAL_PRODUCTS,
   INITIAL_OFFERS,
-} from '../src/data/initialData';
+} from '../src/data/initialData.js';
 
 export interface OrderItemRequest {
   productId: string;

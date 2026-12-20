@@ -8,9 +8,9 @@ import {
   getClientIp,
   getRequestId,
   logSecurityEvent,
-} from './_admin';
-import { SERVER_MESSAGES } from './_messages';
-import { COLLECTIONS, sanitizeUserText } from '../shared';
+} from './_admin.js';
+import { SERVER_MESSAGES } from './_messages.js';
+import { COLLECTIONS, sanitizeUserText } from '../shared/index.js';
 
 /**
  * GET /api/order-pin?orderId=<id>

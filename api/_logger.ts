@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import type { Firestore } from 'firebase-admin/firestore';
-import { COLLECTIONS, maskPhoneNumber } from '../shared';
+import { COLLECTIONS, maskPhoneNumber } from '../shared/index.js';
 
 export type SecurityEventType =
   | 'AUTH_FAILURE'

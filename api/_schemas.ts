@@ -5,8 +5,8 @@ import {
   IDEMPOTENCY_KEY_REGEX,
   ORDER_LIMITS,
   sanitizeUserText,
-} from '../shared';
-import { SERVER_MESSAGES } from './_messages';
+} from '../shared/index.js';
+import { SERVER_MESSAGES } from './_messages.js';
 
 const sanitizedString = (minLen: number, maxLen: number) =>
   z

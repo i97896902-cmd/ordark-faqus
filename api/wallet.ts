@@ -11,10 +11,10 @@ import {
   isVerifiedAdmin,
   writeAuditLog,
   logStructured,
-} from './_admin';
-import { validatePostRequestAndBody, walletActionBodySchema } from './_schemas';
-import { SERVER_MESSAGES } from './_messages';
-import { COLLECTIONS, IDEMPOTENCY_KEY_REGEX } from '../shared';
+} from './_admin.js';
+import { validatePostRequestAndBody, walletActionBodySchema } from './_schemas.js';
+import { SERVER_MESSAGES } from './_messages.js';
+import { COLLECTIONS, IDEMPOTENCY_KEY_REGEX } from '../shared/index.js';
 
 const inFlightWalletLocks = new Map<string, Promise<unknown>>();
 

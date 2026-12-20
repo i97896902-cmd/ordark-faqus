@@ -12,10 +12,10 @@ import {
   isVerifiedAdmin,
   writeAuditLog,
   logStructured,
-} from './_admin';
-import { validatePostRequestAndBody, verifyDeliveryPinBodySchema } from './_schemas';
-import { SERVER_MESSAGES } from './_messages';
-import { COLLECTIONS, ORDER_LIMITS } from '../shared';
+} from './_admin.js';
+import { validatePostRequestAndBody, verifyDeliveryPinBodySchema } from './_schemas.js';
+import { SERVER_MESSAGES } from './_messages.js';
+import { COLLECTIONS, ORDER_LIMITS } from '../shared/index.js';
 
 export default async function handler(
   req: IncomingMessage & { body?: unknown },
